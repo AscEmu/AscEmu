@@ -110,7 +110,6 @@
 #        7 = 26972 (Legion)     8 = 35662 (BfA)     9 = 45745 (Shadowlands)
 #        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
 #        100 = 71139 (Forever)
-#
 
 <Realm1 Id            = "1"
         Name          = "AscEmu"
