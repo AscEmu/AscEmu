@@ -1550,7 +1550,6 @@ uint32_t Player::getArenaTeamMemberRank(uint8_t teamSlot) const { return getFiel
 void Player::setArenaTeamMemberRank(uint8_t teamSlot, uint32_t rank) { setField<uint32_t>(PlayerField::FieldArenaTeamInfoMemberRank, rank, teamSlot); }
     // field_arena_team_info end
 
-
 uint32_t Player::getHonorCurrency() const { return getField<uint32_t>(PlayerField::FieldHonorCurrency); }
 void Player::setHonorCurrency(uint32_t amount) { setField<uint32_t>(PlayerField::FieldHonorCurrency, amount); }
 void Player::modHonorCurrency(int32_t value) { setArenaCurrency(getArenaCurrency() + value); }
@@ -17384,7 +17383,11 @@ void Player::failAchievementCriteria(uint8_t failEvent, uint32_t asset)
 
 void Player::updateAchievementCriteria(AchievementCriteriaTypes type, int32_t miscValue1 /*= 0*/, int32_t miscValue2 /*= 0*/, uint32_t miscValue3 /*= 0*/, Unit* unit /*= nullptr*/)
 {
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) || m_achievementMgr == nullptr)
+        return;
+
     m_achievementMgr->updateAchievementCriteria(type, miscValue1, miscValue2, miscValue3, unit);
+
     Guild* guild = sGuildMgr.getGuildById(getGuildId());
     if (!guild)
         return;
@@ -17394,7 +17397,8 @@ void Player::updateAchievementCriteria(AchievementCriteriaTypes type, int32_t mi
     if (m_achievementMgr->isGroupCriteriaType(type))
         return;
 
-    // ToDo Cata Has Guild Achievements
+    //\todo Cata Has Guild Achievements
+    // if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     //guild->updateAchievementCriteria(type, miscValue1, miscValue2, miscValue3, unit, this);
 }
 

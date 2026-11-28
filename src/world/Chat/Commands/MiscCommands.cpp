@@ -380,9 +380,8 @@ bool ChatCommandHandler::HandleGoCreatureSpawnCommand(const char* args, WorldSes
 bool ChatCommandHandler::HandleGoGameObjectSpawnCommand(const char* args, WorldSession* m_session)
 {
     uint32_t spawnId = 0;
-    auto [ptr, ec] = std::from_chars(args, args + std::strlen(args), spawnId);
 
-    if (ec != std::errc{})
+    if (auto [ptr, ec] = std::from_chars(args, args + std::strlen(args), spawnId); ec != std::errc{})
     {
         redSystemMessage(m_session, "Command must be in format: .gogameobject <gameobject_spawnid>.");
         return true;
@@ -410,44 +409,44 @@ bool ChatCommandHandler::HandleGoGameObjectSpawnCommand(const char* args, WorldS
 //.gostartlocation
 bool ChatCommandHandler::HandleGoStartLocationCommand(const char* args, WorldSession* m_session)
 {
-    auto player_target = GetSelectedPlayer(m_session, true, true);
-    if (player_target == nullptr)
+    auto playerTarget = GetSelectedPlayer(m_session, true, true);
+    if (playerTarget == nullptr)
         return true;
 
     std::string race;
-    uint8_t raceid = 0;
-    uint8_t classid = 0;
+    uint8_t raceId = 0;
+    uint8_t classId = 0;
 
     const bool cataclysmRaces = WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
     if (strlen(args) > 0)
     {
         race = args;
         if (race == "human")
-            raceid = 1;
+            raceId = 1;
         else if (race == "orc")
-            raceid = 2;
+            raceId = 2;
         else if (race == "dwarf")
-            raceid = 3;
+            raceId = 3;
         else if (race == "nightelf")
-            raceid = 4;
+            raceId = 4;
         else if (race == "undead")
-            raceid = 5;
+            raceId = 5;
         else if (race == "tauren")
-            raceid = 6;
+            raceId = 6;
         else if (race == "gnome")
-            raceid = 7;
+            raceId = 7;
         else if (race == "troll")
-            raceid = 8;
+            raceId = 8;
         else if (race == "goblin" && cataclysmRaces)
-            raceid = 9;
+            raceId = 9;
         else if (race == "bloodelf")
-            raceid = 10;
+            raceId = 10;
         else if (race == "draenei")
-            raceid = 11;
+            raceId = 11;
         else if (race == "deathknight")
-            classid = 6;
+            classId = 6;
         else if (race == "worgen" && cataclysmRaces)
-            raceid = 22;
+            raceId = 22;
         else
         {
             if (cataclysmRaces)
@@ -459,53 +458,53 @@ bool ChatCommandHandler::HandleGoStartLocationCommand(const char* args, WorldSes
     }
     else
     {
-        raceid = player_target->getRace();
-        classid = player_target->getClass();
+        raceId = playerTarget->getRace();
+        classId = playerTarget->getClass();
         race = "own";
     }
 
-    PlayerCreateInfo const* player_info = nullptr;
+    PlayerCreateInfo const* playerInfo = nullptr;
     for (uint8_t i = 1; i <= 11; ++i)
     {
-        player_info = sMySQLStore.getPlayerCreateInfo((raceid ? raceid : i), (classid ? classid : i));
-        if (player_info != nullptr)
+        playerInfo = sMySQLStore.getPlayerCreateInfo((raceId ? raceId : i), (classId ? classId : i));
+        if (playerInfo != nullptr)
             break;
     }
 
-    if (player_info == nullptr)
+    if (playerInfo == nullptr)
     {
-        redSystemMessage(m_session, "Internal error: Could not find create info for race {} and class {}.", raceid, classid);
+        redSystemMessage(m_session, "Internal error: Could not find create info for race {} and class {}.", raceId, classId);
         return false;
     }
 
-    greenSystemMessage(m_session, "Teleporting {} to {} starting location.", player_target->getName(), race);
+    greenSystemMessage(m_session, "Teleporting {} to {} starting location.", playerTarget->getName(), race);
 
-    player_target->safeTeleport(player_info->mapId, 0, LocationVector(player_info->positionX, player_info->positionY, player_info->positionZ));
+    playerTarget->safeTeleport(playerInfo->mapId, 0, LocationVector(playerInfo->positionX, playerInfo->positionY, playerInfo->positionZ));
     return true;
 }
 
 //.gotrig
 bool ChatCommandHandler::HandleGoTriggerCommand(const char* args, WorldSession* m_session)
 {
-    uint32_t trigger_id;
-    int32_t instance_id = 0;
+    uint32_t triggerId;
+    int32_t instanceId = 0;
 
-    if (sscanf(args, "%u %d", &trigger_id, &instance_id) < 1)
+    if (sscanf(args, "%u %d", &triggerId, &instanceId) < 1)
     {
         redSystemMessage(m_session, "Command must be at least in format: .gotrig <trigger_id>.");
         redSystemMessage(m_session, "You can use: .gotrig <trigger_id> <instance_id>");
         return true;
     }
 
-    auto area_trigger_entry = sAreaTriggerStore.lookupEntry(trigger_id);
-    if (area_trigger_entry == nullptr)
+    auto areaTriggerEntry = sAreaTriggerStore.lookupEntry(triggerId);
+    if (areaTriggerEntry == nullptr)
     {
         redSystemMessage(m_session, "Could not find trigger {}", args);
         return true;
     }
 
-    m_session->GetPlayer()->safeTeleport(area_trigger_entry->mapId, instance_id, LocationVector(area_trigger_entry->x, area_trigger_entry->y, area_trigger_entry->z, area_trigger_entry->boxRadius));
-    blueSystemMessage(m_session, "Teleported to trigger {} on [{}][{}][{}][{}]", area_trigger_entry->id, area_trigger_entry->mapId, area_trigger_entry->x, area_trigger_entry->y, area_trigger_entry->z);
+    m_session->GetPlayer()->safeTeleport(areaTriggerEntry->mapId, instanceId, LocationVector(areaTriggerEntry->x, areaTriggerEntry->y, areaTriggerEntry->z, areaTriggerEntry->boxRadius));
+    blueSystemMessage(m_session, "Teleported to trigger {} on [{}][{}][{}][{}]", areaTriggerEntry->id, areaTriggerEntry->mapId, areaTriggerEntry->x, areaTriggerEntry->y, areaTriggerEntry->z);
     return true;
 }
 
@@ -566,7 +565,6 @@ bool ChatCommandHandler::HandleKillCommand(const char* args, WorldSession* m_ses
                 default:
                     redSystemMessage(m_session, "Failed to execute the kill command.");
                     break;
-
             }
         }
         else
@@ -576,7 +574,6 @@ bool ChatCommandHandler::HandleKillCommand(const char* args, WorldSession* m_ses
             redSystemMessage(m_session, "Use .kill <playername> to kill a player.");
             return true;
         }
-
     }
 
     return true;
@@ -1054,7 +1051,6 @@ bool ChatCommandHandler::HandleAppearCommand(const char* args, WorldSession* m_s
             m_session->GetPlayer()->safeTeleport(chr->GetMapId(), chr->GetInstanceID(), chr->GetPosition());
         else
             m_session->GetPlayer()->safeTeleport(chr->getWorldMap(), chr->GetPosition());
-
     }
     else
     {
@@ -1183,8 +1179,6 @@ bool ChatCommandHandler::HandleBlockSummonCommand(const char* args, WorldSession
     return true;
 }
 
-
-
 //.playerinfo
 bool ChatCommandHandler::HandlePlayerInfo(const char* args, WorldSession* m_session)
 {
@@ -1212,7 +1206,7 @@ bool ChatCommandHandler::HandlePlayerInfo(const char* args, WorldSession* m_sess
         redSystemMessage(m_session, "ERROR: this player hasn't got any socket !");
         return true;
     }
-    WorldSession* sess = plr->getSession();
+    WorldSession* session = plr->getSession();
 
     std::string raceName = "Unknown Race";
     if (auto const* raceEntry = sChrRacesStore.lookupEntry(plr->getRace()))
@@ -1246,30 +1240,30 @@ bool ChatCommandHandler::HandlePlayerInfo(const char* args, WorldSession* m_sess
     blueSystemMessage(m_session, "{} has played {} at this level", (plr->getGender() ? "She" : "He"), playedLevel);
     blueSystemMessage(m_session, "and {} overall", playedTotal);
 
-    blueSystemMessage(m_session, "{} is connecting from account '{}'[{}] with permissions '{}'", (plr->getGender() ? "She" : "He"), sess->GetAccountName(), sess->GetAccountId(), sess->GetPermissions().get());
+    blueSystemMessage(m_session, "{} is connecting from account '{}'[{}] with permissions '{}'", (plr->getGender() ? "She" : "He"), session->GetAccountName(), session->GetAccountId(), session->GetPermissions().get());
 
     blueSystemMessage(m_session, "Factiontemplate: {}", plr->getFactionTemplate());
 
     std::string clientFlags = "WoW";
 
-    if (sess->GetFlags() == AF_FULL_MOP)
+    if (session->GetFlags() == AF_FULL_MOP)
         clientFlags += " TBC, WotLK, Cata and MoP";
-    else if (sess->GetFlags() == AF_FULL_CATA)
+    else if (session->GetFlags() == AF_FULL_CATA)
         clientFlags += " TBC, WotLK and Cata";
-    else if (sess->GetFlags() == AF_FULL_WOTLK)
+    else if (session->GetFlags() == AF_FULL_WOTLK)
         clientFlags += " TBC and WotLK";
-    else if (sess->HasFlag(ACCOUNT_FLAG_XPACK_04))
+    else if (session->HasFlag(ACCOUNT_FLAG_XPACK_04))
         clientFlags += " Mists of Pandaria";
-    else if (sess->HasFlag(ACCOUNT_FLAG_XPACK_03))
+    else if (session->HasFlag(ACCOUNT_FLAG_XPACK_03))
         clientFlags += " Cataclysm";
-    else if (sess->HasFlag(ACCOUNT_FLAG_XPACK_02))
+    else if (session->HasFlag(ACCOUNT_FLAG_XPACK_02))
         clientFlags += " Wrath of the Lich King";
-    else if (sess->HasFlag(ACCOUNT_FLAG_XPACK_01))
+    else if (session->HasFlag(ACCOUNT_FLAG_XPACK_01))
         clientFlags += " The Burning Crusade";
 
-    blueSystemMessage(m_session, "{} uses {} (build {})", (plr->getGender() ? "She" : "He"), clientFlags, sess->GetClientBuild());
+    blueSystemMessage(m_session, "{} uses {} (build {})", (plr->getGender() ? "She" : "He"), clientFlags, session->GetClientBuild());
 
-    blueSystemMessage(m_session, "{} IP is '{}', and has a latency of {}ms", (plr->getGender() ? "Her" : "His"), sess->GetSocket()->getRemoteIp(), sess->GetLatency());
+    blueSystemMessage(m_session, "{} IP is '{}', and has a latency of {}ms", (plr->getGender() ? "Her" : "His"), session->GetSocket()->getRemoteIp(), session->GetLatency());
 
     return true;
 }
@@ -1301,7 +1295,7 @@ bool ChatCommandHandler::HandleUnBanCharacterCommand(const char* args, WorldSess
 
     std::string character;
 
-    std::istringstream iss(std::string{ args });
+    std::istringstream iss(std::string{args});
 
     if (!(iss >> character))
     {
@@ -1378,12 +1372,12 @@ bool ChatCommandHandler::HandleIPBanCommand(const char* args, WorldSession* m_se
         || o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255)
     {
         redSystemMessage(m_session, "Invalid IPv4 address [{}]", pIp);
-        return true;    // error in syntax, but we wont remind client of command usage
+        return true; // error in syntax, but we wont remind client of command usage
     }
 
     time_t expire_time;
 
-    if (timeperiod == 0)        // permanent ban
+    if (timeperiod == 0) // permanent ban
         expire_time = 0;
     else
         expire_time = UNIXTIME + (time_t)timeperiod;
@@ -1536,4 +1530,3 @@ bool ChatCommandHandler::HandleBanAllCommand(const char* args, WorldSession* m_s
 
     return true;
 }
-

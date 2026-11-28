@@ -155,15 +155,16 @@ public:
     bool hasPermissions() const;
     bool hasPermission(const char* requiredPermission) const;
 
-        bool HasGMPermissions() const;
+    bool HasGMPermissions() const;
 
-        bool CanUseCommand(char cmdstr);
-        bool canUseCommand(const std::string& cmdstr) const;
+    bool CanUseCommand(char cmdstr);
+    bool canUseCommand(const std::string& cmdstr) const;
 
         void SetSocket(WorldSocket* sock)
         {
             _socket = sock;
         }
+
         void SetPlayer(Player* plr) { _player = plr; }
 
         void SetAccountData(uint32_t index, std::unique_ptr<char[]> data, bool initial, uint32_t sz)
@@ -454,7 +455,6 @@ protected:
         void performDuelCancel();
 
     protected:
-
         //////////////////////////////////////////////////////////////////////////////////////////
         // GMTicketHandler.cpp
         void handleGMTicketCreateOpcode(WorldPacket& recvPacket);
@@ -666,7 +666,7 @@ protected:
         void handleLfgLeaveOpcode(WorldPacket& recvPacket);         //> TBC
         void handleLfgSearchOpcode(WorldPacket& recvPacket);        //> TBC
         void handleLfgSearchLeaveOpcode(WorldPacket& recvPacket);   //> TBC
-        void handleLfgProposalResultOpcode(WorldPacket& recvPacket);//> TBC
+        void handleLfgProposalResultOpcode(WorldPacket& recvPacket); //> TBC
         void handleLfgSetRolesOpcode(WorldPacket& recvPacket);      //> TBC
         void handleLfgSetBootVoteOpcode(WorldPacket& recvPacket);   //> TBC
         void handleLfgPlayerLockInfoRequestOpcode(WorldPacket& recvPacket); //> TBC
@@ -800,7 +800,6 @@ protected:
         void handleAdventureJournalUpdateSuggestionsOpcode(WorldPacket& recvPacket);   //>= Shadowlands
         void handleTimeSyncRespOpcode(WorldPacket& recvPacket);
         void handleObjectUpdateFailedOpcode(WorldPacket& recvPacket);       //>= Cata
-        
         void handleRequestCemeteryListOpcode(WorldPacket& /*recvPacket*/);  //>= Cata
 
         void handleRemoveGlyph(WorldPacket& recvPacket);                    //> TBC

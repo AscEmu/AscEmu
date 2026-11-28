@@ -116,6 +116,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Utilities/Random.hpp"
 #include "Utilities/Strings.hpp"
 #include <Server/Packets/SmsgClearTarget.h>
+
+#include <algorithm>
 #include "Server/PacketBroadcast.hpp"
 
 using namespace AscEmu::Packets;
@@ -240,8 +242,8 @@ void WorldSession::handleWhoOpcode(WorldPacket& recvPacket)
         entry.name = player->getName();
         entry.guildName = player->getGuild() ? player->getGuild()->getName() : "";
         entry.level = player->getLevel();
-        entry.classId = uint32_t(player->getClass());
-        entry.raceId = uint32_t(player->getRace());
+        entry.classId = static_cast<uint32_t>(player->getClass());
+        entry.raceId = static_cast<uint32_t>(player->getRace());
         entry.gender = player->getGender();
         entry.zoneId = player->getZoneId();
         result.push_back(entry);
@@ -281,20 +283,20 @@ void WorldSession::handleTutorialFlag(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-    const uint32_t packet_index = (srlPacket.flag / 32);
-    const uint32_t tutorial_status = (srlPacket.flag % 32);
+    const uint32_t packetIndex = (srlPacket.flag / 32);
+    const uint32_t tutorialStatus = (srlPacket.flag % 32);
 
-    if (packet_index >= 8)
+    if (packetIndex >= 8)
     {
         Disconnect();
         return;
     }
 
-    const auto tutorial_index = static_cast<uint8_t>(packet_index);
+    const auto tutorialIndex = static_cast<uint8_t>(packetIndex);
 
-    uint32_t tutorial_flag = _player->getTutorialValueById(tutorial_index);
-    tutorial_flag |= (1 << tutorial_status);
-    _player->setTutorialValueForId(tutorial_index, tutorial_flag);
+    uint32_t tutorialFlag = _player->getTutorialValueById(tutorialIndex);
+    tutorialFlag |= (1 << tutorialStatus);
+    _player->setTutorialValueForId(tutorialIndex, tutorialFlag);
 
     sLogger.debug("Received Tutorial flag: ({}).", srlPacket.flag);
 }
@@ -313,84 +315,78 @@ void WorldSession::handleTutorialReset(WorldPacket& /*recvPacket*/)
 
 void WorldSession::handleLogoutRequestOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Mop
-    sLogger.debug("handleLogoutRequestOpcode called (MoP)");
-    bool instantLogout = _player->m_isResting || _player->isOnTaxi() ||
-        (hasPermissions() && worldConfig.player.enableInstantLogoutForAccessType > 0);
-
-    uint32_t reason = 0;
-    if (_player->getCombatHandler().isInCombat() && !_player->m_isResting)
-        reason = 1; // combat
-    else if (_player->IsFalling())
-        reason = 3; // falling
-    else if (_player->m_duelPlayer != nullptr)
-        reason = 2; // duel
-
-    if (!sHookInterface.OnLogoutRequest(_player))
-        reason = 1;
-
-    SmsgLogoutResponse managedPacket(reason, instantLogout);
-    sendManagedPacket(managedPacket);
-
-    if (reason)
-        return;
-
-    if (instantLogout)
+    if (getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Mop))
     {
-        LogoutPlayer(true);
-        return;
-    }
+        sLogger.debug("handleLogoutRequestOpcode called (MoP)");
+        bool instantLogout = _player->m_isResting || _player->isOnTaxi() ||
+            (hasPermissions() && worldConfig.player.enableInstantLogoutForAccessType > 0);
 
-    _player->setMoveRoot(true);
-    LoggingOut = true;
-    _player->addUnitFlags(UNIT_FLAG_LOCK_PLAYER);
-    _player->setStandState(STANDSTATE_SIT);
-    SetLogoutTimer(PLAYER_LOGOUT_DELAY);
-#else
-    if (!sHookInterface.OnLogoutRequest(_player))
-    {
-        SmsgLogoutResponse managedPacket(true);
+        uint32_t reason = 0;
+        if (_player->getCombatHandler().isInCombat() && !_player->m_isResting)
+            reason = 1; // combat
+        else if (_player->IsFalling())
+            reason = 3; // falling
+        else if (_player->m_duelPlayer != nullptr)
+            reason = 2; // duel
+
+        if (!sHookInterface.OnLogoutRequest(_player))
+            reason = 1;
+
+        SmsgLogoutResponse managedPacket(reason, instantLogout);
         sendManagedPacket(managedPacket);
-        return;
-    }
 
-    if (!hasPermissions())
+        if (reason)
+            return;
+
+        if (instantLogout)
+        {
+            LogoutPlayer(true);
+            return;
+        }
+    }
+    else
     {
-        if (_player->getCombatHandler().isInCombat() || _player->m_duelPlayer != nullptr)
+        if (!sHookInterface.OnLogoutRequest(_player))
         {
             SmsgLogoutResponse managedPacket(true);
             sendManagedPacket(managedPacket);
             return;
         }
 
-        if (_player->m_isResting || _player->isOnTaxi() || worldConfig.player.enableInstantLogoutForAccessType == 2)
+        if (!hasPermissions())
         {
-            SetLogoutTimer(1);
-            return;
-        }
-    }
+            if (_player->getCombatHandler().isInCombat() || _player->m_duelPlayer != nullptr)
+            {
+                SmsgLogoutResponse managedPacket(true);
+                sendManagedPacket(managedPacket);
+                return;
+            }
 
-    if (hasPermissions())
-    {
-        if (_player->m_isResting || _player->isOnTaxi() || worldConfig.player.enableInstantLogoutForAccessType > 0)
+            if (_player->m_isResting || _player->isOnTaxi() || worldConfig.player.enableInstantLogoutForAccessType == 2)
+            {
+                SetLogoutTimer(1);
+                return;
+            }
+        }
+
+        if (hasPermissions())
         {
-            SetLogoutTimer(1);
-            return;
+            if (_player->m_isResting || _player->isOnTaxi() || worldConfig.player.enableInstantLogoutForAccessType > 0)
+            {
+                SetLogoutTimer(1);
+                return;
+            }
         }
-    }
 
-    SmsgLogoutResponse managedPacket(false);
-    sendManagedPacket(managedPacket);
+        SmsgLogoutResponse managedPacket(false);
+        sendManagedPacket(managedPacket);
+    }
 
     _player->setMoveRoot(true);
     LoggingOut = true;
-
     _player->addUnitFlags(UNIT_FLAG_LOCK_PLAYER);
-
     _player->setStandState(STANDSTATE_SIT);
-
     SetLogoutTimer(PLAYER_LOGOUT_DELAY);
-#endif
 }
 
 void WorldSession::handleSetSheathedOpcode(WorldPacket& recvPacket)
@@ -515,8 +511,7 @@ void WorldSession::handleRandomRollOpcode(WorldPacket& recvPacket)
     if (maxValue > RAND_MAX)
         maxValue = RAND_MAX;
 
-    if (minValue > maxValue)
-        minValue = maxValue;
+    minValue = std::min(minValue, maxValue);
 
     uint32_t randomRoll = Util::getRandomUInt(maxValue - minValue) + minValue;
 
@@ -535,12 +530,13 @@ void WorldSession::handleRandomRollOpcode(WorldPacket& recvPacket)
 void WorldSession::handleRealmSplitOpcode(WorldPacket& recvPacket)
 {
     // 6.x and 7.x clients ask for the purchases of the in game shop with this id
-    const auto protocol = _socket->getClientProtocol();
+    const auto protocol = getClientProtocol();
     if (protocol.isWoD())
     {
         return;
     }
-    else if (protocol.isLegion())
+
+    if (protocol.isLegion())
     {
         SmsgBattlePayGetPurchaseListResponse managedPacket;
         sendManagedPacket(managedPacket);
@@ -570,15 +566,21 @@ void WorldSession::handleSetTaxiBenchmarkOpcode(WorldPacket& recvPacket)
 
 void WorldSession::handleWorldStateUITimerUpdate(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING > TBC
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     SmsgWorldStateUiTimerUpdate managedPacket(static_cast<uint32_t>(UNIXTIME));
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleGameobjReportUseOpCode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleGameobjReportUseOpCode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WotLK))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     CmsgGameobjReportUse srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -590,9 +592,7 @@ void WorldSession::handleGameobjReportUseOpCode([[maybe_unused]] WorldPacket& re
         return;
 
     sQuestMgr.OnGameObjectActivate(_player, gameobject);
-    _player->updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_USE_GAMEOBJECT, gameobject->getEntry(), 0, 0);
-
-#endif
+    _player->updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_USE_GAMEOBJECT, static_cast<int32_t>(gameobject->getEntry()), 0, 0);
 }
 
 void WorldSession::handleDungeonDifficultyOpcode(WorldPacket& recvPacket)
@@ -606,7 +606,8 @@ void WorldSession::handleDungeonDifficultyOpcode(WorldPacket& recvPacket)
 
     sLogger.debugOpcode("Received CMSG_SET_DUNGEON_DIFFICULTY: {} (difficulty).", srlPacket.difficulty);
 
-    if (InstanceDifficulty::Difficulties(srlPacket.difficulty) == _player->getDungeonDifficulty())
+    const auto newDifficulty = static_cast<InstanceDifficulty::Difficulties>(srlPacket.difficulty);
+    if (newDifficulty == _player->getDungeonDifficulty())
         return;
 
     // cannot reset while in an instance
@@ -619,19 +620,25 @@ void WorldSession::handleDungeonDifficultyOpcode(WorldPacket& recvPacket)
         if (_player->isGroupLeader())
         {
             group->resetInstances(INSTANCE_RESET_CHANGE_DIFFICULTY, false, _player);
-            group->SetDungeonDifficulty(InstanceDifficulty::Difficulties(srlPacket.difficulty));
+            group->SetDungeonDifficulty(newDifficulty);
         }
     }
     else
     {
         _player->resetInstances(INSTANCE_RESET_CHANGE_DIFFICULTY, false);
-        _player->setDungeonDifficulty(InstanceDifficulty::Difficulties(srlPacket.difficulty));
+        _player->setDungeonDifficulty(newDifficulty);
     }
 }
 
-void WorldSession::handleRaidDifficultyOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRaidDifficultyOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ||
+        !getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WotLK))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     MsgSetRaidDifficulty srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -646,7 +653,8 @@ void WorldSession::handleRaidDifficultyOpcode([[maybe_unused]] WorldPacket& recv
     if (map && map->getBaseMap()->isInstanceMap())
         return;
 
-    if (InstanceDifficulty::Difficulties(srlPacket.difficulty) == _player->getRaidDifficulty())
+    const auto newDifficulty = static_cast<InstanceDifficulty::Difficulties>(srlPacket.difficulty);
+    if (newDifficulty == _player->getRaidDifficulty())
         return;
 
     if (const auto group = _player->getGroup())
@@ -654,15 +662,14 @@ void WorldSession::handleRaidDifficultyOpcode([[maybe_unused]] WorldPacket& recv
         if (_player->isGroupLeader())
         {
             group->resetInstances(INSTANCE_RESET_CHANGE_DIFFICULTY, true, _player);
-            group->SetRaidDifficulty(InstanceDifficulty::Difficulties(srlPacket.difficulty));
+            group->SetRaidDifficulty(newDifficulty);
         }
     }
     else
     {
         _player->resetInstances(INSTANCE_RESET_CHANGE_DIFFICULTY, true);
-        _player->setRaidDifficulty(InstanceDifficulty::Difficulties(srlPacket.difficulty));
+        _player->setRaidDifficulty(newDifficulty);
     }
-#endif
 }
 
 void WorldSession::handleSetAutoLootPassOpcode(WorldPacket& recvPacket)
@@ -673,7 +680,7 @@ void WorldSession::handleSetAutoLootPassOpcode(WorldPacket& recvPacket)
 
     sLogger.debugOpcode("Received CMSG_OPT_OUT_OF_LOOT: {} (turnedOn).", srlPacket.turnedOn);
 
-    _player->m_passOnLoot = srlPacket.turnedOn > 0 ? true : false;
+    _player->m_passOnLoot = srlPacket.turnedOn > 0;
 }
 
 void WorldSession::handleSetActionBarTogglesOpcode(WorldPacket& recvPacket)
@@ -697,37 +704,37 @@ void WorldSession::handleLootRollOpcode(WorldPacket& recvPacket)
 
     LootItem* lootItem = nullptr;
 
-    const HighGuid guidType = srlPacket.objectGuid.getHighType();
-
-    switch (guidType)
+    switch (srlPacket.objectGuid.getHighType())
     {
         case HighGuid::GameObject:
-        {
-            auto gameObject = _player->getWorldMapGameObject(srlPacket.objectGuid.getRawGuid());
-            if (gameObject == nullptr)
-                return;
+            {
+                auto gameObject = _player->getWorldMapGameObject(srlPacket.objectGuid.getRawGuid());
+                if (gameObject == nullptr)
+                    return;
 
-            if (!gameObject->IsLootable())
-                return;
+                if (!gameObject->IsLootable())
+                    return;
 
-            auto gameObjectLootable = static_cast<GameObject_Lootable*>(gameObject);
-            if (srlPacket.slot >= gameObjectLootable->loot.items.size() || gameObjectLootable->loot.items.empty())
-                return;
+                auto* gameObjectLootable = dynamic_cast<GameObject_Lootable*>(gameObject);
+                if (gameObjectLootable == nullptr)
+                    return;
+                if (srlPacket.slot >= gameObjectLootable->loot.items.size() || gameObjectLootable->loot.items.empty())
+                    return;
 
-            if (gameObject->getGoType() == GAMEOBJECT_TYPE_CHEST)
-                lootItem = &gameObjectLootable->loot.items[srlPacket.slot];
-        } break;
+                if (gameObject->getGoType() == GAMEOBJECT_TYPE_CHEST)
+                    lootItem = &gameObjectLootable->loot.items[srlPacket.slot];
+            } break;
         case HighGuid::Unit:
-        {
-            auto creature = _player->getWorldMapCreature(srlPacket.objectGuid.getRawGuid());
-            if (creature == nullptr)
-                return;
+            {
+                auto creature = _player->getWorldMapCreature(srlPacket.objectGuid.getRawGuid());
+                if (creature == nullptr)
+                    return;
 
-            if (srlPacket.slot >= creature->loot.items.size() || creature->loot.items.empty())
-                return;
+                if (srlPacket.slot >= creature->loot.items.size() || creature->loot.items.empty())
+                    return;
 
-            lootItem = &creature->loot.items[srlPacket.slot];
-        } break;
+                lootItem = &creature->loot.items[srlPacket.slot];
+            } break;
         default:
             return;
     }
@@ -778,7 +785,7 @@ void WorldSession::handleOpenItemOpcode(WorldPacket& recvPacket)
         return;
     }
 
-    uint32_t removeLockItems[LOCK_NUM_CASES] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    uint32_t removeLockItems[LOCK_NUM_CASES] = {0, 0, 0, 0, 0, 0, 0, 0};
     const auto lockEntry = sLockStore.lookupEntry(item->getItemProperties()->LockId);
     if (lockEntry)
     {
@@ -859,11 +866,17 @@ void WorldSession::handleResetInstanceOpcode(WorldPacket& /*recvPacket*/)
 
 void WorldSession::handleSetTitle(WorldPacket& recvPacket)
 {
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) ||
+        !getClientProtocol().isContentAtLeast(WoW::Expansion::_TBC))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     CmsgSetTitle srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING > Classic
     if (srlPacket.titleId == 0xFFFFFFFF)
     {
         _player->setChosenTitle(0);
@@ -872,7 +885,6 @@ void WorldSession::handleSetTitle(WorldPacket& recvPacket)
 
     if (_player->hasPvPTitle(static_cast<RankTitles>(srlPacket.titleId)))
         _player->setChosenTitle(srlPacket.titleId);
-#endif
 }
 
 void WorldSession::handleZoneupdate(WorldPacket& recvPacket)
@@ -1146,22 +1158,27 @@ void WorldSession::handleSuggestionOpcode([[maybe_unused]] WorldPacket& recvPack
 
 void WorldSession::handleReturnToGraveyardOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+        return;
+
     if (_player->isAlive())
         return;
 
     _player->repopAtGraveyard(_player->GetPositionX(), _player->GetPositionY(), _player->GetPositionZ(), _player->GetMapId());
-#endif
 }
 
-void WorldSession::handleLogDisconnectOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLogDisconnectOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     uint32_t disconnectReason;
     recvPacket >> disconnectReason; // 13 - closed window
 
     sLogger.debug("Player {} disconnected on {} - Reason {}", _player != nullptr ? _player->getName() : "-", Util::GetCurrentDateTimeString(), disconnectReason);
-#endif
 }
 
 void WorldSession::handleCompleteCinematic(WorldPacket& /*recvPacket*/)
@@ -1176,7 +1193,7 @@ void WorldSession::handleNextCinematic(WorldPacket& /*recvPacket*/)
     sLogger.debugOpcode("Received CMSG_NEXT_CINEMATIC_CAMERA.");
 
     _player->SetPosition(float(_player->GetPositionX() + 0.01), float(_player->GetPositionY() + 0.01),
-        float(_player->GetPositionZ() + 0.01), _player->GetOrientation());
+                         float(_player->GetPositionZ() + 0.01), _player->GetOrientation());
 }
 
 void WorldSession::handleReadyForAccountDataTimes(WorldPacket& /*recvPacket*/)
@@ -1234,20 +1251,21 @@ void WorldSession::handleLogoutCancelOpcode(WorldPacket& /*recvPacket*/)
     sLogger.debug("Sent SMSG_LOGOUT_CANCEL_ACK");
 }
 
-void WorldSession::handlePlayerLogoutOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handlePlayerLogoutOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Mop
-    // MoP client sends 0x1349 (CMSG_LOGOUT_REQUEST); if it is mapped as CMSG_PLAYER_LOGOUT (internal 75), handle as logout request
-    sLogger.debug("handlePlayerLogoutOpcode called (MoP) - delegating to handleLogoutRequestOpcode");
-    handleLogoutRequestOpcode(recvPacket);
-    return;
-#else
+    if (getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Mop))
+    {
+        // MoP client sends 0x1349 (CMSG_LOGOUT_REQUEST); if it is mapped as CMSG_PLAYER_LOGOUT (internal 75), handle as logout request
+        sLogger.debug("handlePlayerLogoutOpcode called (MoP) - delegating to handleLogoutRequestOpcode");
+        handleLogoutRequestOpcode(recvPacket);
+        return;
+    }
+
     sLogger.debugOpcode("Received CMSG_PLAYER_LOGOUT.");
     if (!HasGMPermissions())
         sendNotification("You do not have permission to perform that function.");
     else
         LogoutPlayer(true);
-#endif
 }
 
 void WorldSession::handleCorpseReclaimOpcode(WorldPacket& recvPacket)
@@ -1293,15 +1311,18 @@ void WorldSession::handleCorpseReclaimOpcode(WorldPacket& recvPacket)
     _player->setHealth(_player->getMaxHealth() / 2);
 }
 
-
-void WorldSession::handleLoadScreenOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLoadScreenOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     uint32_t mapId;
 
     recvPacket >> mapId;
     recvPacket.readBit();
-#endif
 }
 
 void WorldSession::handleGetUndeleteCooldownStatusOpcode(WorldPacket& /*recvPacket*/)
@@ -1412,10 +1433,11 @@ void WorldSession::handleBattlenetRequestOpcode(WorldPacket& recvPacket)
 
 void WorldSession::handleUITimeRequestOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
-    SmsgUiTime managedPacket(uint32_t(time(nullptr)));
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+        return;
+
+    SmsgUiTime managedPacket(static_cast<uint32_t>(time(nullptr)));
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleTimeSyncRespOpcode(WorldPacket& recvPacket)
@@ -1490,9 +1512,15 @@ void WorldSession::handleRequestCemeteryListOpcode(WorldPacket& /*recvPacket*/)
     sendManagedPacket(cemeteryPacket);
 }
 
-void WorldSession::handleRemoveGlyph([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRemoveGlyph(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ||
+        !getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WotLK))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     CmsgRemoveGlyph srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -1512,10 +1540,8 @@ void WorldSession::handleRemoveGlyph([[maybe_unused]] WorldPacket& recvPacket)
     _player->removeAllAurasById(glyphPropertiesEntry->SpellID);
     _player->m_specs[_player->m_talentActiveSpec].setGlyph(0, srlPacket.glyphNumber);
     _player->sendTalentsInfo();
-#endif
 }
 
-#if VERSION_STRING > TBC
 namespace BarberShopResult
 {
     enum
@@ -1524,12 +1550,17 @@ namespace BarberShopResult
         NoMoney = 1
     };
 }
-#endif
 
-void WorldSession::handleBarberShopResult([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleBarberShopResult(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
-    // todo: Here was SMSG_BARBER_SHOP:RESULT... maybe itr is MSG or it was just wrong. Check it!
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ||
+        !getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WotLK))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
+    //\ todo: Here was SMSG_BARBER_SHOP:RESULT... maybe itr is MSG or it was just wrong. Check it!
     CmsgAlterAppearance srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -1547,7 +1578,6 @@ void WorldSession::handleBarberShopResult([[maybe_unused]] WorldPacket& recvPack
         return;
 
     const auto newHair = barberShopHair->hairId;
-
     const auto newHairColor = srlPacket.hairColor;
 
     const auto barberShopFacial = sBarberShopStyleStore.lookupEntry(srlPacket.facialHairOrPiercing);
@@ -1560,9 +1590,7 @@ void WorldSession::handleBarberShopResult([[maybe_unused]] WorldPacket& recvPack
     if (barberShopSkinColor && barberShopSkinColor->race != _player->getRace())
         return;
 
-    auto level = _player->getLevel();
-    if (level >= 100)
-        level = 100;
+    const auto level = std::clamp<uint32_t>(_player->getLevel(), 1, 100);
 
     const auto gtBarberShopCostBaseEntry = sBarberShopCostBaseStore.lookupEntry(level - 1);
     if (!gtBarberShopCostBaseEntry)
@@ -1599,7 +1627,6 @@ void WorldSession::handleBarberShopResult([[maybe_unused]] WorldPacket& recvPack
     _player->setStandState(STANDSTATE_STAND);
     _player->updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_VISIT_BARBER_SHOP, 1, 0, 0);
     _player->updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GOLD_SPENT_AT_BARBER, cost, 0, 0);
-#endif
 }
 
 void WorldSession::handleRepopRequestOpcode(WorldPacket& /*recvPacket*/)
@@ -1611,8 +1638,7 @@ void WorldSession::handleRepopRequestOpcode(WorldPacket& /*recvPacket*/)
 
     if (_player->getTransGuid())
     {
-        auto transport = _player->GetTransport();
-        if (transport != nullptr)
+        if (auto transport = _player->GetTransport(); transport != nullptr)
             transport->RemovePassenger(_player);
     }
 
@@ -1649,7 +1675,7 @@ void WorldSession::handleWhoIsOpcode(WorldPacket& recvPacket)
     Field* fields_acctID = resultAcctId->fetch();
     const uint32_t accId = fields_acctID[0].asUint32();
 
-    //todo: this will not work! no table accounts in character_db!!!
+    //\ todo: this will not work! no table accounts in character_db!!!
     auto accountInfoResult = CharacterDatabase.query("SELECT acct, login, gm, email, lastip, muted FROM accounts WHERE acct = %u", accId);
     if (!accountInfoResult)
     {
@@ -2025,9 +2051,8 @@ void WorldSession::sendAddonInfo()
     SmsgAddonInfo managedPacket(&m_addonList, sAddonMgr.getBannedAddonsList(), GetAccountId());
     sendManagedPacket(managedPacket);
 
-#if VERSION_STRING >= Cata
-    m_addonList.clear();
-#endif
+    if (getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+        m_addonList.clear();
 }
 
 bool WorldSession::isAddonRegistered([[maybe_unused]] const std::string& addon_name) const
@@ -2084,9 +2109,14 @@ void WorldSession::handleClearTargetOpcode(WorldPacket& /*recvPacket*/)
     sendManagedPacket(sendPacket);
 }
 
-void WorldSession::handleAddonRegisteredPrefixesOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleAddonRegisteredPrefixesOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
+    if (!getClientProtocol().isMainlineAtLeast(WoW::Expansion::_Cata))
+    {
+        recvPacket.rfinish();
+        return;
+    }
+
     uint32_t addonCount = recvPacket.readBits(25);
 
     if (addonCount > 64)
@@ -2100,6 +2130,7 @@ void WorldSession::handleAddonRegisteredPrefixesOpcode([[maybe_unused]] WorldPac
     for (uint32_t i = 0; i < addonCount; ++i)
         nameLengths[i] = static_cast<uint8_t>(recvPacket.readBits(5));
 
+    mRegisteredAddonPrefixesVector.reserve(mRegisteredAddonPrefixesVector.size() + addonCount);
     for (uint32_t i = 0; i < addonCount; ++i)
         mRegisteredAddonPrefixesVector.push_back(recvPacket.readString(nameLengths[i]));
 
@@ -2110,7 +2141,6 @@ void WorldSession::handleAddonRegisteredPrefixesOpcode([[maybe_unused]] WorldPac
     }
 
     isAddonMessageFiltered = true;
-#endif
 }
 
 void WorldSession::handleReportOpcode([[maybe_unused]] WorldPacket& recvPacket)
@@ -2118,7 +2148,7 @@ void WorldSession::handleReportOpcode([[maybe_unused]] WorldPacket& recvPacket)
 #if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_REPORT.");
 
-    uint8_t spam_type;                                      // 0 - mail, 1 - chat
+    uint8_t spam_type; // 0 - mail, 1 - chat
     uint64_t spammer_guid;
     uint32_t unk1 = 0;
     uint32_t unk2 = 0;
@@ -2126,31 +2156,29 @@ void WorldSession::handleReportOpcode([[maybe_unused]] WorldPacket& recvPacket)
     uint32_t unk4 = 0;
 
     std::string description;
-    recvPacket >> spam_type;                                // unk 0x01 const, may be spam type (mail/chat)
-    recvPacket >> spammer_guid;                             // player guid
+    recvPacket >> spam_type; // unk 0x01 const, may be spam type (mail/chat)
+    recvPacket >> spammer_guid; // player guid
 
     switch (spam_type)
     {
         case 0:
-        {
-            recvPacket >> unk1;                             // const 0
-            recvPacket >> unk2;                             // probably mail id
-            recvPacket >> unk3;                             // const 0
+            {
+                recvPacket >> unk1;                             // const 0
+                recvPacket >> unk2;                             // probably mail id
+                recvPacket >> unk3;                             // const 0
 
-            sLogger.debug("Received REPORT SPAM: type {}, guid {}, unk1 {}, unk2 {}, unk3 {}", spam_type, WoWGuid::getLowGuidFromRaw(spammer_guid), unk1, unk2, unk3);
-
-        } break;
+                sLogger.debug("Received REPORT SPAM: type {}, guid {}, unk1 {}, unk2 {}, unk3 {}", spam_type, WoWGuid::getLowGuidFromRaw(spammer_guid), unk1, unk2, unk3);
+            } break;
         case 1:
-        {
-            recvPacket >> unk1;                             // probably language
-            recvPacket >> unk2;                             // message type?
-            recvPacket >> unk3;                             // probably channel id
-            recvPacket >> unk4;                             // unk random value
-            recvPacket >> description;                      // spam description string (messagetype, channel name, player name, message)
+            {
+                recvPacket >> unk1;                             // probably language
+                recvPacket >> unk2;                             // message type?
+                recvPacket >> unk3;                             // probably channel id
+                recvPacket >> unk4;                             // unk random value
+                recvPacket >> description;                      // spam description string (messagetype, channel name, player name, message)
 
-            sLogger.debug("Received REPORT SPAM: type {}, guid {}, unk1 {}, unk2 {}, unk3 {}, unk4 {}, message {}", spam_type, WoWGuid::getLowGuidFromRaw(spammer_guid), unk1, unk2, unk3, unk4, description);
-
-        } break;
+                sLogger.debug("Received REPORT SPAM: type {}, guid {}, unk1 {}, unk2 {}, unk3 {}, unk4 {}, message {}", spam_type, WoWGuid::getLowGuidFromRaw(spammer_guid), unk1, unk2, unk3, unk4, description);
+            } break;
     }
 
     // Complaint Received message
@@ -2184,26 +2212,26 @@ void WorldSession::handleReportPlayerOpcode([[maybe_unused]] WorldPacket& recvPa
 
     switch (unk3)
     {
-        case 0:     // chat spamming
+        case 0: // chat spamming
             sLogger.debug("Chat spamming report for guid: {} received.", unk4 + 1);
             break;
-        case 2:     // cheat
+        case 2: // cheat
             recvPacket >> message;
             sLogger.debug("Cheat report for guid: {} received. Message {}", unk4 + 1, message);
             break;
-        case 6:     // char name
+        case 6: // char name
             recvPacket >> message;
             sLogger.debug("char name report for guid: {} received. Message {}", unk4 + 1, message);
             break;
-        case 12:     // guild name
+        case 12: // guild name
             recvPacket >> message;
             sLogger.debug("guild name report for guid: {} received. Message {}", unk4 + 1, message);
             break;
-        case 18:     // arena team name
+        case 18: // arena team name
             recvPacket >> message;
             sLogger.debug("arena team name report for guid: {} received. Message {}", unk4 + 1, message);
             break;
-        case 20:     // chat language
+        case 20: // chat language
             sLogger.debug("Chat language report for guid: {} received.", unk4 + 1);
             break;
         default:
@@ -2237,7 +2265,7 @@ void WorldSession::HandleMirrorImageOpcode(WorldPacket& recv_data)
     Unit* Caster = _player->getWorldMapUnit(CasterGUID);
 
     if (Caster == nullptr)
-        return; // apperantly this mirror image mirrors nothing, poor lonely soul :(Maybe it's the Caster's ghost called Casper
+        return; // Apparently this mirror image mirrors nothing, poor lonely soul :(Maybe it's the Caster's ghost called Casper
 
     if (_socket->getClientProtocol().isMop())
     {

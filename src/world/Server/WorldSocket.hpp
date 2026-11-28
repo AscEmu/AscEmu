@@ -101,7 +101,6 @@ protected:
     // creates the session of an authenticated account, shared by all login paths
     void completeAuthentication(uint32_t accountId, const std::string& accountName, std::string gmFlags, uint8_t accountFlags, const std::string& lang, uint32_t muted);
 
-
     //////////////////////////////////////////////////////////////////////////////////////////
     // used by LogonCommClient
 public:
@@ -114,7 +113,6 @@ public:
 public:
     inline void setSession(WorldSession* session) { m_session = session; }
     inline WorldSession* getSession() { return m_session; }
-
 
 private:
     uint32_t m_opcode{0};
@@ -131,7 +129,7 @@ private:
     ByteBuffer m_addonInfoBuffer;
     uint8_t m_authDigest[20]{};
     uint32_t m_clientBuild{0};
-    
+
     uint32_t m_requestId{0};
     bool m_handshakeReceived{false};
 
