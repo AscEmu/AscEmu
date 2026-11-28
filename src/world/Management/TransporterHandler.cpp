@@ -151,17 +151,26 @@ Transporter* TransportHandler::createTransport(uint32_t entry, WorldMap* map /*=
 
 void TransportHandler::loadTransportForPlayers(Player* player)
 {
-    auto& tset = _TransportersByInstanceIdMap[player->GetInstanceID()];
+    if (!player)
+        return;
+
+    const auto it = _TransportersByInstanceIdMap.find(player->GetInstanceID());
+    if (it == _TransportersByInstanceIdMap.end() || it->second.empty())
+        return;
+
     ByteBuffer transData(500);
     uint32_t count = 0;
 
-    if (tset.size() == 0)
-        return;
+    for (Transporter* transporter : it->second)
+    {
+        if (!transporter || !transporter->IsInWorld() || transporter->GetMapId() != player->GetMapId())
+            continue;
 
-    for (auto i = tset.begin(); i != tset.end(); ++i)
-        count = (*i)->buildCreateUpdateBlockForPlayer(&transData, player);
+        count += transporter->buildCreateUpdateBlockForPlayer(&transData, player);
+    }
 
-    player->getUpdateMgr().pushCreationData(&transData, count);
+    if (count > 0 && transData.size() > 0)
+        player->getUpdateMgr().pushCreationData(&transData, count);
 }
 
 void TransportHandler::removeInstancedTransport(Transporter* transport, uint32_t instanceID)

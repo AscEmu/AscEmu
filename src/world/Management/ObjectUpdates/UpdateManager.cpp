@@ -44,6 +44,9 @@ void UpdateManager::clearPendingUpdates()
 
 void UpdateManager::pushCreationData(const ByteBuffer* data, uint32_t updateCount)
 {
+    if (data == nullptr || data->size() == 0 || updateCount == 0)
+        return;
+
     std::scoped_lock lock(m_mutexUpdateBuffer, m_mutexDelayedPackets);
 
     internalPushUpdatesIfBufferIsFull(data->size());
@@ -83,6 +86,9 @@ void UpdateManager::pushOutOfRangeGuid(const WoWGuid& guid)
 
 void UpdateManager::pushUpdateData(const ByteBuffer* data, uint32_t updateCount)
 {
+    if (data == nullptr || data->size() == 0 || updateCount == 0)
+        return;
+
     std::scoped_lock lock(m_mutexUpdateBuffer, m_mutexDelayedPackets);
 
     internalPushUpdatesIfBufferIsFull(data->size());
@@ -228,7 +234,11 @@ void UpdateManager::internalProcessPendingUpdates()
             }
 
             if (!sent_packet)
-                m_owner->getSession()->OutPacket(SMSG_UPDATE_OBJECT, uint16_t(buffer.wpos()), buffer.contents());
+            {
+                WorldPacket packet(SMSG_UPDATE_OBJECT, buffer.wpos());
+                packet.append(buffer.contents(), buffer.wpos());
+                m_owner->getSession()->SendPacket(&packet);
+            }
         }
 
         if (m_updateBuffer.size() > 0)
@@ -258,7 +268,11 @@ void UpdateManager::internalProcessPendingUpdates()
             }
 
             if (!sent_packet)
-                m_owner->getSession()->OutPacket(SMSG_UPDATE_OBJECT, uint16_t(buffer.wpos()), buffer.contents());
+            {
+                WorldPacket packet(SMSG_UPDATE_OBJECT, buffer.wpos());
+                packet.append(buffer.contents(), buffer.wpos());
+                m_owner->getSession()->SendPacket(&packet);
+            }
         }
     }
 

@@ -231,9 +231,10 @@ void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& da
 
         data << moveSpline.timePassed();
 
-        if (splineFlags.final_angle)
+        const uint32_t finalFacing = splineFlags & MoveSplineFlag::Mask_Final_Facing;
+        if (finalFacing == MoveSplineFlag::Final_Angle)
             data << moveSpline.facing.angle;
-        else if (splineFlags.final_target)
+        else if (finalFacing == MoveSplineFlag::Final_Target)
         {
             WoWGuid facingGuid = moveSpline.facing.target;
             data.writeByteSeq(facingGuid[5]);
@@ -254,7 +255,7 @@ void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& da
             data << float(moveSpline.getPath()[i].y);
         }
 
-        if (splineFlags.final_point)
+        if (finalFacing == MoveSplineFlag::Final_Point)
             data << moveSpline.facing.f.x << moveSpline.facing.f.z << moveSpline.facing.f.y;
 
         data << float(1.f);                             // splineInfo.duration_mod_next; added in 3.1
@@ -267,10 +268,10 @@ void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& da
 
     if (!moveSpline.isCyclic())
     {
-        Vector3 dest = moveSpline.FinalDestination();
-        data << float(dest.z);
-        data << float(dest.x);
-        data << float(dest.y);
+        Vector3 destination = moveSpline.FinalDestination();
+        data << float(destination.z);
+        data << float(destination.x);
+        data << float(destination.y);
     }
     else
         data << Vector3::zero();
@@ -286,31 +287,32 @@ void PacketBuilder::WriteCreateBits(MoveSpline const& moveSpline, ByteBuffer& da
     data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
     data.writeBit(moveSpline.splineflags & (MoveSplineFlag::Parabolic | MoveSplineFlag::Animation));
     data.writeBits(moveSpline.getPath().size(), 22);
+
     switch (moveSpline.splineflags & MoveSplineFlag::Mask_Final_Facing)
     {
-    case MoveSplineFlag::Final_Target:
-    {
-        WoWGuid targetGuid = moveSpline.facing.target;
-        data.writeBits(2, 2);
-        data.writeBit(targetGuid[4]);
-        data.writeBit(targetGuid[3]);
-        data.writeBit(targetGuid[7]);
-        data.writeBit(targetGuid[2]);
-        data.writeBit(targetGuid[6]);
-        data.writeBit(targetGuid[1]);
-        data.writeBit(targetGuid[0]);
-        data.writeBit(targetGuid[5]);
-        break;
-    }
-    case MoveSplineFlag::Final_Angle:
-        data.writeBits(0, 2);
-        break;
-    case MoveSplineFlag::Final_Point:
-        data.writeBits(1, 2);
-        break;
-    default:
-        data.writeBits(3, 2);
-        break;
+        case MoveSplineFlag::Final_Target:
+            {
+                WoWGuid targetGuid = moveSpline.facing.target;
+                data.writeBits(2, 2);
+                data.writeBit(targetGuid[4]);
+                data.writeBit(targetGuid[3]);
+                data.writeBit(targetGuid[7]);
+                data.writeBit(targetGuid[2]);
+                data.writeBit(targetGuid[6]);
+                data.writeBit(targetGuid[1]);
+                data.writeBit(targetGuid[0]);
+                data.writeBit(targetGuid[5]);
+                break;
+            }
+        case MoveSplineFlag::Final_Angle:
+            data.writeBits(0, 2);
+            break;
+        case MoveSplineFlag::Final_Point:
+            data.writeBits(1, 2);
+            break;
+        default:
+            data.writeBits(3, 2);
+            break;
     }
 
     data.writeBit((moveSpline.splineflags & MoveSplineFlag::Parabolic) && moveSpline.effect_start_time < moveSpline.Duration());

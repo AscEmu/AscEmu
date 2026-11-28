@@ -154,7 +154,6 @@ void ObjectFactory::recycleAndDestroy(Object* obj, bool recycleGuid)
         m_guidAllocator.release(guid.getRawGuid());
 }
 
-
 void ObjectFactory::attachToWorld(Object* obj)
 {
     if (!obj)
@@ -204,7 +203,7 @@ void ObjectFactory::attachToWorld(Object* obj)
     /// client is still loading. Flush this player's initial visibility batch now so
     /// login/worldport keeps the old synchronous behavior for the entering player.
     if (obj->isPlayer())
-        m_worldMap.processPendingVisibilityChangesForViewer(obj->GetNewGUID(), 256, 256);
+        m_worldMap.processPendingVisibilityChangesForViewer(obj->GetNewGUID(), 1, 1);
 
     /// Call Events for Object after Attaching to Visibility
     obj->onAttachToWorld();
@@ -312,8 +311,6 @@ void ObjectFactory::transferWorld(Object* obj, WorldMap* newMap)
                 return;
 
             newMap->getObjectFactory().finishTransferWorld(obj, transferPosition);
-
-            
         });
 
     if (isTransporter)

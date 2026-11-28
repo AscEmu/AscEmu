@@ -57,24 +57,24 @@ namespace AscEmu::Packets
                 packet.writeByteSeq(guid[7]);
                 packet.writeByteSeq(guid[4]);
 
-                packet << uint32_t(0);              // size AreaId swaps
+                packet << uint32_t(0); // size AreaId swaps
 
                 packet.writeByteSeq(guid[1]);
 
-                packet << uint32_t(phaseFlags);     // flags
+                packet << uint32_t(phaseFlags); // flags
 
                 packet.writeByteSeq(guid[2]);
                 packet.writeByteSeq(guid[6]);
 
-                packet << uint32_t(0);              // unknown
+                packet << uint32_t(0); // unknown
 
-                packet << uint32_t(1 * 2);          // size phaseIds
+                packet << uint32_t(1 * 2); // size phaseIds (in bytes)
                 packet << uint16_t(phaseId);
 
                 packet.writeByteSeq(guid[3]);
                 packet.writeByteSeq(guid[0]);
 
-                packet << uint32_t(1);              // size visible mapIds
+                packet << uint32_t(1); // size visible mapIds
                 packet << uint16_t(mapId);
 
                 packet.writeByteSeq(guid[5]);
@@ -96,26 +96,26 @@ namespace AscEmu::Packets
 
                 const bool hasPhase = phaseId > 1;
 
-                packet << uint32_t(hasPhase ? 2 : 0);   // Phase.dbc ids
+                packet << uint32_t(hasPhase ? 2 : 0); // Phase.dbc ids
                 if (hasPhase)
                     packet << uint16_t(phaseId);
 
                 packet.writeByteSeq(guid[0]);
                 packet.writeByteSeq(guid[6]);
 
-                packet << uint32_t(0);              // unknown
+                packet << uint32_t(0); // unknown
 
                 packet.writeByteSeq(guid[1]);
                 packet.writeByteSeq(guid[7]);
 
-                packet << uint32_t(1);              // size visible mapIds
+                packet << uint32_t(1); // size visible mapIds
                 packet << uint16_t(mapId);
 
-                packet << uint32_t(0);              // size AreaId swaps
+                packet << uint32_t(0); // size AreaId swaps
 
                 packet.writeByteSeq(guid[5]);
 
-                packet << uint32_t(hasPhase ? 0 : 8);   // flags
+                packet << uint32_t(hasPhase ? 0 : 8); // flags
             }
 
             return true;

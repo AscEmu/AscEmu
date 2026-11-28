@@ -3103,10 +3103,10 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
 
         *data << unit->getSpeedRate(TYPE_RUN, true);
 
-        if (hasPitch)
-            *data << float(obj_movement_info.pitch_rate);
-
         *data << float(unit->getSpeedRate(TYPE_FLY_BACK, true));
+
+        if (hasPitch)
+            *data << static_cast<float>(obj_movement_info.pitch_rate);
     }
 
     if (updateFlags & UPDATEFLAG_VEHICLE)
@@ -3129,7 +3129,7 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
 
     if (updateFlags & UPDATEFLAG_POSITION)
     {
-        WoWGuid transGuid;
+        WoWGuid transGuid = obj_movement_info.transport_guid;
 
         data->writeByteSeq(transGuid[0]);
         data->writeByteSeq(transGuid[5]);

@@ -833,6 +833,21 @@ namespace visibility
                 hideObjectsInCellsForViewer(h, cells);
                 emitPublishedForViewer(h, /*isSubscribe*/false);
                 unsubscribeRing(h, s->sub.gid, s->sub.lcx, s->sub.lcy, s->sub.radius, /*asPlayer*/true);
+
+                const uint64_t vraw = s->meta.guid.getRawGuid();
+                if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
+                {
+                    for (uint64_t oraw : it->second)
+                    {
+                        if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
+                        {
+                            jt->second.erase(vraw);
+                            if (jt->second.empty())
+                                m_seenBy.erase(jt);
+                        }
+                    }
+                    m_visibleNow.erase(it);
+                }
             }
 
             if (s->sub.activator)

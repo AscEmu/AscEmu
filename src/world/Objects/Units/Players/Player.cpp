@@ -826,6 +826,7 @@ void Player::onAttachToWorld()
     getItemInterface()->sendEnchantDurations();
 
     sendInitialWorldstates();
+    sendPhaseShift();
 
     if (m_resetTalents)
     {
@@ -2155,35 +2156,40 @@ void Player::setMapEntryPoint(uint32_t mapId)
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Instance, Zone, Area, Phase
+
+void Player::sendPhaseShift()
+{
+    if (!getSession())
+        return;
+
+#if VERSION_STRING >= WotLK
+    const uint32_t currentPhase = GetPhase();
+    uint32_t phaseFlags = 0;
+
+#if VERSION_STRING > WotLK
+    for (uint32_t i = 0; i < sPhaseStore.getNumRows(); ++i)
+    {
+        if (WDB::Structures::PhaseEntry const* phase = sPhaseStore.lookupEntry(i))
+        {
+            if (phase->PhaseShift == currentPhase)
+            {
+                phaseFlags = phase->Flags;
+                break;
+            }
+        }
+    }
+#endif
+
+    SmsgPhaseShiftChange managedPacket(currentPhase, getGuid(), phaseFlags, GetMapId());
+    getSession()->sendManagedPacket(managedPacket);
+#endif
+}
+
 void Player::setPhase(uint8_t command, uint32_t newPhase)
 {
     Unit::setPhase(command, newPhase);
 
-    if (getSession())
-    {
-#if VERSION_STRING >= WotLK
-
-        uint32_t phaseFlags = 0;
-
-#if VERSION_STRING > WotLK
-        for (uint32_t i = 0; i < sPhaseStore.getNumRows(); ++i)
-        {
-            if (WDB::Structures::PhaseEntry const* phase = sPhaseStore.lookupEntry(i))
-            {
-                if (phase->PhaseShift == newPhase)
-                {
-                    phaseFlags = phase->Flags;
-                    break;
-                }
-            }
-        }
-#endif
-
-        SmsgPhaseShiftChange managedPacket(newPhase, getGuid(), phaseFlags, GetMapId());
-        getSession()->sendManagedPacket(managedPacket);
-
-#endif
-    }
+    sendPhaseShift();
 
     getSummonInterface()->setPhase(command, newPhase);
 

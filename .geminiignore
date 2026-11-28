@@ -1,0 +1,39 @@
+# Build- und IDE-Verzeichnisse
+build/
+bin/
+out/
+cmake-build-*/
+.vs/
+.vscode/
+.idea/
+
+# Drittanbieter-Bibliotheken
+dep/
+contrib/
+
+# SQL-Dumps (fressen bei Text-Suchen extrem viele Tokens)
+sql/
+*.sql
+
+# Client-Daten, Maps & Logs
+maps/
+vmaps/
+mmaps/
+dbc/
+db2/
+cameras/
+gt/
+logs/
+*.log
+*.dmp
+
+# Binär- und Kompilierungsartefakte
+*.exe
+*.dll
+*.lib
+*.pdb
+*.obj
+*.o
+*.pch
+*.ilk
+*.exp

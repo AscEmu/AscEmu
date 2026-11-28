@@ -616,6 +616,7 @@ protected:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Instance, Zone, Area, Phase
 public:
+    void sendPhaseShift();
     void setPhase(uint8_t command = PHASE_SET, uint32_t newPhase = 1) override;
 
     void zoneUpdate(uint32_t zoneId);

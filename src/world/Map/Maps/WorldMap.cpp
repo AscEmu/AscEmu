@@ -1138,6 +1138,11 @@ bool WorldMap::onPlayerEnter(Player* plr)
         return false;
     }
 
+    // Active transports on the target map must be written into m_creationBuffer
+    // BEFORE attachToWorld() flushes Self, so the client creates the transport
+    // before resolving Self's transport_guid.
+    sTransportHandler.loadTransportForPlayers(plr);
+
     // Attach the player before the map starts updating the session.
     factory_->attachToWorld(plr);
 
@@ -1877,9 +1882,8 @@ bool WorldMap::applyQueuedVisibilityVisible(const WoWGuid& viewerGuid, const WoW
     object->prepareInitialCreateForPlayer(player);
 
     ByteBuffer buf(2500);
-    const uint32_t cnt = object->buildCreateUpdateBlockForPlayer(&buf, player);
-    if (cnt)
-        player->getUpdateMgr().pushCreationData(&buf, cnt);
+    if (const uint32_t count = object->buildCreateUpdateBlockForPlayer(&buf, player))
+        player->getUpdateMgr().pushCreationData(&buf, count);
 
     object->queueInitialVisiblePacketsForPlayer(player);
 
@@ -2108,14 +2112,24 @@ void WorldMap::processPendingVisibilityChangesForViewer(const WoWGuid& viewer, s
         auto& pending = viewerIt->second;
         auto eventIt = pending.end();
 
-        for (auto it = pending.begin(); it != pending.end(); ++it)
+        if (auto selfIt = pending.find(viewerRaw); selfIt != pending.end())
         {
-            const bool isCreate = it->second.action == PendingVisibilityAction::Visible;
-            if ((isCreate && creates >= maxCreates) || (!isCreate && destroys >= maxDestroys))
-                continue;
+            const bool isCreate = selfIt->second.action == PendingVisibilityAction::Visible;
+            if ((!isCreate || creates < maxCreates) && (isCreate || destroys < maxDestroys))
+                eventIt = selfIt;
+        }
 
-            eventIt = it;
-            break;
+        if (eventIt == pending.end())
+        {
+            for (auto it = pending.begin(); it != pending.end(); ++it)
+            {
+                const bool isCreate = it->second.action == PendingVisibilityAction::Visible;
+                if ((isCreate && creates >= maxCreates) || (!isCreate && destroys >= maxDestroys))
+                    continue;
+
+                eventIt = it;
+                break;
+            }
         }
 
         if (eventIt == pending.end())
