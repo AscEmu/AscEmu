@@ -9,6 +9,9 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace AscEmu::Forever
 {
+    // realm part of the address below, the client expects it inside every guid
+    inline constexpr unsigned int RealmId = 2;
+
     // the realm the 1.60 client is told as its last played one; the logon and the world server answer with the same entry
     inline constexpr std::string_view LastPlayedRealmEntry =
         "JamJSONRealmEntry:{"

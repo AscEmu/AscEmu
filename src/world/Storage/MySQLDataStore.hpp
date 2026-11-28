@@ -360,6 +360,7 @@ public:
     void loadPlayerCreateInfoBars();
     void loadPlayerCreateInfoItems();
     void loadPlayerCreateInfoSkills();
+    void loadPlayerCreateInfoSkillsFromClientData();
     void loadPlayerCreateInfoSpellLearn();
     void loadPlayerCreateInfoSpellCast();
     void loadPlayerCreateInfoLevelstats();

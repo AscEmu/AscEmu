@@ -61,6 +61,11 @@ namespace AscEmu::Packets
 
                 packet.writeBit(0);                     // deleted
                 packet.writeBits(static_cast<uint32_t>(player_name.length()), 6);
+                if (m_protocol.isForever())
+                {
+                    packet.writeBits(0, 9);             // surname, not stored
+                    packet.writeBits(0, 9);             // second text of 1.60
+                }
                 for (const auto& declinedName : declinedNames)
                     packet.writeBits(static_cast<uint32_t>(declinedName.length()), 7);
                 packet.flushBits();

@@ -69,7 +69,7 @@ void UpdateManager::pushOutOfRangeGuid(const WoWGuid& guid)
 
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
     {
-        m_outOfRangeIds << guid.toGuid128(worldConfig.realm.id, m_owner->GetMapId());
+        m_outOfRangeIds << guid.toGuid128(worldConfig.getGuidRealmId(), m_owner->GetMapId());
     }
     else
     {

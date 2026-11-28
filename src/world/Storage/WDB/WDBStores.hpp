@@ -170,6 +170,18 @@ extern SERVER_DECL WDB::WDBContainer<WDB::Structures::SkillLineAbilityEntry> sSk
 inline SERVER_DECL WDB::WDBStore<WDB::Structures::SkillLineEntry> sSkillLineStore;
 extern SERVER_DECL std::unordered_map<uint32_t, std::vector<uint32_t>> sSkillLineChildren; // parent skill line -> expansion lines, own client data only
 
+// a skill of the client data a race and class combination has
+struct ClientRaceClassSkill
+{
+    uint32_t skillId = 0;
+    uint64_t raceMask = 0;
+    uint32_t classMask = 0;
+    int32_t availability = 0;
+    uint8_t minLevel = 0;
+};
+
+extern SERVER_DECL std::vector<ClientRaceClassSkill> sRaceClassSkills; // own client data only
+
 // an item effect of the client data: the spell an item casts by its trigger
 struct ClientItemEffect
 {

@@ -97,7 +97,7 @@ void WorldSession::handleRealmNameQueryOpcode(WorldPacket& recvData)
     if (getClientProtocol().expansion >= WoW::Expansion::_Legion)
     {
         // 7.x and later ask with the virtual realm address, the realm id is its low part
-        if ((srlPacket.realmId & 0xFFFF) == worldConfig.realm.id)
+        if ((srlPacket.realmId & 0xFFFF) == worldConfig.getGuidRealmId())
         {
             response.found = true;
             response.realmName = worldConfig.realm.name;

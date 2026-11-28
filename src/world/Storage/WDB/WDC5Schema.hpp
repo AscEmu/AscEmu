@@ -158,6 +158,7 @@ namespace WDB
         // Skills, talents, spells
         inline const WDC5TableSchema SkillLine = makeScalarSchema("SkillLine.db2", 0x6763217C, 5, 15);
         inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0xF98AA48E, 2, 17, { { 16, 2 } });
+        inline const WDC5TableSchema SkillRaceClassInfo = makeSchemaWithArrays("SkillRaceClassInfo.db2", 0x24277B48, -1, 7, { { 6, 2 } });
         inline const WDC5TableSchema Talent = makeSchemaWithArrays("Talent.db2", 0x147B0045, -1, 14, { { 10, 2 }, { 11, 9 }, { 12, 3 }, { 13, 3 } });
         inline const WDC5TableSchema SpellName = makeScalarSchema("SpellName.db2", 0x782EE721, -1, 1);
         inline const WDC5TableSchema SpellAuraOptions = makeSchemaWithArrays("SpellAuraOptions.db2", 0x95F4D5E1, -1, 7, { { 6, 2 } });

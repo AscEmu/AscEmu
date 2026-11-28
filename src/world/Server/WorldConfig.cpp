@@ -7,6 +7,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "AEVersion.hpp"
 #include "ClientProtocol.hpp"
 #include "ConfigMgr.hpp"
+#include "ForeverRealmEntry.hpp"
 #include "WorldConf.h"
 #include "Config/Config.hpp"
 #include "Logging/Logger.hpp"
@@ -590,6 +591,12 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetInt("Limits", "Arena", &limit.maxArenaPoints);
     Config.MainConfig.tryGetBool("Limits", "Disconnect", &limit.disconnectPlayerForExceedingLimits);
     Config.MainConfig.tryGetBool("Limits", "BroadcastGMs", &limit.broadcastMessageToGmOnExceeding);
+}
+
+uint32_t WorldConfig::getGuidRealmId() const
+{
+    // the 1.60 client joins the realm of its fixed realm entry
+    return WoW::isServerExpansion(WoW::Expansion::_WoWForever) ? AscEmu::Forever::RealmId : realm.id;
 }
 
 uint32_t WorldConfig::getPlayerLimit() const

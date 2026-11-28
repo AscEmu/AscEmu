@@ -1315,12 +1315,13 @@ namespace
 
     bool loadSpellStores(WDB::StoreProblemList& errors, std::string const& dbcPath)
     {
-        WDC5File skillLine, skillLineAbility, talent, spellName, spellAuraOptions, spellAuraRestrictions, spellCastTimes, spellCastingRequirements;
+        WDC5File skillLine, skillLineAbility, skillRaceClassInfo, talent, spellName, spellAuraOptions, spellAuraRestrictions, spellCastTimes, spellCastingRequirements;
         WDC5File spellCategories, spellClassOptions, spellCooldowns, spellDuration, spellEffect, spellEquippedItems, spellInterrupts, spellLevels;
         WDC5File spellMisc, spellPower, spellRadius, spellRange, spellReagents, spellScaling, spellShapeshift, spellShapeshiftForm;
         WDC5File spellTargetRestrictions, spellTotems, spellItemEnchantment, spellXSpellVisual;
         if (!loadTables(errors, dbcPath, {
-            { skillLine, Layout::SkillLine }, { skillLineAbility, Layout::SkillLineAbility }, { talent, Layout::Talent }, { spellName, Layout::SpellName },
+            { skillLine, Layout::SkillLine }, { skillLineAbility, Layout::SkillLineAbility }, { skillRaceClassInfo, Layout::SkillRaceClassInfo },
+            { talent, Layout::Talent }, { spellName, Layout::SpellName },
             { spellAuraOptions, Layout::SpellAuraOptions }, { spellAuraRestrictions, Layout::SpellAuraRestrictions }, { spellCastTimes, Layout::SpellCastTimes },
             { spellCastingRequirements, Layout::SpellCastingRequirements }, { spellCategories, Layout::SpellCategories }, { spellClassOptions, Layout::SpellClassOptions },
             { spellCooldowns, Layout::SpellCooldowns }, { spellDuration, Layout::SpellDuration }, { spellEffect, Layout::SpellEffect },
@@ -1359,6 +1360,19 @@ namespace
             entry.grey = row.i16(9); // TrivialSkillLineRankHigh
             entry.green = row.i16(10); // TrivialSkillLineRankLow
         });
+
+        // the skills of the race and class combinations
+        sRaceClassSkills.clear();
+        for (Row const row : rows(skillRaceClassInfo))
+        {
+            ClientRaceClassSkill skill;
+            skill.skillId = row.parentOr(0);
+            skill.classMask = row.u32(1);
+            skill.availability = row.i32(3);
+            skill.minLevel = row.u8(4);
+            skill.raceMask = uint64_t(row.u32(6, 0)) | (uint64_t(row.u32(6, 1)) << 32);
+            sRaceClassSkills.push_back(skill);
+        }
 
         fillStore(sTalentStore, talent, [](WDB::Structures::TalentEntry& entry, Row const& row)
         {

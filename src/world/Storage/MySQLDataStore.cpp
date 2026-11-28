@@ -3111,6 +3111,13 @@ void MySQLDataStore::loadPlayerCreateInfoSkills()
 
     if (player_create_info_skills_result == nullptr)
     {
+        // without rows for this build a client with its own data names the skills
+        if (WoW::hasOwnClientData(WoW::getServerExpansion()))
+        {
+            loadPlayerCreateInfoSkillsFromClientData();
+            return;
+        }
+
         sLogger.info("MySQLDataLoads : Table `playercreateinfo_skills` is empty!");
         return;
     }
@@ -3158,6 +3165,49 @@ void MySQLDataStore::loadPlayerCreateInfoSkills()
     } while (player_create_info_skills_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `playercreateinfo_skills` table in {} ms!", player_create_info_skills_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
+}
+
+void MySQLDataStore::loadPlayerCreateInfoSkillsFromClientData()
+{
+    auto startTime = Util::TimeNow();
+
+    // availability of a skill a character starts with
+    constexpr int32_t availableFromStart = 1;
+    constexpr uint32_t everyClass = 0xFFFFFFFF;
+
+    uint32_t count = 0;
+    for (const auto& skill : sRaceClassSkills)
+    {
+        if (skill.availability != availableFromStart || skill.minLevel > 1)
+            continue;
+
+        if (sSkillLineStore.lookupEntry(skill.skillId) == nullptr)
+            continue;
+
+        CreateInfo_SkillStruct startSkill{};
+        startSkill.skillid = static_cast<uint16_t>(skill.skillId);
+        startSkill.currentval = 1;
+
+        for (uint32_t raceIndex = RACE_HUMAN; raceIndex < DBC_NUM_RACES; ++raceIndex)
+        {
+            if (skill.raceMask != 0 && !(skill.raceMask & Unit::getRaceMaskForRace(raceIndex)))
+                continue;
+
+            for (uint32_t classIndex = WARRIOR; classIndex < MAX_PLAYER_CLASSES; ++classIndex)
+            {
+                if (skill.classMask != everyClass && !(skill.classMask & (1u << (classIndex - 1))))
+                    continue;
+
+                if (auto& playerCreateInfo = _playerCreateInfoStoreNew[raceIndex][classIndex])
+                {
+                    playerCreateInfo->skills.push_back(startSkill);
+                    ++count;
+                }
+            }
+        }
+    }
+
+    sLogger.info("MySQLDataLoads : Loaded {} start skills from the client data in {} ms!", count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
 }
 
 void MySQLDataStore::loadPlayerCreateInfoSpellLearn()

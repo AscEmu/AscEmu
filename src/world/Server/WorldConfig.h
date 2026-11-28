@@ -154,6 +154,9 @@ public:
         uint32_t clientVersion; // Realm1.ClientVersion, expansion index (0 = Classic ... 11 = Midnight, F = Forever)
     } server;
 
+    // realm id inside the guids of the clients
+    uint32_t getGuidRealmId() const;
+
     uint32_t getPlayerLimit() const;
 
     void setMessageOfTheDay(std::string motd);
