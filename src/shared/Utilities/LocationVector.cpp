@@ -6,7 +6,22 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Utilities/LocationVector.hpp"
 #include "Utilities/MathConstants.hpp"
 
+#include <bit>
 #include <cmath>
+
+namespace
+{
+    [[nodiscard]] constexpr bool floatEquals(float a, float b) noexcept
+    {
+        return std::bit_cast<uint32_t>(a) == std::bit_cast<uint32_t>(b);
+    }
+
+    [[nodiscard]] constexpr bool isZero(float v) noexcept
+    {
+        // Masks the sign bit so both +0.0f and -0.0f evaluate as zero
+        return (std::bit_cast<uint32_t>(v) & 0x7FFFFFFFu) == 0;
+    }
+}
 
 float LocationVector::getPositionX() const { return x; }
 float LocationVector::getPositionY() const { return y; }
@@ -31,16 +46,16 @@ void LocationVector::getPosition(float& rx, float& ry, float& rz, float& ro) con
 
 float LocationVector::distanceSquare(const LocationVector& target) const
 {
-    auto delta_x = target.x - x;
-    auto delta_y = target.y - y;
-    auto delta_z = target.z - z;
+    auto deltaX = target.x - x;
+    auto deltaY = target.y - y;
+    auto deltaZ = target.z - z;
 
-    return delta_x * delta_x + delta_y * delta_y + delta_z * delta_z;
+    return deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ;
 }
 
 bool LocationVector::isSet() const
 {
-    return x || y || z || o;
+    return !isZero(x) || !isZero(y) || !isZero(z) || !isZero(o);
 }
 
 void LocationVector::changeCoords(float newX, float newY, float newZ, float newO)
@@ -64,6 +79,7 @@ float LocationVector::getExactDist2dSq(const float _x, const float _y) const
     float dy = _y - getPositionY();
     return dx * dx + dy * dy;
 }
+
 float LocationVector::getExactDist2dSq(LocationVector const& pos) const { return getExactDist2dSq(pos.x, pos.y); }
 float LocationVector::getExactDist2dSq(LocationVector const* pos) const { return getExactDist2dSq(*pos); }
 
@@ -76,6 +92,7 @@ float LocationVector::getExactDistSq(float _x, float _y, float _z) const
     float dz = _z - getPositionZ();
     return getExactDist2dSq(_x, _y) + dz * dz;
 }
+
 float LocationVector::getExactDistSq(LocationVector const& pos) const { return getExactDistSq(pos.x, pos.y, pos.z); }
 float LocationVector::getExactDistSq(LocationVector const* pos) const { return getExactDistSq(*pos); }
 
@@ -105,94 +122,76 @@ bool LocationVector::isInDist(float _x, float _y, float _z, float dist) const { 
 bool LocationVector::isInDist(LocationVector const& pos, float dist) const { return getExactDistSq(pos) < dist * dist; }
 bool LocationVector::isInDist(LocationVector const* pos, float dist) const { return getExactDistSq(pos) < dist * dist; }
 
-bool LocationVector::isWithinBox(LocationVector const& center, float xradius, float yradius, float zradius) const
+bool LocationVector::isWithinBox(LocationVector const& center, float xRadius, float yRadius, float zRadius) const
 {
-    // rotate the Object position instead of rotating the whole cube, that way we can make a simplified
-    // is-in-cube check and we have to calculate only one point instead of 4
-
-    // 2PI = 360*, keep in mind that ingame orientation is counter-clockwise
-    double rotation = 2 * AscEmu::Math::Pi - center.getOrientation();
-    double sinVal = std::sin(rotation);
-    double cosVal = std::cos(rotation);
-
-    float BoxDistX = getPositionX() - center.getPositionX();
-    float BoxDistY = getPositionY() - center.getPositionY();
-
-    float rotX = float(center.getPositionX() + BoxDistX * cosVal - BoxDistY * sinVal);
-    float rotY = float(center.getPositionY() + BoxDistY * cosVal + BoxDistX * sinVal);
-
-    // box edges are parallel to coordiante axis, so we can treat every dimension independently :D
-    float dz = getPositionZ() - center.getPositionZ();
-    float dx = rotX - center.getPositionX();
-    float dy = rotY - center.getPositionY();
-    if ((std::fabs(dx) > xradius) ||
-        (std::fabs(dy) > yradius) ||
-        (std::fabs(dz) > zradius))
+    // Check Z first to skip trigonometric calculations if outside vertical bounds
+    if (std::abs(z - center.z) > zRadius)
         return false;
 
-    return true;
+    // Rotate the point into the box's local space using -center.o (inverse of counter-clockwise orientation).
+    // Because sin and cos are 2*pi-periodic, sin(2*pi - o) == sin(-o) and cos(2*pi - o) == cos(-o),
+    // which avoids unnecessary double promotion and Pi constants.
+    const float rotation = -center.o;
+    const float sinVal = std::sin(rotation);
+    const float cosVal = std::cos(rotation);
+
+    const float boxDistX = x - center.x;
+    const float boxDistY = y - center.y;
+
+    const float deltaX = boxDistX * cosVal - boxDistY * sinVal;
+    const float deltaY = boxDistY * cosVal + boxDistX * sinVal;
+
+    return std::abs(deltaX) <= xRadius && std::abs(deltaY) <= yRadius;
 }
 
-float LocationVector::normalizeOrientation(float orientation)
+float LocationVector::normalizeOrientation(float orientation) noexcept
 {
-    if (orientation < 0)
-    {
-        float mod = orientation * -1;
-        mod = fmod(mod, 2.0f * AscEmu::Math::PiF);
-        mod = -mod + 2.0f * AscEmu::Math::PiF;
-        return mod;
-    }
+    constexpr float twoPi = 2.0f * AscEmu::Math::PiF;
 
-    return fmod(orientation, 2.0f * AscEmu::Math::PiF);
+    float mod = std::fmod(orientation, twoPi);
+    if (mod < 0.0f)
+        mod += twoPi;
+
+    // Tiny negative values (e.g. -1e-10f) can round to twoPi after addition
+    if (mod >= twoPi)
+        mod = 0.0f;
+
+    return mod;
 }
 
-// std::sqrt(dx * dx + dy * dy + dz * dz)
-float LocationVector::distance(const LocationVector& comp)
+float LocationVector::distance(const LocationVector& comp) const noexcept
 {
-    float delta_x = comp.x - x;
-    float delta_y = comp.y - y;
-    float delta_z = comp.z - z;
+    float deltaX = comp.x - x;
+    float deltaY = comp.y - y;
+    float deltaZ = comp.z - z;
 
-    return sqrtf(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z);
+    return std::sqrt(deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ);
 }
 
-float LocationVector::distance2DSq(const LocationVector& comp)
+float LocationVector::distance2DSq(const LocationVector& comp) const noexcept
 {
-    float delta_x = comp.x - x;
-    float delta_y = comp.y - y;
+    float deltaX = comp.x - x;
+    float deltaY = comp.y - y;
 
-    return delta_x * delta_x + delta_y * delta_y;
+    return deltaX * deltaX + deltaY * deltaY;
 }
 
-float LocationVector::distance2D(LocationVector& comp)
+float LocationVector::distance2D(const LocationVector& comp) const noexcept
 {
-    float delta_x = comp.x - x;
-    float delta_y = comp.y - y;
-
-    return sqrtf(delta_x * delta_x + delta_y * delta_y);
+    return std::sqrt(distance2DSq(comp));
 }
 
-// atan2(dx / dy)
-float LocationVector::calcAngTo(const LocationVector& dest)
+float LocationVector::calcAngTo(const LocationVector& dest) const noexcept
 {
-    float dx = dest.x - x;
-    float dy = dest.y - y;
+    const float deltaX = dest.x - x;
+    const float deltaY = dest.y - y;
 
-    if (dy != 0.0f)
-        return static_cast<float>(atan2(dy, dx));
-
-    return 0.0f;
+    return std::atan2(deltaY, deltaX);
 }
 
-float LocationVector::calcAngFrom(const LocationVector& src)
+float LocationVector::calcAngFrom(const LocationVector& src) const noexcept
 {
-    float dx = x - src.x;
-    float dy = y - src.y;
-
-    if (dy != 0.0f)
-        return static_cast<float>(atan2(dy, dx));
-
-    return 0.0f;
+    return src.calcAngTo(*this);
 }
 
 void LocationVector::changeCoords(const LocationVector& src)
@@ -212,7 +211,7 @@ void LocationVector::changeCoordsOffset(const LocationVector& offset)
 }
 
 // add/subtract/equality vectors
-LocationVector& LocationVector::operator += (const LocationVector& add)
+LocationVector& LocationVector::operator +=(const LocationVector& add)
 {
     x += add.x;
     y += add.y;
@@ -221,7 +220,7 @@ LocationVector& LocationVector::operator += (const LocationVector& add)
     return *this;
 }
 
-LocationVector& LocationVector::operator -= (const LocationVector& sub)
+LocationVector& LocationVector::operator -=(const LocationVector& sub)
 {
     x -= sub.x;
     y -= sub.y;
@@ -231,25 +230,25 @@ LocationVector& LocationVector::operator -= (const LocationVector& sub)
     return *this;
 }
 
-LocationVector& LocationVector::operator = (const LocationVector& eq)
-{
-    x = eq.x;
-    y = eq.y;
-    z = eq.z;
-    o = eq.o;
+LocationVector& LocationVector::operator=(const LocationVector& eq) = default;
 
-    return *this;
+bool LocationVector::operator!=(const LocationVector& a) const noexcept
+{
+    return !(*this == a);
 }
 
-bool LocationVector::operator!=(LocationVector const& a)
+bool LocationVector::operator==(const LocationVector& eq) const noexcept
 {
-    return !(operator==(a));
+    return floatEquals(eq.x, x) && floatEquals(eq.y, y) && floatEquals(eq.z, z);
 }
 
-bool LocationVector::operator == (const LocationVector& eq)
+bool LocationVector::isSameTransform(const LocationVector& other) const noexcept
 {
-    if (eq.x == x && eq.y == y && eq.z == z)
-        return true;
+    return floatEquals(x, other.x) && floatEquals(y, other.y) &&
+        floatEquals(z, other.z) && floatEquals(o, other.o);
+}
 
-    return false;
+bool LocationVector::isSame2D(const LocationVector& other) const noexcept
+{
+    return floatEquals(x, other.x) && floatEquals(y, other.y);
 }

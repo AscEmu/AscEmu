@@ -1513,11 +1513,11 @@ void Player::setBuybackTimestampSlot(uint8_t slot, uint32_t timestamp) { setFiel
 uint32_t Player::getFieldKills() const { return getField<uint32_t>(PlayerField::FieldKills); }
 void Player::setFieldKills(uint32_t kills) { setField<uint32_t>(PlayerField::FieldKills, kills); }
 
-    uint32_t Player::getContributionToday() const { return getField<uint32_t>(PlayerField::FieldContributionToday); }
-    void Player::setContributionToday(uint32_t contribution) { setField<uint32_t>(PlayerField::FieldContributionToday, contribution); }
+uint32_t Player::getContributionToday() const { return getField<uint32_t>(PlayerField::FieldContributionToday); }
+void Player::setContributionToday(uint32_t contribution) { setField<uint32_t>(PlayerField::FieldContributionToday, contribution); }
 
-    uint32_t Player::getContributionYesterday() const { return getField<uint32_t>(PlayerField::FieldContributionYesterday); }
-    void Player::setContributionYesterday(uint32_t contribution) { setField<uint32_t>(PlayerField::FieldContributionYesterday, contribution); }
+uint32_t Player::getContributionYesterday() const { return getField<uint32_t>(PlayerField::FieldContributionYesterday); }
+void Player::setContributionYesterday(uint32_t contribution) { setField<uint32_t>(PlayerField::FieldContributionYesterday, contribution); }
 
 uint32_t Player::getLifetimeHonorableKills() const { return getField<uint32_t>(PlayerField::FieldLifetimeHonorableKills); }
 void Player::setLifetimeHonorableKills(uint32_t kills) { setField<uint32_t>(PlayerField::FieldLifetimeHonorableKills, kills); }
@@ -1558,7 +1558,6 @@ uint32_t Player::getArenaCurrency() const { return getField<uint32_t>(PlayerFiel
 void Player::setArenaCurrency(uint32_t amount) { setField<uint32_t>(PlayerField::FieldArenaCurrency, amount); }
 void Player::modArenaCurrency(int32_t value) { setArenaCurrency(getArenaCurrency() + value); }
 
-
 uint32_t Player::getNoReagentCost(uint8_t index) const { return getField<uint32_t>(PlayerField::NoReagentCost, index); }
 void Player::setNoReagentCost(uint8_t index, uint32_t value) { setField<uint32_t>(PlayerField::NoReagentCost, value, index); }
 
@@ -1570,7 +1569,6 @@ void Player::setGlyph(uint16_t slot, uint32_t glyph) { setField<uint32_t>(Player
 
 uint32_t Player::getGlyphsEnabled() const { return getField<uint32_t>(PlayerField::GlyphsEnabled); }
 void Player::setGlyphsEnabled(uint32_t glyphs) { setField<uint32_t>(PlayerField::GlyphsEnabled, glyphs); }
-
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Movement

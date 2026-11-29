@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 class SERVER_DECL LocationVector
 {
-    public:
+public:
         // Constructors
         LocationVector(float X, float Y, float Z = 0, float O = 0) : x(X), y(Y), z(Z), o(O) {}
         LocationVector() = default;
@@ -63,36 +63,31 @@ class SERVER_DECL LocationVector
         bool isInDist(LocationVector const& pos, float dist) const;
         bool isInDist(LocationVector const* pos, float dist) const;
 
-        bool isWithinBox(LocationVector const& center, float xradius, float yradius, float zradius) const;
+        bool isWithinBox(LocationVector const& center, float xRadius, float yRadius, float zRadius) const;
 
         // constrain arbitrary radian orientation to interval [0,2*PI)
-        static float normalizeOrientation(float o);
+        [[nodiscard]] static float normalizeOrientation(float orientation) noexcept;
 
-        float distance(const LocationVector & comp);
+        [[nodiscard]] float distance(const LocationVector& comp) const noexcept;
+        [[nodiscard]] float distance2DSq(const LocationVector& comp) const noexcept;
+        [[nodiscard]] float distance2D(const LocationVector& comp) const noexcept;
 
-        float distance2DSq(const LocationVector & comp);
-
-        float distance2D(LocationVector & comp);
-
-        // atan2(dx / dy)
-        float calcAngTo(const LocationVector & dest);
-
-        float calcAngFrom(const LocationVector & src);
+        [[nodiscard]] float calcAngTo(const LocationVector& dest) const noexcept;
+        [[nodiscard]] float calcAngFrom(const LocationVector& src) const noexcept;
 
         void changeCoords(const LocationVector& src);
 
         void changeCoordsOffset(const LocationVector& offset);
 
         // add/subtract/equality vectors
-        LocationVector & operator += (const LocationVector & add);
+        LocationVector& operator +=(const LocationVector& add);
+        LocationVector& operator -=(const LocationVector& sub);
+        LocationVector& operator =(const LocationVector& eq);
 
-        LocationVector & operator -= (const LocationVector & sub);
-
-        LocationVector & operator = (const LocationVector & eq);
-
-        bool operator!=(LocationVector const& a);
-
-        bool operator == (const LocationVector & eq);
+        bool operator==(const LocationVector& eq) const noexcept;
+        bool operator!=(const LocationVector& a) const noexcept;
+        [[nodiscard]] bool isSameTransform(const LocationVector& other) const noexcept;
+        bool isSame2D(const LocationVector& other) const noexcept;
 
         float x{};
         float y{};

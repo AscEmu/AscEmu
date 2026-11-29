@@ -4220,25 +4220,23 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
 
 // MIT End
 
-bool Object::SetPosition(const LocationVector & v, [[maybe_unused]]bool allowPorting /* = false */)
+bool Object::SetPosition(const LocationVector& v, bool allowPorting /* = false */)
 {
-    bool updateMap = false, result = true;
-
-    if (m_position.x != v.x || m_position.y != v.y ||
-        (isCreatureOrPlayer() && (m_position.z != v.z || m_position.o != v.o)))
-        updateMap = true;
+    const bool updateMap = isCreatureOrPlayer()
+                               ? !m_position.isSameTransform(v)
+                               : !m_position.isSame2D(v);
 
     m_position = v;
 
-#if VERSION_STRING < Cata
-    if (!allowPorting && v.z < -500)
-    {
-        m_position.z = 500;
-        sLogger.failure("setPosition: fell through map; height ported");
+    bool result = true;
 
+    // Pre-Cataclysm maps had no playable terrain below Z = -500 (unlike Vashj'ir/Deepholm in 4.x+)
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && !allowPorting && v.z < -500.0f)
+    {
+        m_position.z = 500.0f;
+        sLogger.failure("setPosition: fell through map; height ported");
         result = false;
     }
-#endif
 
     if (IsInWorld() && updateMap)
     {
@@ -4250,76 +4248,70 @@ bool Object::SetPosition(const LocationVector & v, [[maybe_unused]]bool allowPor
     return result;
 }
 
-bool Object::SetPosition(float newX, float newY, float newZ, float newOrientation, [[maybe_unused]]bool allowPorting)
+bool Object::SetPosition(float newX, float newY, float newZ, float newOrientation, bool allowPorting)
 {
-    bool updateMap = false, result = true;
-
     if (!isValidMapCoord(newX, newY, newZ, newOrientation))
         return false;
 
-    if (!std::isnan(newX) && !std::isnan(newY) && !std::isnan(newOrientation))
+    if (std::isnan(newX) || std::isnan(newY) || std::isnan(newZ) || std::isnan(newOrientation))
     {
-        //It's a good idea to push through EVERY transport position change, no matter how small they are. By: VLack aka. VLsoft
-        if (isGameObject() && static_cast<GameObject*>(this)->GetGameObjectProperties()->type == GAMEOBJECT_TYPE_MO_TRANSPORT)
-            updateMap = true;
-
-        const bool unitTransformChanged = isCreatureOrPlayer() &&
-            (m_position.x != newX || m_position.y != newY || m_position.z != newZ || m_position.o != newOrientation);
-
-        // Units are the source of combat/stealth awareness events. Keep their
-        // SpatialIndex position current for every accepted relocation so crossing
-        // an aggro/LOS boundary cannot be hidden behind the legacy 2-yard throttle.
-        // VisibilitySystem::onObjectMoved() performs its own interest throttling,
-        // so this does not imply a full visibility sweep per movement packet.
-        if (unitTransformChanged)
-            updateMap = true;
-        else if (m_lastMapUpdatePosition.distance2DSq({ newX, newY }) > 4.0f) /* 2.0f */
-            updateMap = true;
-
-        // A possessed creature/pet is itself the active world viewpoint. Keep the
-        // explicit condition for clarity even though unit relocations are now
-        // already unthrottled above.
-        if (Unit* unit = ToUnit(); unit && unit->m_playerControler)
-            updateMap = true;
-
-        m_position.changeCoords({ newX, newY, newZ, newOrientation });
-
-#if VERSION_STRING < Cata
-        if (!allowPorting && newZ < -500)
-        {
-            m_position.z = 500;
-            sLogger.failure("setPosition: fell through map; height ported");
-
-            result = false;
-        }
-#endif
-
-        if (IsInWorld() && updateMap)
-        {
-            m_lastMapUpdatePosition.changeCoords({ newX, newY, newZ, newOrientation });
-            m_WorldMap->onObjectMoved(this);
-
-            if (isPlayer() && dynamic_cast<Player*>(this)->getGroup() && dynamic_cast<Player*>(this)->getLastGroupPosition().distance2DSq(m_position) > 25.0f)       // distance of 5.0
-            {
-                dynamic_cast<Player*>(this)->addGroupUpdateFlag(GROUP_UPDATE_FLAG_POSITION);
-            }
-        }
-
-        if (isCreatureOrPlayer())
-        {
-            if (ToUnit()->getVehicleKit() != nullptr)
-            {
-                ToUnit()->getVehicleKit()->relocatePassengers();
-            }
-        }
-
-        updatePositionData();
-
-        return result;
+        sLogger.failure("Object::SetPosition one of the position values is NaN, returning false!");
+        return false;
     }
 
-    sLogger.failure("Object::SetPosition one of the position values in NaN, returning false!");
-    return false;
+    bool updateMap = false;
+    bool result = true;
+
+    // It's a good idea to push through EVERY transport position change, no matter how small they are. By: VLack aka. VLsoft
+    if (auto* gameObject = ToGameObject(); gameObject != nullptr && gameObject->GetGameObjectProperties()->type == GAMEOBJECT_TYPE_MO_TRANSPORT)
+        updateMap = true;
+
+    Unit* const unit = ToUnit();
+    const LocationVector newPos{newX, newY, newZ, newOrientation};
+    const bool unitTransformChanged = unit != nullptr && !m_position.isSameTransform(newPos);
+
+    // Units are the source of combat/stealth awareness events. Keep their
+    // SpatialIndex position current for every accepted relocation so crossing
+    // an aggro/LOS boundary cannot be hidden behind the legacy 2-yard throttle.
+    // VisibilitySystem::onObjectMoved() performs its own interest throttling,
+    // so this does not imply a full visibility sweep per movement packet.
+    if (unitTransformChanged || m_lastMapUpdatePosition.distance2DSq({newX, newY}) > 4.0f) /* 2.0f */
+        updateMap = true;
+
+    // A possessed creature/pet is itself the active world viewpoint. Keep the
+    // explicit condition for clarity even though unit relocations are now
+    // already unthrottled above.
+    if (unit != nullptr && unit->m_playerControler)
+        updateMap = true;
+
+    m_position.changeCoords({newX, newY, newZ, newOrientation});
+
+    // Pre-Cataclysm maps had no playable terrain below Z = -500 (unlike Vashj'ir/Deepholm in 4.x+)
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && !allowPorting && newZ < -500.0f)
+    {
+        m_position.z = 500.0f;
+        sLogger.failure("setPosition: fell through map; height ported");
+        result = false;
+    }
+
+    if (IsInWorld() && updateMap)
+    {
+        m_lastMapUpdatePosition.changeCoords({newX, newY, newZ, newOrientation});
+        m_WorldMap->onObjectMoved(this);
+
+        if (auto* player = ToPlayer(); player != nullptr && player->getGroup() &&
+            player->getLastGroupPosition().distance2DSq(m_position) > 25.0f) // distance of 5.0
+        {
+            player->addGroupUpdateFlag(GROUP_UPDATE_FLAG_POSITION);
+        }
+    }
+
+    if (unit != nullptr && unit->getVehicleKit() != nullptr)
+        unit->getVehicleKit()->relocatePassengers();
+
+    updatePositionData();
+
+    return result;
 }
 
 void Object::updatePositionData()
