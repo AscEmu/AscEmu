@@ -117,6 +117,11 @@ namespace AscEmu::Packets
 
                 packet << uint32_t(hasPhase ? 0 : 8); // flags
             }
+            else
+            {
+                // 6.x and later have no layout here, an empty packet crashes the client
+                return false;
+            }
 
             return true;
         }
