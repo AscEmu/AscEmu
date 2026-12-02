@@ -66,10 +66,12 @@ namespace AscEmu::Packets
                 packet.writeByteSeq(guid[2]);
                 packet.writeByteSeq(guid[6]);
 
-                packet << uint32_t(0); // unknown
+                packet << uint32_t(0); // Inactive terrain swaps (byte size)
 
-                packet << uint32_t(1 * 2); // size phaseIds (in bytes)
-                packet << uint16_t(phaseId);
+                const bool hasPhase = phaseId > 1;
+                packet << uint32_t(hasPhase ? 2 : 0); // Phase.dbc ids (byte size)
+                if (hasPhase)
+                    packet << uint16_t(phaseId);
 
                 packet.writeByteSeq(guid[3]);
                 packet.writeByteSeq(guid[0]);
@@ -103,13 +105,16 @@ namespace AscEmu::Packets
                 packet.writeByteSeq(guid[0]);
                 packet.writeByteSeq(guid[6]);
 
-                packet << uint32_t(0); // unknown
+                packet << uint32_t(0); // Inactive terrain swaps (byte size)
 
                 packet.writeByteSeq(guid[1]);
                 packet.writeByteSeq(guid[7]);
 
-                packet << uint32_t(1); // size visible mapIds
-                packet << uint16_t(mapId);
+                // Visible mapIds (terrain swaps only, byte size = count * 2)
+                const bool hasTerrainSwap = (mapId != 0 && hasPhase);
+                packet << uint32_t(hasTerrainSwap ? 2 : 0);
+                if (hasTerrainSwap)
+                    packet << uint16_t(mapId);
 
                 packet << uint32_t(0); // size AreaId swaps
 

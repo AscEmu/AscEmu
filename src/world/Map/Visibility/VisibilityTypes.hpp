@@ -39,14 +39,15 @@ namespace visibility
     /// Basic object handle with generation for safe reuse protection.
     struct ObjectHandle
     {
-        std::uint32_t id{ 0 };
-        std::uint32_t gen{ 0 };
+        std::uint32_t id{0};
+        std::uint32_t gen{0};
     };
 
     inline bool operator==(const ObjectHandle& a, const ObjectHandle& b)
     {
         return a.id == b.id && a.gen == b.gen;
     }
+
     inline bool operator!=(const ObjectHandle& a, const ObjectHandle& b)
     {
         return !(a == b);
@@ -56,7 +57,7 @@ namespace visibility
 namespace std
 {
     /// Hash support for unordered containers.
-    template<>
+    template <>
     struct hash<visibility::ObjectHandle>
     {
         size_t operator()(const visibility::ObjectHandle& h) const noexcept
@@ -76,27 +77,27 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     struct Terrain
     {
-        inline static constexpr float InvalidHeight = -50000.0f;
-        inline static constexpr float TileSize = 533.3333333f;
-        inline static constexpr int TilesCount = 64;               /// 64x64 tiles
-        inline static constexpr int MapResolution = 128;
-        inline static constexpr float MapSize = TileSize * TilesCount;
-        inline static constexpr float MapHalf = MapSize * 0.5f;
-        inline static constexpr int MapCenter = (TilesCount / 2);
-        inline static constexpr float MapCenterOffset = (TileSize / 2);
-        inline static constexpr float MinX = -MapHalf;
-        inline static constexpr float MinY = -MapHalf;
-        inline static constexpr float MaxX = MapHalf;
-        inline static constexpr float MaxY = MapHalf;
+        static constexpr float InvalidHeight = -50000.0f;
+        static constexpr float TileSize = 533.3333333f;
+        static constexpr int TilesCount = 64; /// 64x64 tiles
+        static constexpr int MapResolution = 128;
+        static constexpr float MapSize = TileSize * TilesCount;
+        static constexpr float MapHalf = MapSize * 0.5f;
+        static constexpr int MapCenter = (TilesCount / 2);
+        static constexpr float MapCenterOffset = (TileSize / 2);
+        static constexpr float MinX = -MapHalf;
+        static constexpr float MinY = -MapHalf;
+        static constexpr float MaxX = MapHalf;
+        static constexpr float MaxY = MapHalf;
     };
 
     /// Logical visibility cell within a terrain tile.
     struct Cell
     {
-        inline static constexpr int CellsPerTile = 8;                /// 8x8 per tile
-        inline static constexpr float Size = Terrain::TileSize / CellsPerTile;
-        inline static constexpr int SizeX = Terrain::TilesCount * CellsPerTile; /// 512
-        inline static constexpr int SizeY = Terrain::TilesCount * CellsPerTile;
+        static constexpr int CellsPerTile = 8; /// 8x8 per tile
+        static constexpr float Size = Terrain::TileSize / CellsPerTile;
+        static constexpr int SizeX = Terrain::TilesCount * CellsPerTile; /// 512
+        static constexpr int SizeY = Terrain::TilesCount * CellsPerTile;
     };
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -104,54 +105,62 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     enum class Container : std::uint8_t
     {
-        Corpses                         = 0,
-        Creatures                       = 1,
-        DynamicObjects                  = 2,
-        GameObjects                     = 3,
-        Players                         = 4,
-        Transporter                     = 5,
-        Pets                            = 6,
-        Unknown                             = 7,
-        Count                           = 8
+        Corpses = 0,
+        Creatures = 1,
+        DynamicObjects = 2,
+        GameObjects = 3,
+        Players = 4,
+        Transporter = 5,
+        Pets = 6,
+        Unknown = 7,
+        Count = 8
     };
 
-    template<typename T> struct TypeMap;
-    template<>
+    template <typename T> struct TypeMap;
+
+    template <>
     struct TypeMap<Player>
     {
         static constexpr Container container = Container::Players;
     };
-    template<>
+
+    template <>
     struct TypeMap<Creature>
     {
         static constexpr Container container = Container::Creatures;
     };
-    template<>
+
+    template <>
     struct TypeMap<GameObject>
     {
         static constexpr Container container = Container::GameObjects;
     };
-    template<>
+
+    template <>
     struct TypeMap<Transporter>
     {
         static constexpr Container container = Container::Transporter;
     };
-    template<>
+
+    template <>
     struct TypeMap<DynamicObject>
     {
         static constexpr Container container = Container::DynamicObjects;
     };
-    template<>
+
+    template <>
     struct TypeMap<Pet>
     {
         static constexpr Container container = Container::Pets;
     };
-    template<>
+
+    template <>
     struct TypeMap<Corpse>
     {
         static constexpr Container container = Container::Corpses;
     };
-    template<>
+
+    template <>
     struct TypeMap<Object>
     {
         static constexpr Container container = Container::Unknown;
@@ -163,9 +172,9 @@ namespace visibility
     struct CellChunk
     {
         std::array<std::vector<ObjectHandle>, static_cast<std::size_t>(Container::Count)> byContainer{};
-        std::vector<ObjectHandle> viewers;     /// Visibility receivers
-        std::vector<ObjectHandle> activators;  /// Grid/cell activators
-        uint32_t epoch{ 0 };                    /// Increment on structure change
+        std::vector<ObjectHandle> viewers; /// Visibility receivers
+        std::vector<ObjectHandle> activators; /// Grid/cell activators
+        uint32_t epoch{0}; /// Increment on structure change
     };
 
     struct GridChunk
@@ -173,18 +182,18 @@ namespace visibility
         std::array<std::vector<ObjectHandle>, static_cast<std::size_t>(Container::Count)> owners{};
         std::array<std::unique_ptr<CellChunk>, static_cast<std::size_t>(Cell::CellsPerTile * Cell::CellsPerTile)> cells{};
 
-        int activeCells{ 0 };
+        int activeCells{0};
         std::unordered_set<ObjectHandle> autonomousResidents; /// Runtime objects that keep only this grid resident.
         std::chrono::steady_clock::time_point idleSince{};
     };
 
     //////////////////////////////////////////////////////////////////////////////////////////
-    /// Minimal meta data per object used for visibility logic.
+    /// Minimal metadata per object used for visibility logic.
     //////////////////////////////////////////////////////////////////////////////////////////
     struct ObjectMeta
     {
-        WoWGuid   guid{ };
-        Container container{ Container::Unknown };
+        WoWGuid guid{};
+        Container container{Container::Unknown};
     };
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -198,18 +207,21 @@ namespace visibility
     {
         return (gridY * Terrain::TilesCount) + gridX;
     }
+
     inline auto unpackGridId(int gridId)
     {
-        return std::pair{ gridId % Terrain::TilesCount, gridId / Terrain::TilesCount };
+        return std::pair{gridId % Terrain::TilesCount, gridId / Terrain::TilesCount};
     }
+
     inline int packCellId(int cellX, int cellY)
     {
         return (cellY * Cell::CellsPerTile) + cellX;
     }
+
     inline std::pair<int, int> unpackCellId2(int localCellId)
     {
         const int cellsPerTile = visibility::Cell::CellsPerTile;
-        return { localCellId % cellsPerTile, localCellId / cellsPerTile };
+        return {localCellId % cellsPerTile, localCellId / cellsPerTile};
     }
 
     /// Converts world coordinates to grid coordinates (clamped).
@@ -221,7 +233,7 @@ namespace visibility
         int gy = static_cast<int>(std::floor(oy / Terrain::TileSize));
         gx = std::clamp(gx, 0, Terrain::TilesCount - 1);
         gy = std::clamp(gy, 0, Terrain::TilesCount - 1);
-        return { gx, gy };
+        return {gx, gy};
     }
 
     /// Converts world coordinates to local cell coordinates (clamped).
@@ -237,7 +249,7 @@ namespace visibility
         int cy = static_cast<int>(std::floor(ly / Cell::Size));
         cx = std::clamp(cx, 0, Cell::CellsPerTile - 1);
         cy = std::clamp(cy, 0, Cell::CellsPerTile - 1);
-        return { cx, cy };
+        return {cx, cy};
     }
 
     /// Calculates Chebyshev distance between two cells across grid boundaries.
@@ -247,7 +259,7 @@ namespace visibility
         auto [cxB, cyB] = unpackCellId2(lcidB);
         auto [gxB, gyB] = unpackGridId(gidB);
 
-        const int C = visibility::Cell::CellsPerTile;
+        const int C = Cell::CellsPerTile;
         const int ax = gxA * C + lcxA;
         const int ay = gyA * C + lcyA;
         const int bx = gxB * C + cxB;
@@ -262,18 +274,18 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     struct SubState
     {
-        int  radius{ 0 };          /// Visibility radius in cells (Chebyshev)
-        bool viewer{ false };      /// Is a visibility receiver
-        bool activator{ false };   /// Activates surrounding cells
-        bool active{ false };      /// Currently active
-        int  gid{ 0 };             /// Current grid ID
-        int  lcx{ 0 };             /// Local cell X
-        int  lcy{ 0 };             /// Local cell Y
+        int radius{0}; /// Visibility radius in cells (Chebyshev)
+        bool viewer{false}; /// Is a visibility receiver
+        bool activator{false}; /// Activates surrounding cells
+        bool active{false}; /// Currently active
+        int gid{0}; /// Current grid ID
+        int lcx{0}; /// Local cell X
+        int lcy{0}; /// Local cell Y
 
         /// Last position that triggered an expensive viewer-interest refresh
         /// (proximitySweepViewer + published/special refresh). This throttles
         /// same-cell micro movement without delaying cell-boundary updates.
-        bool lastInterestRefreshValid{ false };
+        bool lastInterestRefreshValid{false};
         LocationVector lastInterestRefreshPos{};
     };
 
@@ -289,23 +301,23 @@ namespace visibility
 
     struct InterestProfile
     {
-        bool viewer{ false };
-        bool activator{ false };
-        bool autonomous{ false }; /// Exists/updates independently of normal grid activation.
+        bool viewer{false};
+        bool activator{false};
+        bool autonomous{false}; /// Exists/updates independently of normal grid activation.
 
-        int viewerSubscribeCells{ 0 };
-        int activatorSubscribeCells{ 0 };
+        int viewerSubscribeCells{0};
+        int activatorSubscribeCells{0};
 
-        PublishMode publishMode{ PublishMode::None };
-        int publishCells{ 0 };
-        bool publishPlayersOnly{ true };
+        PublishMode publishMode{PublishMode::None};
+        int publishCells{0};
+        bool publishPlayersOnly{true};
     };
 
     struct PubState
     {
-        int extraCells { 0 };
-        bool playersOnly { false };
-        PublishMode mode { PublishMode::None };
+        int extraCells{0};
+        bool playersOnly{false};
+        PublishMode mode{PublishMode::None};
     };
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -337,12 +349,12 @@ namespace visibility
 
     struct EventHub
     {
-        std::vector<VisibleCb>      onVisible;
-        std::vector<HiddenCb>       onHidden;
-        std::vector<GridMoveCb>     onGridChanged;
-        std::vector<GridEventCb>    onGridActivated;
-        std::vector<GridEventCb>    onGridDeactivated;
-        std::vector<GridEventCb>    onGridUnload;
+        std::vector<VisibleCb> onVisible;
+        std::vector<HiddenCb> onHidden;
+        std::vector<GridMoveCb> onGridChanged;
+        std::vector<GridEventCb> onGridActivated;
+        std::vector<GridEventCb> onGridDeactivated;
+        std::vector<GridEventCb> onGridUnload;
         std::vector<InterestProfileCb> onInterestProfileChanged;
     };
 
@@ -351,19 +363,18 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     struct Config
     {
-        int defaultViewerRadius{ 2 };
-        int defaultActivatorRadius{ defaultViewerRadius + 1 };
+        int defaultViewerRadius{2};
+        int defaultActivatorRadius{defaultViewerRadius + 1};
         /// Cell radius used by grid-wide publishers.
-        int gridWidePublishCells{ 16 };
+        int gridWidePublishCells{16};
         /// Extra Player-to-Player publish radius.
-        int playerPublishCells{ 4 };
+        int playerPublishCells{4};
         /// Publish radius for gameobjects flagged as large.
-        int largeGameObjectPublishCells{ 4 };
+        int largeGameObjectPublishCells{4};
         /// Distance before same-cell viewer movement refreshes interest again.
-        float viewerInterestRefreshDistance{ 4.0f };
+        float viewerInterestRefreshDistance{4.0f};
         /// Distance before same-cell object movement refreshes nearby viewers.
-        float movedObjectInterestRefreshDistance{ 4.0f };
-        std::chrono::milliseconds cellUnloadDelay{ std::chrono::minutes(5) };
+        float movedObjectInterestRefreshDistance{4.0f};
+        std::chrono::milliseconds cellUnloadDelay{std::chrono::minutes(5)};
     };
-
 } /// namespace visibility

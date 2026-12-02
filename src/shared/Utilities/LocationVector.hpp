@@ -30,11 +30,11 @@ public:
         void changeCoords(float newX, float newY, float newZ, float newO);
         void changeCoords(float newX, float newY, float newZ);
 
-        float getExactDist2dSq(const float _x, const float _y) const;
+        float getExactDist2dSq(float _x, float _y) const;
         float getExactDist2dSq(LocationVector const& pos) const;
         float getExactDist2dSq(LocationVector const* pos) const;
 
-        float getExactDist2d(const float _x, const float _y) const;
+        float getExactDist2d(float _x, float _y) const;
         float getExactDist2d(LocationVector const& pos) const;
         float getExactDist2d(LocationVector const* pos) const;
 

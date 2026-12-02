@@ -31,10 +31,8 @@ namespace WDB::Structures
     struct SpellShapeshiftFormEntry;
     struct ChrClassesEntry;
     struct ChrRacesEntry;
-#if VERSION_STRING > TBC
     struct ScalingStatValuesEntry;
     struct ScalingStatDistributionEntry;
-#endif
 }
 
 //struct InstancePlayerBind;
@@ -114,7 +112,7 @@ public:
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
-    void Update(unsigned long time_passed);             // hides function Unit::Update
+    void Update(unsigned long time_passed); // hides function Unit::Update
     void onPreAttachToWorld() override;
     void onAttachToWorld() override;
 
@@ -280,10 +278,8 @@ public:
     uint32_t getCurrentSpecId() const;
     void setCurrentSpecId(uint32_t specializationId);
 
-#if VERSION_STRING >= Mop
     // CMSG_SET_PRIMARY_TALENT_TREE - chooses the class specialization for the active spec slot (once, cannot be changed by this opcode)
     void setPrimaryTalentSpecialization(uint32_t specializationTabId);
-#endif
 
     uint32_t getXp() const;
     void setXp(uint32_t xp);
@@ -630,6 +626,7 @@ public:
 
     void ejectFromInstance();
     bool exitInstance();
+
 private:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Basic
@@ -794,11 +791,13 @@ public:
     {
         visible_.clear();
     }
-    visibility::VisibleCache& visible()             noexcept { return visible_; }
+
+    visibility::VisibleCache& visible() noexcept { return visible_; }
     const visibility::VisibleCache& visible() const noexcept { return visible_; }
 
     bool seesGuid(const WoWGuid& g) const { return visible_.any.count(g.getRawGuid()) != 0; }
     bool seesPlayer(const WoWGuid& g) const { return g.getHighType() == HighGuid::Player && seesGuid(g); }
+
     bool seesCreature(const WoWGuid& g) const
     {
         const auto high = g.getHighType();

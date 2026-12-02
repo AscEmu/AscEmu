@@ -762,23 +762,94 @@ bool ChatCommandHandler::HandleKickByIPCommand(const char* args, WorldSession* m
 //.worldport
 bool ChatCommandHandler::HandleWorldPortCommand(const char* args, WorldSession* m_session)
 {
-    float x, y, z, o = 0.0f;
-    uint32_t mapid;
+    if (!args || !*args)
+    {
+        redSystemMessage(m_session, "You have to use at least .worldport <mapid> <x> <y> <z> [o] [force]");
+        return true;
+    }
 
-    if (sscanf(args, "%u %f %f %f %f", &mapid, &x, &y, &z, &o) < 4)
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float o = 0.0f;
+    uint32_t mapId = 0;
+    char extraFlag[16] = {};
+
+    const int parsed = std::sscanf(args, "%u %f %f %f %f %15s", &mapId, &x, &y, &z, &o, extraFlag);
+    if (parsed < 4)
     {
         redSystemMessage(m_session, "You have to use at least .worldport <mapid> <x> <y> <z>");
         return true;
     }
 
-    if (x >= visibility::Terrain::MaxX || x <= visibility::Terrain::MinX || y <= visibility::Terrain::MinY || y >= visibility::Terrain::MaxY)
+    // Handle optional 'force' passed as 5th argument without orientation
+    bool force = (parsed == 6 && std::strcmp(extraFlag, "force") == 0);
+    if (parsed == 4)
     {
-        redSystemMessage(m_session, "<x> <y> value is out of range!");
+        char optArg[16] = {};
+        if (std::sscanf(args, "%*u %*f %*f %*f %15s", optArg) == 1 && std::strcmp(optArg, "force") == 0)
+        {
+            o = 0.0f;
+            force = true;
+        }
+    }
+
+    // Guard against NaN/Inf (which bypass < and > comparisons) and out-of-bounds coordinates
+    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z) || !std::isfinite(o) ||
+        x >= visibility::Terrain::MaxX || x <= visibility::Terrain::MinX ||
+        y >= visibility::Terrain::MaxY || y <= visibility::Terrain::MinY)
+    {
+        redSystemMessage(m_session, "<x> <y> <z> value is out of range!");
         return true;
     }
 
+    const auto* mapEntry = sMapStore.lookupEntry(mapId);
+    if (!mapEntry)
+    {
+        redSystemMessage(m_session, "Invalid map ID %u!", mapId);
+        return true;
+    }
+
+    // Verify ADT map tile exists on maps that use terrain tiles (WMO-only maps like Deeprun Tram 369 have none)
+    if (!force)
+    {
+        const auto tileX = static_cast<uint32_t>((visibility::Terrain::MaxX - x) / visibility::Terrain::TileSize);
+        const auto tileY = static_cast<uint32_t>((visibility::Terrain::MaxY - y) / visibility::Terrain::TileSize);
+
+        char mapPath[64];
+        std::snprintf(mapPath, sizeof(mapPath), "./maps/%04u_%02u_%02u.map", mapId, tileX, tileY);
+
+        std::error_code ec;
+        if (!std::filesystem::exists(mapPath, ec))
+        {
+            char prefix[8];
+            std::snprintf(prefix, sizeof(prefix), "%04u_", mapId);
+            const std::string_view prefixView(prefix);
+
+            bool mapUsesTerrainTiles = false;
+            for (const auto& entry : std::filesystem::directory_iterator("./maps", ec))
+            {
+                if (!entry.is_regular_file(ec))
+                    continue;
+
+                const auto filename = entry.path().filename().string();
+                if (filename.starts_with(prefixView) && filename.ends_with(".map"))
+                {
+                    mapUsesTerrainTiles = true;
+                    break;
+                }
+            }
+
+            if (mapUsesTerrainTiles)
+            {
+                redSystemMessage(m_session, "Target map tile %04u_%02u_%02u.map does not exist! Append 'force' to override.", mapId, tileX, tileY);
+                return true;
+            }
+        }
+    }
+
     LocationVector vec(x, y, z, o);
-    m_session->GetPlayer()->safeTeleport(mapid, 0, vec);
+    m_session->GetPlayer()->safeTeleport(mapId, 0, vec);
 
     return true;
 }
