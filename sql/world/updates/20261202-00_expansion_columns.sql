@@ -35,12 +35,35 @@ ALTER TABLE `creature_spawns` ADD COLUMN `min_expansion` tinyint unsigned NOT NU
 UPDATE `creature_spawns` SET `min_expansion` = CASE WHEN `min_build` <= 5875 THEN 1 WHEN `min_build` <= 8606 THEN 2 WHEN `min_build` <= 12340 THEN 3 WHEN `min_build` <= 15595 THEN 4 WHEN `min_build` <= 18414 THEN 5 WHEN `min_build` <= 21742 THEN 6 WHEN `min_build` <= 26972 THEN 7 WHEN `min_build` <= 35662 THEN 8 WHEN `min_build` <= 45745 THEN 9 WHEN `min_build` <= 55664 THEN 10 WHEN `min_build` <= 65299 THEN 11 ELSE 12 END, `max_expansion` = CASE WHEN `max_build` >= 70783 THEN 12 WHEN `max_build` >= 65299 THEN 11 WHEN `max_build` >= 55664 THEN 10 WHEN `max_build` >= 45745 THEN 9 WHEN `max_build` >= 35662 THEN 8 WHEN `max_build` >= 26972 THEN 7 WHEN `max_build` >= 21742 THEN 6 WHEN `max_build` >= 18414 THEN 5 WHEN `max_build` >= 15595 THEN 4 WHEN `max_build` >= 12340 THEN 3 WHEN `max_build` >= 8606 THEN 2 WHEN `max_build` >= 5875 THEN 1 ELSE 0 END;
 DELETE FROM `creature_spawns` WHERE `min_expansion` > `max_expansion`;
 ALTER TABLE `creature_spawns` DROP PRIMARY KEY, ADD PRIMARY KEY (`id`, `min_expansion`, `timeline_mask`), DROP INDEX `unique_index`, ADD UNIQUE KEY `unique_index` (`id`, `min_expansion`, `timeline_mask`), DROP COLUMN `min_build`, DROP COLUMN `max_build`;
-UPDATE `gameevent_properties` SET `start_time` = NULL WHERE UNIX_TIMESTAMP(`start_time`) = 0;
-UPDATE `gameevent_properties` SET `end_time` = NULL WHERE UNIX_TIMESTAMP(`end_time`) = 0;
-ALTER TABLE `gameevent_properties` ADD COLUMN `min_expansion` tinyint unsigned NOT NULL DEFAULT '3' AFTER `min_build`, ADD COLUMN `max_expansion` tinyint unsigned NOT NULL DEFAULT '3' AFTER `max_build`, ADD COLUMN `timeline_mask` tinyint unsigned NOT NULL DEFAULT '1';
-UPDATE `gameevent_properties` SET `min_expansion` = CASE WHEN `min_build` <= 5875 THEN 1 WHEN `min_build` <= 8606 THEN 2 WHEN `min_build` <= 12340 THEN 3 WHEN `min_build` <= 15595 THEN 4 WHEN `min_build` <= 18414 THEN 5 WHEN `min_build` <= 21742 THEN 6 WHEN `min_build` <= 26972 THEN 7 WHEN `min_build` <= 35662 THEN 8 WHEN `min_build` <= 45745 THEN 9 WHEN `min_build` <= 55664 THEN 10 WHEN `min_build` <= 65299 THEN 11 ELSE 12 END, `max_expansion` = CASE WHEN `max_build` >= 70783 THEN 12 WHEN `max_build` >= 65299 THEN 11 WHEN `max_build` >= 55664 THEN 10 WHEN `max_build` >= 45745 THEN 9 WHEN `max_build` >= 35662 THEN 8 WHEN `max_build` >= 26972 THEN 7 WHEN `max_build` >= 21742 THEN 6 WHEN `max_build` >= 18414 THEN 5 WHEN `max_build` >= 15595 THEN 4 WHEN `max_build` >= 12340 THEN 3 WHEN `max_build` >= 8606 THEN 2 WHEN `max_build` >= 5875 THEN 1 ELSE 0 END;
-DELETE FROM `gameevent_properties` WHERE `min_expansion` > `max_expansion`;
-ALTER TABLE `gameevent_properties` DROP PRIMARY KEY, ADD PRIMARY KEY (`entry`, `min_expansion`, `timeline_mask`), DROP INDEX `unique`, ADD UNIQUE KEY `unique` (`entry`, `min_expansion`, `timeline_mask`), DROP COLUMN `min_build`, DROP COLUMN `max_build`;
+DROP TABLE IF EXISTS `gameevent_properties_new`;
+CREATE TABLE `gameevent_properties_new` (
+  `entry` tinyint unsigned NOT NULL COMMENT 'Entry of the game event',
+  `min_expansion` tinyint unsigned NOT NULL DEFAULT '3',
+  `max_expansion` tinyint unsigned NOT NULL DEFAULT '3',
+  `start_time` timestamp NULL DEFAULT NULL COMMENT 'Absolute start date, the event will never start before',
+  `end_time` timestamp NULL DEFAULT NULL COMMENT 'Absolute end date, the event will never start afler',
+  `occurence` bigint unsigned NOT NULL DEFAULT '5184000' COMMENT 'Delay in minutes between occurences of the event',
+  `length` bigint unsigned NOT NULL DEFAULT '2592000' COMMENT 'Length in minutes of the event',
+  `holiday` mediumint unsigned NOT NULL DEFAULT '0' COMMENT 'Client side holiday id',
+  `description` varchar(255) DEFAULT NULL COMMENT 'Description of the event displayed in console',
+  `world_event` tinyint unsigned NOT NULL DEFAULT '0' COMMENT '0 if normal event, 1 if world event',
+  `announce` tinyint unsigned DEFAULT '2' COMMENT '0 dont announce, 1 announce, 2 value from config',
+  `timeline_mask` tinyint unsigned NOT NULL DEFAULT '1',
+  PRIMARY KEY (`entry`,`min_expansion`,`timeline_mask`),
+  UNIQUE KEY `unique` (`entry`,`min_expansion`,`timeline_mask`) USING BTREE
+) ENGINE=MyISAM DEFAULT CHARSET=utf8
+SELECT `entry`,
+       COALESCE(`min_expansion`, CASE WHEN `min_build` <= 5875 THEN 1 WHEN `min_build` <= 8606 THEN 2 WHEN `min_build` <= 12340 THEN 3 WHEN `min_build` <= 15595 THEN 4 WHEN `min_build` <= 18414 THEN 5 WHEN `min_build` <= 21742 THEN 6 WHEN `min_build` <= 26972 THEN 7 WHEN `min_build` <= 35662 THEN 8 WHEN `min_build` <= 45745 THEN 9 WHEN `min_build` <= 55664 THEN 10 WHEN `min_build` <= 65299 THEN 11 ELSE 12 END) AS `min_expansion`,
+       COALESCE(`max_expansion`, CASE WHEN `max_build` >= 70783 THEN 12 WHEN `max_build` >= 65299 THEN 11 WHEN `max_build` >= 55664 THEN 10 WHEN `max_build` >= 45745 THEN 9 WHEN `max_build` >= 35662 THEN 8 WHEN `max_build` >= 26972 THEN 7 WHEN `max_build` >= 21742 THEN 6 WHEN `max_build` >= 18414 THEN 5 WHEN `max_build` >= 15595 THEN 4 WHEN `max_build` >= 12340 THEN 3 WHEN `max_build` >= 8606 THEN 2 WHEN `max_build` >= 5875 THEN 1 ELSE 0 END) AS `max_expansion`,
+       IF(UNIX_TIMESTAMP(`start_time`) = 0, NULL, `start_time`) AS `start_time`,
+       IF(UNIX_TIMESTAMP(`end_time`) = 0, NULL, `end_time`) AS `end_time`,
+       `occurence`, `length`, `holiday`, `description`, `world_event`, `announce`,
+       COALESCE(`timeline_mask`, 1) AS `timeline_mask`
+FROM `gameevent_properties`
+NATURAL LEFT JOIN (SELECT NULL AS `min_build`, NULL AS `max_build`, NULL AS `min_expansion`, NULL AS `max_expansion`, NULL AS `timeline_mask`) `missing`;
+DELETE FROM `gameevent_properties_new` WHERE `min_expansion` > `max_expansion`;
+RENAME TABLE `gameevent_properties` TO `gameevent_properties_old`, `gameevent_properties_new` TO `gameevent_properties`;
+DROP TABLE `gameevent_properties_old`;
 ALTER TABLE `gameobject_properties` ADD COLUMN `expansion` tinyint unsigned NOT NULL DEFAULT '3' AFTER `build`;
 UPDATE `gameobject_properties` SET `expansion` = CASE WHEN `build` <= 5875 THEN 1 WHEN `build` <= 8606 THEN 2 WHEN `build` <= 12340 THEN 3 WHEN `build` <= 15595 THEN 4 WHEN `build` <= 18414 THEN 5 WHEN `build` <= 21742 THEN 6 WHEN `build` <= 26972 THEN 7 WHEN `build` <= 35662 THEN 8 WHEN `build` <= 45745 THEN 9 WHEN `build` <= 55664 THEN 10 WHEN `build` <= 65299 THEN 11 ELSE 12 END;
 DELETE `old` FROM `gameobject_properties` `old` JOIN (SELECT `entry`, `expansion`, MAX(`build`) `build` FROM `gameobject_properties` GROUP BY `entry`, `expansion`) `newest` ON `old`.`entry` = `newest`.`entry` AND `old`.`expansion` = `newest`.`expansion` AND `old`.`build` < `newest`.`build`;
