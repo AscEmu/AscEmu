@@ -826,7 +826,7 @@ void WorldSession::fullLogin(Player* player)
     sendManagedPacket(featurePacket);
 
     // 6.x, 7.x and 8.x clients: the expansion of the server (WoD = 5, Legion = 6, BfA = 7)
-    SmsgInitialSetup initialSetupPacket(static_cast<uint8_t>(getClientProtocol().expansion), 0);
+    SmsgInitialSetup initialSetupPacket(WoW::getClientExpansionLevel(getClientProtocol().expansion), 0);
     sendManagedPacket(initialSetupPacket);
     //////////////////////////////////////////////////////////////////////////////////////////
 

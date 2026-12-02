@@ -115,13 +115,13 @@ bool ChatCommandHandler::HandleMoveHardcodedScriptsToDBCommand(const char* args,
     }
 
     //prepare new table for dump
-    char my_table[1400];
-    sprintf(my_table, "CREATE TABLE `creature_ai_scripts_%s` (`min_build` int NOT nullptr DEFAULT '8606',`max_build` int NOT nullptr DEFAULT '12340',`entry` int unsigned NOT nullptr,\
-            `difficulty` tinyint unsigned NOT nullptr DEFAULT '0',`phase` tinyint unsigned NOT nullptr DEFAULT '0',`event` tinyint unsigned NOT nullptr DEFAULT '0',`action` tinyint unsigned NOT nullptr DEFAULT '0',\
-            `maxCount` tinyint unsigned NOT nullptr DEFAULT '0',`chance` float unsigned NOT nullptr DEFAULT '1',`spell` int unsigned NOT nullptr DEFAULT '0',`spell_type` int NOT nullptr DEFAULT '0',`triggered` tinyint(1) NOT nullptr DEFAULT '0',\
-            `target` tinyint NOT nullptr DEFAULT '0',`cooldownMin` int NOT nullptr DEFAULT '0',`cooldownMax` int unsigned NOT nullptr DEFAULT '0',`minHealth` float NOT nullptr DEFAULT '0',\
-            `maxHealth` float NOT nullptr DEFAULT '100',`textId` int unsigned NOT nullptr DEFAULT '0',`misc1` int NOT nullptr DEFAULT '0',`comments` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,\
-            UNIQUE KEY `entry` (`min_build`,`max_build`,`entry`,`difficulty`,`phase`,`spell`,`event`,`action`,`textId`) USING BTREE) ENGINE = MyISAM DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'AI System'", args);
+    char my_table[1600];
+    sprintf(my_table, "CREATE TABLE `creature_ai_scripts_%s` (`min_expansion` tinyint unsigned NOT NULL DEFAULT '2',`max_expansion` tinyint unsigned NOT NULL DEFAULT '3',`entry` int unsigned NOT NULL,\
+            `difficulty` tinyint unsigned NOT NULL DEFAULT '0',`phase` tinyint unsigned NOT NULL DEFAULT '0',`event` tinyint unsigned NOT NULL DEFAULT '0',`action` tinyint unsigned NOT NULL DEFAULT '0',\
+            `maxCount` tinyint unsigned NOT NULL DEFAULT '0',`chance` float unsigned NOT NULL DEFAULT '1',`spell` int unsigned NOT NULL DEFAULT '0',`spell_type` int NOT NULL DEFAULT '0',`triggered` tinyint(1) NOT NULL DEFAULT '0',\
+            `target` tinyint NOT NULL DEFAULT '0',`cooldownMin` int NOT NULL DEFAULT '0',`cooldownMax` int unsigned NOT NULL DEFAULT '0',`minHealth` float NOT NULL DEFAULT '0',\
+            `maxHealth` float NOT NULL DEFAULT '100',`textId` int unsigned NOT NULL DEFAULT '0',`misc1` int NOT NULL DEFAULT '0',`comments` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,`timeline_mask` tinyint unsigned NOT NULL DEFAULT '1',\
+            UNIQUE KEY `entry` (`min_expansion`,`max_expansion`,`entry`,`difficulty`,`phase`,`spell`,`event`,`action`,`textId`,`timeline_mask`) USING BTREE) ENGINE = MyISAM DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_unicode_ci COMMENT = 'AI System'", args);
 
     WorldDatabase.execute(my_table);
 
@@ -192,7 +192,7 @@ bool ChatCommandHandler::HandleMoveHardcodedScriptsToDBCommand(const char* args,
                 std::string comment = name + " - " + spellname;
 
                 char my_insert1[700];
-                sprintf(my_insert1, "INSERT INTO creature_ai_scripts_%s VALUES (8606,12340,%u,4,0,5,1,0,%f,%u,%u,0,%u,%u,%u,0,100,0,0,'%s')", args, entry, chance, spell, spelltype, target, cooldown, cooldown, comment.c_str());
+                sprintf(my_insert1, "INSERT INTO creature_ai_scripts_%s VALUES (2,3,%u,4,0,5,1,0,%f,%u,%u,0,%u,%u,%u,0,100,0,0,'%s',1)", args, entry, chance, spell, spelltype, target, cooldown, cooldown, comment.c_str());
 
                 WorldDatabase.execute(my_insert1);
                 ++count;

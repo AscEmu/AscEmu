@@ -2881,7 +2881,7 @@ SpellCastResult Spell::canCast(const bool secondCheck, uint32_t* parameter1, uin
                     // Check if caster is in a battleground
                     if (p_caster->getWorldMap()->getBaseMap()->isBattleground() || p_caster->getBattleground())
                     {
-                        return WoW::isServerExpansion(WoW::Expansion::_Classic) ?
+                        return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ?
                             SPELL_FAILED_NOT_HERE :
                             SPELL_FAILED_NOT_IN_BATTLEGROUND;
                     }
@@ -3084,7 +3084,7 @@ SpellCastResult Spell::canCast(const bool secondCheck, uint32_t* parameter1, uin
                 // Check if target is owned by player
                 if (!target->isPlayer() && target->getPlayerOwner() != nullptr)
                 {
-                    return WoW::isServerExpansion(WoW::Expansion::_Classic) ?
+                    return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ?
                         SPELL_FAILED_BAD_TARGETS :
                         SPELL_FAILED_TARGET_IS_PLAYER_CONTROLLED;
                 }
@@ -3125,7 +3125,7 @@ SpellCastResult Spell::canCast(const bool secondCheck, uint32_t* parameter1, uin
                 // Check if target is owned by player
                 if (!target->isPlayer() && target->getPlayerOwner() != nullptr)
                 {
-                    return WoW::isServerExpansion(WoW::Expansion::_Classic) ?
+                    return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ?
                         SPELL_FAILED_BAD_TARGETS :
                         SPELL_FAILED_TARGET_IS_PLAYER_CONTROLLED;
                 }
@@ -3458,7 +3458,7 @@ SpellCastResult Spell::checkItems(uint32_t* parameter1, uint32_t* parameter2) co
                         const auto powerType = static_cast<PowerType>(getSpellInfo()->getEffectMiscValue(i));
                         if (targetUnit->getPowerPct(powerType) == 100)
                         {
-                            if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+                            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                                 errorMessage = SPELL_FAILED_ALREADY_AT_FULL_POWER;
                             else
                                 errorMessage = powerType == POWER_TYPE_MANA ? SPELL_FAILED_ALREADY_AT_FULL_MANA : SPELL_FAILED_ALREADY_AT_FULL_POWER;
@@ -4000,7 +4000,7 @@ SpellCastResult Spell::checkItems(uint32_t* parameter1, uint32_t* parameter2) co
             case SPELL_EFFECT_PROSPECTING:
             {
                 // TODO: different effect in Classic -Appled
-                if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+                if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                     return SPELL_FAILED_UNKNOWN;
 
                 if (m_targets.getItemTargetGuid() == 0)
@@ -4095,7 +4095,7 @@ SpellCastResult Spell::checkItems(uint32_t* parameter1, uint32_t* parameter2) co
                         // In classic throwing weapons use stack count
                         // In TBC throwing weapons use durability
                         // In Wotlk+ throwing weapons use neither
-                        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+                        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                         {
                             if (p_caster->getItemInterface()->GetItemCount(rangedWeapon->getEntry()) == 0)
                                 return SPELL_FAILED_NO_AMMO;
@@ -4950,7 +4950,7 @@ void Spell::sendCastResult(Player* caster, uint8_t castCount, SpellCastResult re
             } break;
         case SPELL_FAILED_TOTEM_CATEGORY:
             // Field does not exist in Classic
-            if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                 break;
 
             if (parameter1 == 0)
@@ -5362,7 +5362,7 @@ SpellCastResult Spell::checkExplicitTarget(Object* target, uint32_t requiredTarg
         {
             if (playerTarget->hasPlayerFlags(PLAYER_FLAG_GM) || playerTarget->m_isGmInvisible)
             {
-                return WoW::isServerExpansion(WoW::Expansion::_Classic) ?
+                return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ?
                     SPELL_FAILED_BAD_TARGETS :
                     SPELL_FAILED_BM_OR_INVISGOD;
             }
@@ -5744,7 +5744,7 @@ void Spell::removeAmmo()
         // In classic throwing weapons use stack count
         // In TBC throwing weapons use durability
         // In Wotlk+ throwing weapons use neither
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
         {
             // Remove 1 weapon from the stack amount
             p_caster->getItemInterface()->RemoveItemAmt_ProtectPointer(rangedWeapon->getEntry(), 1, &i_caster);

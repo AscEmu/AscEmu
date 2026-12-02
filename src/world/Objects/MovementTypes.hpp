@@ -146,7 +146,7 @@ template <WoW::Expansion Version>
 struct MovementVersionTraits;
 
 template <>
-struct MovementVersionTraits<WoW::Expansion::_Classic>
+struct MovementVersionTraits<WoW::Expansion::_Vanilla>
 {
     static constexpr bool hasFlags2 = false;
     static constexpr int flags2BitWidth = 0;

@@ -29,8 +29,8 @@ namespace Achievements
 {
     namespace
     {
-        // the first build whose criteria the trees name
-        constexpr uint32_t TreeCriteriaBuild = WoW::Build::MOP_BUILD;
+        // the first expansion whose criteria the trees name
+        constexpr uint32_t TreeCriteriaExpansion = static_cast<uint32_t>(WoW::Expansion::_Mop);
 
         struct PendingAccount
         {
@@ -132,25 +132,25 @@ namespace Achievements
                 }
             }
 
-            // the requirements the world database gave the old criteria, the rows of the latest build first
+            // the requirements the world database gave the old criteria, the rows of the latest expansion first
             std::set<uint32_t> withRequirements;
-            if (auto result = WorldDatabase.query("SELECT criteria_id, requirement, param1, param2, min_build FROM achievement_criteria_requirement WHERE min_build < %u ORDER BY criteria_id, min_build DESC", TreeCriteriaBuild))
+            if (auto result = WorldDatabase.query("SELECT criteria_id, requirement, param1, param2, min_expansion FROM achievement_criteria_requirement WHERE min_expansion < %u AND (timeline_mask & %u) <> 0 ORDER BY criteria_id, min_expansion DESC", TreeCriteriaExpansion, static_cast<uint32_t>(WoW::TIMELINE_MAIN)))
             {
                 uint32_t currentId = 0;
-                uint32_t currentBuild = 0;
+                uint32_t currentExpansion = 0;
                 do
                 {
                     Field* fields = result->fetch();
                     uint32_t const criteriaId = fields[0].asUint32();
-                    uint32_t const minBuild = fields[4].asUint32();
+                    uint32_t const minExpansion = fields[4].asUint32();
                     if (criteriaId != currentId)
                     {
                         currentId = criteriaId;
-                        currentBuild = minBuild;
+                        currentExpansion = minExpansion;
                     }
 
-                    // only the rows of one build
-                    if (minBuild != currentBuild)
+                    // only the rows of one expansion
+                    if (minExpansion != currentExpansion)
                         continue;
 
                     auto const old = oldCriteria.find(criteriaId);

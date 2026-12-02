@@ -508,7 +508,7 @@ uint8_t WorldSocket::_outPacket(uint32_t opcode, size_t len, const void* data)
                               m_protocol.expansion);
 
     const auto version = m_protocol.expansion;
-    const bool isClassic = version == WoW::Expansion::_Classic;
+    const bool isClassic = version == WoW::Expansion::_Vanilla;
     const bool isTbc = version == WoW::Expansion::_TBC;
     const bool isWotlk = version == WoW::Expansion::_WotLK;
     const bool isCata = version == WoW::Expansion::_Cata;
@@ -635,7 +635,7 @@ void WorldSocket::sendAuthenticated(std::unique_ptr<WorldSession> sessionHolder)
 
     if (m_protocol.isMainlineAtLeast(WoW::Expansion::_BfA))
     {
-        SmsgFeatureSystemStatusGlueScreen glueScreen(static_cast<uint8_t>(m_protocol.expansion));
+        SmsgFeatureSystemStatusGlueScreen glueScreen(WoW::getClientExpansionLevel(m_protocol.expansion));
         sendManagedPacket(glueScreen);
     }
 
@@ -738,7 +738,7 @@ void WorldSocket::sendVerifyConnectPacket()
 bool WorldSocket::processHeader()
 {
     const auto version = m_protocol.expansion;
-    const bool isClassic = version == WoW::Expansion::_Classic;
+    const bool isClassic = version == WoW::Expansion::_Vanilla;
     const bool isTBC = version == WoW::Expansion::_TBC;
     const bool legacyDecrypt = isClassic || isTBC;
     const bool isWotLK = version == WoW::Expansion::_WotLK;
@@ -1001,7 +1001,7 @@ void WorldSocket::informationRetreiveCallback(WorldPacket& recvData, uint32_t re
 
     const std::string& authAccountName = m_accountName.empty() ? AccountName : m_accountName;
 
-    m_crypt.initForClientVersion(static_cast<uint8_t>(m_protocol.expansion), K);
+    m_crypt.initForClientVersion(WoW::getClientExpansionLevel(m_protocol.expansion), K);
     if (!m_crypt.isInitialized())
     {
         SmsgAuthResponse response(AuthFailed, ARST_ONLY_ERROR);
@@ -1009,7 +1009,7 @@ void WorldSocket::informationRetreiveCallback(WorldPacket& recvData, uint32_t re
         return;
     }
 
-    if (!m_crypt.verifyWorldAuthDigest(static_cast<uint8_t>(m_protocol.expansion), authAccountName,
+    if (!m_crypt.verifyWorldAuthDigest(WoW::getClientExpansionLevel(m_protocol.expansion), authAccountName,
         m_clientSeed, m_socketSeed, K, m_authDigest))
     {
         SmsgAuthResponse response(AuthUnknownAccount, ARST_ONLY_ERROR);

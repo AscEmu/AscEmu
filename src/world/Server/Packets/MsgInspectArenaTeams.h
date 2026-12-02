@@ -44,7 +44,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion > WoW::Expansion::_Classic && m_protocol.expansion <= WoW::Expansion::_Cata)
+            if (m_protocol.expansion > WoW::Expansion::_Vanilla && m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 for (const auto& teamMembers : arenaTeams)
                 {
@@ -60,7 +60,7 @@ namespace AscEmu::Packets
 
         bool internalDeserialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion > WoW::Expansion::_Classic && m_protocol.expansion <= WoW::Expansion::_Cata)
+            if (m_protocol.expansion > WoW::Expansion::_Vanilla && m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 uint64_t unpackedGuid;
                 packet >> unpackedGuid;

@@ -33,7 +33,7 @@ namespace AscEmu::Packets
                 mode = packet.readBit() ? 1 : 0;
                 return true;
             }
-            else if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            else if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 packet >> mode;
                 return true;

@@ -16,7 +16,7 @@ public:
     {
         switch (resolve(expansion))
         {
-            case WoW::Expansion::_Classic: return MovementCodec<WoW::Expansion::_Classic>::hasDescriptor(opcode, read);
+            case WoW::Expansion::_Vanilla: return MovementCodec<WoW::Expansion::_Vanilla>::hasDescriptor(opcode, read);
             case WoW::Expansion::_TBC: return MovementCodec<WoW::Expansion::_TBC>::hasDescriptor(opcode, read);
             case WoW::Expansion::_WotLK: return MovementCodec<WoW::Expansion::_WotLK>::hasDescriptor(opcode, read);
             case WoW::Expansion::_Cata: return MovementCodec<WoW::Expansion::_Cata>::hasDescriptor(opcode, read);
@@ -35,7 +35,7 @@ public:
     {
         switch (resolve(expansion))
         {
-            case WoW::Expansion::_Classic: MovementCodec<WoW::Expansion::_Classic>::read(buffer, movementInfo, opcode); break;
+            case WoW::Expansion::_Vanilla: MovementCodec<WoW::Expansion::_Vanilla>::read(buffer, movementInfo, opcode); break;
             case WoW::Expansion::_TBC: MovementCodec<WoW::Expansion::_TBC>::read(buffer, movementInfo, opcode); break;
             case WoW::Expansion::_WotLK: MovementCodec<WoW::Expansion::_WotLK>::read(buffer, movementInfo, opcode); break;
             case WoW::Expansion::_Cata: MovementCodec<WoW::Expansion::_Cata>::read(buffer, movementInfo, opcode); break;
@@ -54,7 +54,7 @@ public:
     {
         switch (resolve(expansion))
         {
-            case WoW::Expansion::_Classic: MovementCodec<WoW::Expansion::_Classic>::write(data, movementInfo, opcode, withGuid); break;
+            case WoW::Expansion::_Vanilla: MovementCodec<WoW::Expansion::_Vanilla>::write(data, movementInfo, opcode, withGuid); break;
             case WoW::Expansion::_TBC: MovementCodec<WoW::Expansion::_TBC>::write(data, movementInfo, opcode, withGuid); break;
             case WoW::Expansion::_WotLK: MovementCodec<WoW::Expansion::_WotLK>::write(data, movementInfo, opcode, withGuid); break;
             case WoW::Expansion::_Cata: MovementCodec<WoW::Expansion::_Cata>::write(data, movementInfo, opcode, withGuid); break;

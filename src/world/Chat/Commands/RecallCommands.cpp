@@ -70,15 +70,16 @@ bool ChatCommandHandler::HandleRecallAddCommand(const char* args, WorldSession* 
     Player* player = m_session->GetPlayer();
     std::stringstream ss;
 
-    ss << "INSERT INTO recall (name, min_build, max_build, mapid, positionX, positionY, positionZ, Orientation) VALUES ('"
+    ss << "INSERT INTO recall (name, min_expansion, max_expansion, mapid, positionX, positionY, positionZ, Orientation, timeline_mask) VALUES ('"
         << WorldDatabase.escapeString(args) << "' , "
-        << getAEVersion() << ", "
-        << getAEVersion() << ", "
+        << WoW::getConfigTimelineExpansion() << ", "
+        << WoW::getConfigTimelineExpansion() << ", "
         << player->GetMapId() << ", "
         << player->GetPositionX() << ", "
         << player->GetPositionY() << ", "
         << player->GetPositionZ() << ", "
-        << player->GetOrientation() << ");";
+        << player->GetOrientation() << ", "
+        << WoW::getConfigTimelineMask() << ");";
     WorldDatabase.execute(ss.str().c_str());
 
     sMySQLStore.loadRecallTable();

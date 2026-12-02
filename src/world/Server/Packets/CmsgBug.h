@@ -36,7 +36,7 @@ namespace AscEmu::Packets
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 packet >> suggestion >> contentLenght >> content >> typeLenght >> type;
                 return true;

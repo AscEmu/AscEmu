@@ -609,7 +609,7 @@ void ObjectMgr::loadVendors()
 
     // the vendor list of the highest build up to the build of this server
     auto result = sMySQLStore.getWorldDBQuery("SELECT entry, item, amount, max_amount, inctime, extended_cost, comment FROM vendors base "
-        "WHERE build=(SELECT MAX(build) FROM vendors buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM vendors buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (result != nullptr)
     {
         std::vector<CreatureItem>* items = nullptr;
@@ -1688,7 +1688,7 @@ void ObjectMgr::generateDatabaseGossipOptionAndSubMenu(Object* _object, Player* 
 
 void ObjectMgr::loadTrainerSpellSets()
 {
-    auto spellSetResult = sMySQLStore.getWorldDBQuery("SELECT * FROM trainer_properties_spellset WHERE min_build <= %u AND max_build >= %u;", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto spellSetResult = sMySQLStore.getWorldDBQuery("SELECT * FROM trainer_properties_spellset WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0;", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (spellSetResult != nullptr)
     {
         std::vector<TrainerSpell>* trainerSpells = nullptr;
@@ -1821,8 +1821,8 @@ void ObjectMgr::loadTrainers()
     std::string normalTalkMessage = "DMSG";
 
     // the trainer row of the highest build up to the build of this server
-    if (auto trainerResult = sMySQLStore.getWorldDBQuery("SELECT * FROM trainer_properties base WHERE build=(SELECT MAX(build) FROM trainer_properties buildspecific "
-        "WHERE base.entry = buildspecific.entry AND build <= %u);", WoW::getConfigBuild()))
+    if (auto trainerResult = sMySQLStore.getWorldDBQuery("SELECT * FROM trainer_properties base WHERE expansion=(SELECT MAX(expansion) FROM trainer_properties buildspecific "
+        "WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u);", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion()))
     {
         do
         {
@@ -2609,7 +2609,7 @@ void ObjectMgr::setHighestGuids()
         m_hiCorpseGuid = result->fetch()[0].asUint32();
     }
 
-    result = sMySQLStore.getWorldDBQuery("SELECT MAX(id) FROM creature_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry = 0", WoW::getConfigBuild(), WoW::getConfigBuild());
+    result = sMySQLStore.getWorldDBQuery("SELECT MAX(id) FROM creature_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry = 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (result)
     {
         do
@@ -2618,7 +2618,7 @@ void ObjectMgr::setHighestGuids()
         } while (result->nextRow());
     }
 
-    result = sMySQLStore.getWorldDBQuery("SELECT MAX(id) FROM gameobject_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry = 0", WoW::getConfigBuild(), WoW::getConfigBuild());
+    result = sMySQLStore.getWorldDBQuery("SELECT MAX(id) FROM gameobject_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry = 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (result)
     {
         do

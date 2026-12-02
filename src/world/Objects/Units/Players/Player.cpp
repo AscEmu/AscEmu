@@ -16052,7 +16052,7 @@ void Player::updateChances()
 void Player::updateChanceFields()
 {
     // Field does not exist in classic
-    if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
         return;
 
     for (uint8_t school = SCHOOL_NORMAL; school < TOTAL_SPELL_SCHOOLS; ++school)

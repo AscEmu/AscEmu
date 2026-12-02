@@ -23,7 +23,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& /*packet*/) override
         {
-            return m_protocol.expansion >= WoW::Expansion::_Classic;
+            return m_protocol.expansion >= WoW::Expansion::_Vanilla;
         }
 
         bool internalDeserialise(WorldPacket& /*packet*/) override { return false; }

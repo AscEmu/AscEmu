@@ -67,7 +67,7 @@ bool ChatCommandHandler::HandleWayPointAddCommand(const char* args, WorldSession
         creature_target->setDefaultMovementType(WAYPOINT_MOTION_TYPE);
         creature_target->getMovementManager()->movePath(pathId, true);
 
-        WorldDatabase.execute("UPDATE creature_spawns SET movetype = %u, waypoint_group = %u WHERE id = %u AND min_build <= %u AND max_build >= %u", WAYPOINT_MOTION_TYPE, pathId, creature_target->getSpawnId(), WoW::getConfigBuild(), WoW::getConfigBuild());
+        WorldDatabase.execute("UPDATE creature_spawns SET movetype = %u, waypoint_group = %u WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WAYPOINT_MOTION_TYPE, pathId, creature_target->getSpawnId(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 
     WaypointNode waypoint;

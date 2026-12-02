@@ -482,9 +482,9 @@ void GameObject::deleteFromDB()
         std::string tableExtra = tableOrigine + "_extra";
         std::string tableOverrides = tableOrigine + "_overrides";
 
-        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u ", tableOrigine.c_str(), m_spawn->id, WoW::getConfigBuild(), WoW::getConfigBuild());
-        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u ", tableExtra.c_str(), m_spawn->id, WoW::getConfigBuild(), WoW::getConfigBuild());
-        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u ", tableOverrides.c_str(), m_spawn->id, WoW::getConfigBuild(), WoW::getConfigBuild());
+        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 ", tableOrigine.c_str(), m_spawn->id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
+        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 ", tableExtra.c_str(), m_spawn->id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
+        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 ", tableOverrides.c_str(), m_spawn->id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 }
 
@@ -527,8 +527,8 @@ void GameObject::saveToDB(bool newSpawn)
         // quaternion (0,0,0,1) for the vast majority of gameobjects that have no _extra row.
         ss << "INSERT INTO " << m_spawn->origine << " VALUES("
            << m_spawn->id << ","
-           << WoW::getConfigBuild() << ","
-           << WoW::getConfigBuild() << ","
+           << WoW::getConfigTimelineExpansion() << ","
+           << WoW::getConfigTimelineExpansion() << ","
            << getEntry() << ","
            << GetMapId() << ","
            << GetPhase() << ","
@@ -542,7 +542,8 @@ void GameObject::saveToDB(bool newSpawn)
            << localRotation.w << ","
            << int32_t(m_respawnDelayTime) << ","
            << int32_t(getState()) << ","
-           << "0)";           // event
+           << "0,"            // event
+           << WoW::getConfigTimelineMask() << ")";
     }
     else
     {
@@ -573,10 +574,11 @@ void GameObject::saveToDB(bool newSpawn)
             << "0 " // event
             << "WHERE id = "
             << m_spawn->id << " AND "
-            << "min_build <= "
-            << WoW::getConfigBuild() << " AND "
-            << "max_build >= "
-            << WoW::getConfigBuild();
+            << "min_expansion <= "
+            << WoW::getConfigTimelineExpansion() << " AND "
+            << "max_expansion >= "
+            << WoW::getConfigTimelineExpansion() << " AND (timeline_mask & "
+            << WoW::getConfigTimelineMask() << ") <> 0";
     }
 
     // Persist first, then update the SpawnManager's single authoritative definition.
@@ -598,17 +600,18 @@ void GameObject::saveToDB(bool newSpawn)
         std::stringstream extraSs;
         extraSs << "REPLACE INTO " << tableExtra << " VALUES("
             << m_spawn->id << ","
-            << WoW::getConfigBuild() << ","
-            << WoW::getConfigBuild() << ","
+            << WoW::getConfigTimelineExpansion() << ","
+            << WoW::getConfigTimelineExpansion() << ","
             << getParentRotation(0) << ","
             << getParentRotation(1) << ","
             << getParentRotation(2) << ","
-            << getParentRotation(3) << ")";
+            << getParentRotation(3) << ","
+            << WoW::getConfigTimelineMask() << ")";
         WorldDatabase.execute(extraSs.str().c_str());
     }
     else
     {
-        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u", tableExtra.c_str(), m_spawn->id, WoW::getConfigBuild(), WoW::getConfigBuild());
+        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", tableExtra.c_str(), m_spawn->id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 
     const std::string tableOverrides = m_spawn->origine + "_overrides";
@@ -618,16 +621,17 @@ void GameObject::saveToDB(bool newSpawn)
         std::stringstream overrideSs;
         overrideSs << "REPLACE INTO " << tableOverrides << " VALUES("
             << m_spawn->id << ","
-            << WoW::getConfigBuild() << ","
-            << WoW::getConfigBuild() << ","
+            << WoW::getConfigTimelineExpansion() << ","
+            << WoW::getConfigTimelineExpansion() << ","
             << getScale() << ","
             << getFactionTemplate() << ","
-            << getFlags() << ")";
+            << getFlags() << ","
+            << WoW::getConfigTimelineMask() << ")";
         WorldDatabase.execute(overrideSs.str().c_str());
     }
     else
     {
-        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u", tableOverrides.c_str(), m_spawn->id, WoW::getConfigBuild(), WoW::getConfigBuild());
+        WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", tableOverrides.c_str(), m_spawn->id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 }
 
@@ -1391,10 +1395,10 @@ void GameObject::SaveToFile(std::stringstream & name)
     const uint32_t spawnId = (m_spawn == NULL) ? 0 : m_spawn->id;
     const QuaternionData& localRotation = getLocalRotation();
 
-    ss << "INSERT INTO gameobject_spawns (id, min_build, max_build, entry, map, phase, position_x, position_y, position_z, orientation, rotation0, rotation1, rotation2, rotation3, spawntimesecs, state, event_entry) VALUES("
+    ss << "INSERT INTO gameobject_spawns (id, min_expansion, max_expansion, entry, map, phase, position_x, position_y, position_z, orientation, rotation0, rotation1, rotation2, rotation3, spawntimesecs, state, event_entry, timeline_mask) VALUES("
         << spawnId << ","
-        << WoW::getConfigBuild() << ","
-        << WoW::getConfigBuild() << ","
+        << WoW::getConfigTimelineExpansion() << ","
+        << WoW::getConfigTimelineExpansion() << ","
         << getEntry() << ","
         << GetMapId() << ","
         << GetPhase() << ","
@@ -1408,24 +1412,24 @@ void GameObject::SaveToFile(std::stringstream & name)
         << localRotation.w << ","
         << int32_t(m_respawnDelayTime) << ","
         << uint32_t(getState()) << ","
-        << "0);\n";            // event_entry
+        << "0," << WoW::getConfigTimelineMask() << ");\n";            // event_entry
 
-    ss << "INSERT INTO gameobject_spawns_extra (id, min_build, max_build, parent_rotation0, parent_rotation1, parent_rotation2, parent_rotation3) VALUES("
+    ss << "INSERT INTO gameobject_spawns_extra (id, min_expansion, max_expansion, parent_rotation0, parent_rotation1, parent_rotation2, parent_rotation3, timeline_mask) VALUES("
         << spawnId << ","
-        << WoW::getConfigBuild() << ","
-        << WoW::getConfigBuild() << ","
+        << WoW::getConfigTimelineExpansion() << ","
+        << WoW::getConfigTimelineExpansion() << ","
         << getParentRotation(0) << ","
         << getParentRotation(1) << ","
         << getParentRotation(2) << ","
-        << getParentRotation(3) << ");\n";
+        << getParentRotation(3) << "," << WoW::getConfigTimelineMask() << ");\n";
 
-    ss << "INSERT INTO gameobject_spawns_overrides (id, min_build, max_build, scale, faction, flags) VALUES("
+    ss << "INSERT INTO gameobject_spawns_overrides (id, min_expansion, max_expansion, scale, faction, flags, timeline_mask) VALUES("
         << spawnId << ","
-        << WoW::getConfigBuild() << ","
-        << WoW::getConfigBuild() << ","
+        << WoW::getConfigTimelineExpansion() << ","
+        << WoW::getConfigTimelineExpansion() << ","
         << getScale() << ","
         << getFactionTemplate() << ","
-        << getFlags() << ");\n";
+        << getFlags() << "," << WoW::getConfigTimelineMask() << ");\n";
 
     FILE* OutFile;
 

@@ -11,7 +11,7 @@ namespace Version
     {
         switch (expansion)
         {
-            case WoW::Expansion::_Classic: return &Tables::classicOpcodes;
+            case WoW::Expansion::_Vanilla: return &Tables::classicOpcodes;
             case WoW::Expansion::_TBC:     return &Tables::tbcOpcodes;
             case WoW::Expansion::_WotLK:   return &Tables::wotlkOpcodes;
             case WoW::Expansion::_Cata:    return &Tables::cataOpcodes;

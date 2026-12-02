@@ -273,7 +273,7 @@ bool ChatCommandHandler::HandleQuestFinishCommand(const char* args, WorldSession
             if (auto* questLog = plr->getQuestLogByQuestId(quest_id))
             {
                 uint32_t giver_id = 0;
-                auto creatureResult = sMySQLStore.getWorldDBQuery("SELECT id FROM creature_quest_starter WHERE quest = %u AND min_build <= %u AND max_build >= %u", quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+                auto creatureResult = sMySQLStore.getWorldDBQuery("SELECT id FROM creature_quest_starter WHERE quest = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
                 if (creatureResult)
                 {
@@ -282,7 +282,7 @@ bool ChatCommandHandler::HandleQuestFinishCommand(const char* args, WorldSession
                 }
                 else
                 {
-                    auto objectResult = sMySQLStore.getWorldDBQuery("SELECT id FROM gameobject_quest_starter WHERE quest = %u AND min_build <= %u AND max_build >= %u", quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+                    auto objectResult = sMySQLStore.getWorldDBQuery("SELECT id FROM gameobject_quest_starter WHERE quest = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
                     if (objectResult)
                     {
                         Field* objectFields = objectResult->fetch();
@@ -550,8 +550,8 @@ bool ChatCommandHandler::HandleQuestGiverCommand(const char* args, WorldSession*
 
     std::string recout;
 
-    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (objectResult1)
     {
@@ -564,8 +564,8 @@ bool ChatCommandHandler::HandleQuestGiverCommand(const char* args, WorldSession*
         {
             creatureName1 = creatureResult1->Name;
 
-            my_query1 = "SELECT id FROM creature_spawns WHERE entry = " + creatureId1 + " AND min_build <= %u AND max_build >= %u";
-            auto spawnResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+            my_query1 = "SELECT id FROM creature_spawns WHERE entry = " + creatureId1 + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+            auto spawnResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
             std::string spawnId1;
             if (spawnResult1)
@@ -601,8 +601,8 @@ bool ChatCommandHandler::HandleQuestGiverCommand(const char* args, WorldSession*
         SendMultilineMessage(m_session, recout.c_str());
     }
 
-    std::string my_query2 = "SELECT id FROM gameobject_quest_starter WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query2 = "SELECT id FROM gameobject_quest_starter WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (objectResult2)
     {
@@ -615,8 +615,8 @@ bool ChatCommandHandler::HandleQuestGiverCommand(const char* args, WorldSession*
         {
             itemName2 = itemResult2->Name;
 
-            my_query2 = "SELECT id FROM gameobject_spawns WHERE entry = " + itemId2 + "AND min_build <= %u AND max_build >= %u";
-            auto spawnResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+            my_query2 = "SELECT id FROM gameobject_spawns WHERE entry = " + itemId2 + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+            auto spawnResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
             std::string spawnId2;
             if (spawnResult2)
@@ -698,7 +698,7 @@ bool ChatCommandHandler::HandleQuestListCommand(const char* args, WorldSession* 
 
     if (quest_giver != 0)
     {
-        auto creatureResult = WorldDatabase.query("SELECT quest FROM creature_quest_starter WHERE id = %u AND min_build <= %u AND max_build >= %u", quest_giver, WoW::getConfigBuild(), WoW::getConfigBuild());
+        auto creatureResult = WorldDatabase.query("SELECT quest FROM creature_quest_starter WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", quest_giver, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
         if (!creatureResult)
         {
@@ -791,16 +791,16 @@ bool ChatCommandHandler::HandleQuestAddStartCommand(const char* args, WorldSessi
 
     std::string quest_giver = std::to_string(unit->getEntry());
 
-    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (selectResult1)
     {
         systemMessage(m_session, "Quest was already found for the specified NPC.");
     }
     else
     {
-        std::string my_insert1 = "INSERT INTO creature_quest_starter (id, quest, min_build, max_build) VALUES (" + quest_giver + "," + std::string(args) + " %u, %u)";
-        WorldDatabase.query(my_insert1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+        std::string my_insert1 = "INSERT INTO creature_quest_starter (id, quest, min_expansion, max_expansion, timeline_mask) VALUES (" + quest_giver + "," + std::string(args) + ", %u, %u, %u)";
+        WorldDatabase.query(my_insert1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 
     sQuestMgr.LoadExtraQuestStuff();
@@ -863,16 +863,16 @@ bool ChatCommandHandler::HandleQuestAddFinishCommand(const char* args, WorldSess
 
     std::string quest_giver = std::to_string(unit->getEntry());
 
-    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (selectResult1)
     {
         systemMessage(m_session, "Quest was already found for the specified NPC.");
     }
     else
     {
-        std::string my_insert1 = "INSERT INTO creature_quest_finisher (id, quest, min_build, max_build) VALUES (" + quest_giver + "," + std::string(args) + ", %u, %u)";
-        WorldDatabase.query(my_insert1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+        std::string my_insert1 = "INSERT INTO creature_quest_finisher (id, quest, min_expansion, max_expansion, timeline_mask) VALUES (" + quest_giver + "," + std::string(args) + ", %u, %u, %u)";
+        WorldDatabase.query(my_insert1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     }
 
     sQuestMgr.LoadExtraQuestStuff();
@@ -952,16 +952,16 @@ bool ChatCommandHandler::HandleQuestDelStartCommand(const char* args, WorldSessi
 
     std::string quest_giver = std::to_string(unit->getEntry());
 
-    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (selectResult1 == nullptr)
     {
         systemMessage(m_session, "Quest was NOT found for the specified NPC.");
         return false;
     }
 
-    std::string my_delete1 = "DELETE FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    WorldDatabase.query(my_delete1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_delete1 = "DELETE FROM creature_quest_starter WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    WorldDatabase.query(my_delete1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     sQuestMgr.LoadExtraQuestStuff();
 
@@ -1026,16 +1026,16 @@ bool ChatCommandHandler::HandleQuestDelFinishCommand(const char* args, WorldSess
 
     std::string quest_giver = std::to_string(unit->getEntry());
 
-    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto selectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (selectResult1 == nullptr)
     {
         systemMessage(m_session, "Quest was NOT found for the specified NPC.");
         return true;
     }
 
-    std::string my_delete1 = "DELETE FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    WorldDatabase.query(my_delete1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_delete1 = "DELETE FROM creature_quest_finisher WHERE id = " + quest_giver + " AND quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    WorldDatabase.query(my_delete1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     sQuestMgr.LoadExtraQuestStuff();
 
@@ -1073,8 +1073,8 @@ bool ChatCommandHandler::HandleQuestFinisherCommand(const char* args, WorldSessi
 
     std::string recout;
 
-    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query1 = "SELECT id FROM creature_quest_finisher WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (objectResult1)
     {
@@ -1088,8 +1088,8 @@ bool ChatCommandHandler::HandleQuestFinisherCommand(const char* args, WorldSessi
         {
             creatureName1 = creatureResult1->Name;
 
-            my_query1 = "SELECT id FROM creature_spawns WHERE entry = " + creatureId1 + " AND min_build <= %u AND max_build >= %u";
-            auto spawnResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+            my_query1 = "SELECT id FROM creature_spawns WHERE entry = " + creatureId1 + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+            auto spawnResult1 = WorldDatabase.query(my_query1.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
             std::string spawnId1;
             if (spawnResult1)
@@ -1124,8 +1124,8 @@ bool ChatCommandHandler::HandleQuestFinisherCommand(const char* args, WorldSessi
         SendMultilineMessage(m_session, recout.c_str());
     }
 
-    std::string my_query2 = "SELECT id FROM gameobject_quest_finisher WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query2 = "SELECT id FROM gameobject_quest_finisher WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (objectResult2)
     {
@@ -1138,8 +1138,8 @@ bool ChatCommandHandler::HandleQuestFinisherCommand(const char* args, WorldSessi
         {
             itemName2 = itemResult2->Name;
 
-            my_query2 = "SELECT id FROM gameobject_spawns WHERE entry = " + itemId2 + " min_build <= %u AND max_build >= %u";
-            auto spawnResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+            my_query2 = "SELECT id FROM gameobject_spawns WHERE entry = " + itemId2 + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+            auto spawnResult2 = WorldDatabase.query(my_query2.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
             std::string spawnId2;
             if (spawnResult2)
@@ -1184,8 +1184,8 @@ bool ChatCommandHandler::HandleQuestStarterSpawnCommand(const char* args, WorldS
 
     std::string recout;
 
-    std::string my_query = "SELECT id FROM creature_quest_starter WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query = "SELECT id FROM creature_quest_starter WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     std::string starterId;
     if (objectResult)
@@ -1213,8 +1213,8 @@ bool ChatCommandHandler::HandleQuestStarterSpawnCommand(const char* args, WorldS
         return true;
     }
 
-    my_query = "SELECT map, position_x, position_y, position_z FROM creature_spawns WHERE entry = " + starterId + " AND min_build <= %u AND max_build >= %u";
-    auto spawnResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    my_query = "SELECT map, position_x, position_y, position_z FROM creature_spawns WHERE entry = " + starterId + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto spawnResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (!spawnResult)
     {
@@ -1251,8 +1251,8 @@ bool ChatCommandHandler::HandleQuestFinisherSpawnCommand(const char* args, World
 
     std::string recout;
 
-    std::string my_query = "SELECT id FROM creature_quest_finisher WHERE quest = " + std::string(args) + " AND min_build <= %u AND max_build >= %u";
-    auto objectResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    std::string my_query = "SELECT id FROM creature_quest_finisher WHERE quest = " + std::string(args) + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto objectResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     std::string finisherId;
     if (objectResult)
@@ -1280,8 +1280,8 @@ bool ChatCommandHandler::HandleQuestFinisherSpawnCommand(const char* args, World
         return true;
     }
 
-    my_query = "SELECT map, position_x, position_y, position_z FROM creature_spawns WHERE entry = " + finisherId + " AND min_build <= %u AND max_build >= %u";
-    auto spawnResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    my_query = "SELECT map, position_x, position_y, position_z FROM creature_spawns WHERE entry = " + finisherId + " AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0";
+    auto spawnResult = WorldDatabase.query(my_query.c_str(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (!spawnResult)
     {

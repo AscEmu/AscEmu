@@ -42,7 +42,7 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.getExpansion() == WoW::Expansion::_Classic)
+            if (m_protocol.getExpansion() == WoW::Expansion::_Vanilla)
             {
                 if (rawErrorCode >= static_cast<uint8_t>(E_CHAR_CREATE_SUCCESS))
                     --rawErrorCode;

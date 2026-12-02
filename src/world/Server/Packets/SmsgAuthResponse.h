@@ -70,7 +70,7 @@ namespace AscEmu::Packets
             if (m_protocol.isLegion() || m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
                 return serialiseLegion(packet);
 
-            SmsgAuthAccount accountInfo = { 0, 0, 0, static_cast<uint8_t>(m_protocol.expansion) };
+            SmsgAuthAccount accountInfo = { 0, 0, 0, WoW::getClientExpansionLevel(m_protocol.expansion) };
 
             sLogger.debug("SmsgAuthResponse::internalSerialise: for expansion {}", accountInfo.expansion);
 
@@ -252,7 +252,7 @@ namespace AscEmu::Packets
                     { 9, 0 }, { 10, 4 }, { 11, 0 }
                 };
 
-                const uint8_t expansion = static_cast<uint8_t>(m_protocol.expansion);
+                const uint8_t expansion = WoW::getClientExpansionLevel(m_protocol.expansion);
                 const uint32_t realmAddress = m_protocol.getVirtualRealmAddress();
 
                 std::string normalizedName = realmName;
@@ -337,7 +337,7 @@ namespace AscEmu::Packets
                 };
 
                 // 1.60: the content level of the classic client
-                const uint8_t expansion = m_protocol.isForever() ? 0 : static_cast<uint8_t>(m_protocol.expansion);
+                const uint8_t expansion = m_protocol.isForever() ? 0 : WoW::getClientExpansionLevel(m_protocol.expansion);
                 const uint32_t realmAddress = m_protocol.getVirtualRealmAddress();
 
                 std::string normalizedName = realmName;

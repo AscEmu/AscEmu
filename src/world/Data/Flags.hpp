@@ -73,7 +73,7 @@ inline uint16_t clientUpdateFlags(uint16_t updateFlags, WoW::Expansion expansion
         if ((updateFlags & bit.flag) == 0)
             continue;
 
-        value |= expansion == WoW::Expansion::_Classic ? bit.classic : expansion == WoW::Expansion::_TBC ? bit.tbc : bit.wotlk;
+        value |= expansion == WoW::Expansion::_Vanilla ? bit.classic : expansion == WoW::Expansion::_TBC ? bit.tbc : bit.wotlk;
     }
 
     return value;

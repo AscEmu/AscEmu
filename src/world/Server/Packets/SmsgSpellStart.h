@@ -109,7 +109,7 @@ namespace AscEmu::Packets
                 {
                     packet << uint32_t(spellId);
 
-                    if (m_protocol.expansion > WoW::Expansion::_Classic)
+                    if (m_protocol.expansion > WoW::Expansion::_Vanilla)
                         packet << uint8_t(extraCastNumber);
 
                     packet << uint16_t(castFlags);

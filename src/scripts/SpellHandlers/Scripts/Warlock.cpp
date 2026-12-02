@@ -222,7 +222,7 @@ class MasterDemonologistDummy : public SpellScript
 
         const auto* const scriptedSpellR4 = sSpellMgr.getSpellInfo(SPELL_MASTER_DEMONOLOGIST_SCRIPTED_R4);
         const auto* scriptedSpell = sSpellMgr.getEquivalentSpellRankFor(aur->getSpellInfo(), scriptedSpellR4);
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
         {
             if (aur->getSpellId() == SPELL_MASTER_DEMONOLOGIST_DUMMY_R5)
             {
@@ -268,7 +268,7 @@ class MasterDemonologist : public SpellScript
         {
             spellRank = spell->getSpellInfo()->getRankInfo()->getRank();
 
-            if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             {
                 // In Classic rank 5 is missing so rank 4 was forced from dummy spell
                 if (spellRank == 4)

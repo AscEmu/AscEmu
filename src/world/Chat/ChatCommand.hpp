@@ -26,28 +26,28 @@ struct ChatCommand
     size_t minArgCount;
     HandlerFn handler;
     std::string help;
-    WoW::Expansion minExpansion = WoW::Expansion::_Classic;
+    WoW::Expansion minExpansion = WoW::Expansion::_Vanilla;
 
     // Legacy executable with function linker and help (args as const char*)
     ChatCommand(const char* cmd, std::string perm, size_t args, HandlerFn fn, std::string helpText,
-                WoW::Expansion minExp = WoW::Expansion::_Classic)
+                WoW::Expansion minExp = WoW::Expansion::_Vanilla)
         : command(cmd ? cmd : ""), commandPermission(std::move(perm)), minArgCount(args),
           handler(std::move(fn)), help(std::move(helpText)), minExpansion(minExp) {}
 
     // Modern executable with function linker and help (args as std::string_view)
     ChatCommand(std::string cmd, std::string perm, size_t args, HandlerFn fn, std::string helpText,
-                WoW::Expansion minExp = WoW::Expansion::_Classic)
+                WoW::Expansion minExp = WoW::Expansion::_Vanilla)
         : command(std::move(cmd)), commandPermission(std::move(perm)), minArgCount(args),
           handler(std::move(fn)), help(std::move(helpText)), minExpansion(minExp) {}
 
     // Helper functions for first level commands without handler and help
     ChatCommand(const char* cmd, std::string perm, size_t args = 0,
-                WoW::Expansion minExp = WoW::Expansion::_Classic)
+                WoW::Expansion minExp = WoW::Expansion::_Vanilla)
         : command(cmd ? cmd : ""), commandPermission(std::move(perm)), minArgCount(args),
           handler(nullptr), help(), minExpansion(minExp) {}
 
     ChatCommand(std::string cmd, std::string perm, size_t args = 0,
-                WoW::Expansion minExp = WoW::Expansion::_Classic)
+                WoW::Expansion minExp = WoW::Expansion::_Vanilla)
         : command(std::move(cmd)), commandPermission(std::move(perm)), minArgCount(args),
           handler(nullptr), help(), minExpansion(minExp) {}
 };

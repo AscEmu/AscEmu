@@ -1268,7 +1268,7 @@ struct BGScore
 {
     switch (expansion)
     {
-        case WoW::Expansion::_Classic: return 300;
+        case WoW::Expansion::_Vanilla: return 300;
         case WoW::Expansion::_TBC:     return 375;
         case WoW::Expansion::_WotLK:   return 450;
         case WoW::Expansion::_Cata:    return 525;

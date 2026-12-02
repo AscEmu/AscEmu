@@ -102,7 +102,7 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.expansion == WoW::Expansion::_Classic)
+            if (m_protocol.expansion == WoW::Expansion::_Vanilla)
             {
                 packet << static_cast<uint8_t>(listCount);
                 for (const auto& listMember : contactMemberList)
@@ -114,7 +114,7 @@ namespace AscEmu::Packets
                 }
             }
 
-            if (m_protocol.expansion > WoW::Expansion::_Classic)
+            if (m_protocol.expansion > WoW::Expansion::_Vanilla)
             {
                 packet << socialFlag << listCount;
 

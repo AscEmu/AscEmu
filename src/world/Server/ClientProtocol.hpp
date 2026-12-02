@@ -51,7 +51,7 @@ namespace WoW::Build {
 namespace WoW {
     enum class Expansion : uint8_t
     {
-        _Classic = 0,
+        _Vanilla = 1,
         _TBC,
         _WotLK,
         _Cata,
@@ -65,13 +65,15 @@ namespace WoW {
         _Midnight,
 
         // Modern classic timeline (own space begin with 50)
-        // (1.14.4 Classic Era, 2.5 TBC Classic, 3.4 WotLK Classic, 4.4 Cata Classic, 5.x MoP Classic, 1.60 WoW Forever
+        // (1.14.4 Classic Era, 2.5 TBC Classic, 3.4 WotLK Classic, 4.4 Cata Classic, 5.x MoP Classic)
         _Classic_Era = 50,
         _TBC_Classic,
         _WotLK_Classic,
         _Cata_Classic,
         _MoP_Classic,
-        _WoWForever,
+
+        // WoW Forever timeline (own space begin with 100)
+        _WoWForever = 100,
         Unknown = 255
     };
 
@@ -79,7 +81,7 @@ namespace WoW {
     {
         switch (exp)
         {
-            case Expansion::_Classic:
+            case Expansion::_Vanilla:
             case Expansion::_Classic_Era:
             case Expansion::_Shadowlands:
                 return 60;
@@ -144,7 +146,7 @@ namespace WoW {
         {
             switch (clientVersion.build)
             {
-                case Build::CLASSIC_BUILD: return Expansion::_Classic;
+                case Build::CLASSIC_BUILD: return Expansion::_Vanilla;
                 case Build::TBC_BUILD:     return Expansion::_TBC;
                 case Build::WOTLK_BUILD:   return Expansion::_WotLK;
                 case Build::CATA_BUILD:    return Expansion::_Cata;
@@ -199,7 +201,7 @@ namespace WoW {
         // index inside the version tables, the configured expansion when the client version is unknown
         [[nodiscard]] int32_t versionId() const noexcept;
 
-        [[nodiscard]] bool isClassic() const { return expansion == Expansion::_Classic; }
+        [[nodiscard]] bool isClassic() const { return expansion == Expansion::_Vanilla; }
         [[nodiscard]] bool isTbc() const { return expansion == Expansion::_TBC; }
         [[nodiscard]] bool isWotlk() const { return expansion == Expansion::_WotLK; }
         [[nodiscard]] bool isCata() const { return expansion == Expansion::_Cata; }
@@ -241,7 +243,7 @@ namespace WoW {
         {
             switch (expansion)
             {
-                case Expansion::_Classic_Era:   return Expansion::_Classic;
+                case Expansion::_Classic_Era:   return Expansion::_Vanilla;
                 case Expansion::_TBC_Classic:   return Expansion::_TBC;
                 case Expansion::_WotLK_Classic: return Expansion::_WotLK;
                 case Expansion::_Cata_Classic:  return Expansion::_Cata;
@@ -279,7 +281,7 @@ namespace WoW {
     // Represents the maximum expansion compiled into this binary via CMake definitions
 
 #if defined(AE_CLASSIC)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Classic;
+    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Vanilla;
 #elif defined(AE_TBC)
     inline constexpr Expansion COMPILED_EXPANSION = Expansion::_TBC;
 #elif defined(AE_WOTLK)
@@ -313,7 +315,7 @@ namespace WoW {
     /// Checks whether the expansion is valid in the enum definition
     [[nodiscard]] constexpr bool isValidExpansion(Expansion const expansion) noexcept
     {
-        return expansion != Expansion::Unknown && (expansion <= Expansion::_Midnight || expansion == Expansion::_WoWForever);
+        return expansion != Expansion::Unknown && ((expansion >= Expansion::_Vanilla && expansion <= Expansion::_Midnight) || expansion == Expansion::_WoWForever);
     }
 
     /// Checks whether THIS compiled server binary can run this expansion: the same timeline up to the compiled one
@@ -336,7 +338,7 @@ namespace WoW {
     {
         switch (expansion)
         {
-            case Expansion::_Classic: return Build::CLASSIC_BUILD;
+            case Expansion::_Vanilla: return Build::CLASSIC_BUILD;
             case Expansion::_TBC:     return Build::TBC_BUILD;
             case Expansion::_WotLK:   return Build::WOTLK_BUILD;
             case Expansion::_Cata:    return Build::CATA_BUILD;
@@ -388,7 +390,7 @@ namespace WoW {
     {
         switch (build)
         {
-            case Build::CLASSIC_BUILD: return Expansion::_Classic;
+            case Build::CLASSIC_BUILD: return Expansion::_Vanilla;
             case Build::TBC_BUILD:     return Expansion::_TBC;
             case Build::WOTLK_BUILD:   return Expansion::_WotLK;
             case Build::CATA_BUILD:    return Expansion::_Cata;
@@ -456,10 +458,10 @@ namespace WoW {
         return serverExpansion >= minExpansion && serverExpansion <= maxExpansion;
     }
 
-    /// Converts world.conf integer setting (0 = Classic ... 4 = MoP) to enum
+    /// Converts world.conf integer setting (1 = Vanilla ... 12 = Midnight) to enum
     [[nodiscard]] constexpr Expansion expansionFromVersionId(uint32_t const versionId) noexcept
     {
-        if (versionId > static_cast<uint32_t>(Expansion::_Midnight) && versionId != static_cast<uint32_t>(Expansion::_WoWForever))
+        if ((versionId < static_cast<uint32_t>(Expansion::_Vanilla) || versionId > static_cast<uint32_t>(Expansion::_Midnight)) && versionId != static_cast<uint32_t>(Expansion::_WoWForever))
             return Expansion::Unknown;
 
         return static_cast<Expansion>(versionId);
@@ -477,19 +479,73 @@ namespace WoW {
     /// Legacy wrapper: Build number used for database build filters
     [[nodiscard]] inline uint32_t getConfigBuild() noexcept { return getDBDataBuildExpansion(getServerExpansion()); }
 
-    /// Returns the array index for opcode/version tables (0 = Classic ... 11 = Midnight), or -1 if unsupported
+    /// Timelines of the world database, the flags of the column timeline_mask.
+    enum TimelineMask : uint32_t
+    {
+        TIMELINE_MAIN    = 1,   // 1.12.1 up to 12.x
+        TIMELINE_CLASSIC = 2,   // the classic clients on the modern engine
+        TIMELINE_FOREVER = 4    // 1.60
+    };
+
+    /// First number of the timeline an expansion belongs to.
+    [[nodiscard]] constexpr Expansion getTimelineStart(Expansion const expansion) noexcept
+    {
+        if (expansion >= Expansion::_WoWForever)
+            return Expansion::_WoWForever;
+
+        return expansion >= Expansion::_Classic_Era ? Expansion::_Classic_Era : Expansion::_Vanilla;
+    }
+
+    [[nodiscard]] constexpr uint32_t getTimelineMask(Expansion const expansion) noexcept
+    {
+        switch (getTimelineStart(expansion))
+        {
+            case Expansion::_WoWForever:  return TIMELINE_FOREVER;
+            case Expansion::_Classic_Era: return TIMELINE_CLASSIC;
+            default:                      return TIMELINE_MAIN;
+        }
+    }
+
+    /// Number of an expansion inside its timeline, 1 = the first one; min_expansion and max_expansion count this way.
+    [[nodiscard]] constexpr uint32_t getTimelineExpansion(Expansion const expansion) noexcept
+    {
+        return static_cast<uint32_t>(expansion) - static_cast<uint32_t>(getTimelineStart(expansion)) + 1;
+    }
+
+    /// Lowest number of the column expansion a server reads: the classic timeline only its own block, the others everything below.
+    [[nodiscard]] constexpr uint32_t getFirstDataExpansion(Expansion const expansion) noexcept
+    {
+        return static_cast<uint32_t>(getTimelineMask(expansion) == TIMELINE_CLASSIC ? Expansion::_Classic_Era : Expansion::_Vanilla);
+    }
+
+    // the values of this server for the world database queries
+    [[nodiscard]] inline uint32_t getConfigExpansion() noexcept { return static_cast<uint32_t>(getServerExpansion()); }
+    [[nodiscard]] inline uint32_t getConfigFirstExpansion() noexcept { return getFirstDataExpansion(getServerExpansion()); }
+    [[nodiscard]] inline uint32_t getConfigTimelineExpansion() noexcept { return getTimelineExpansion(getServerExpansion()); }
+    [[nodiscard]] inline uint32_t getConfigTimelineMask() noexcept { return getTimelineMask(getServerExpansion()); }
+
+    /// Returns the array index for opcode/version tables (0 = Vanilla ... 11 = Midnight), or -1 if unsupported
     [[nodiscard]] constexpr int32_t getOpcodeTableIndex(Expansion const expansion) noexcept
     {
         // the Forever client runs on the 12.x engine and takes the Midnight tables until its own are known
         if (expansion == Expansion::_WoWForever)
-            return static_cast<int32_t>(Expansion::_Midnight);
+            return static_cast<int32_t>(Expansion::_Midnight) - static_cast<int32_t>(Expansion::_Vanilla);
 
-        if (expansion == Expansion::Unknown || expansion > Expansion::_Midnight)
+        if (expansion == Expansion::Unknown || expansion < Expansion::_Vanilla || expansion > Expansion::_Midnight)
         {
             return -1;
         }
 
-        return static_cast<int32_t>(expansion);
+        return static_cast<int32_t>(expansion) - static_cast<int32_t>(Expansion::_Vanilla);
+    }
+
+    /// Expansion level as the clients count it, 0 = Vanilla; the other timelines keep their own numbers.
+    [[nodiscard]] constexpr uint8_t getClientExpansionLevel(Expansion const expansion) noexcept
+    {
+        if (expansion >= Expansion::_Vanilla && expansion <= Expansion::_Midnight)
+            return static_cast<uint8_t>(static_cast<uint8_t>(expansion) - static_cast<uint8_t>(Expansion::_Vanilla));
+
+        return static_cast<uint8_t>(expansion);
     }
 
     /// Returns the full name of an expansion (useful for logs and messages)
@@ -497,7 +553,7 @@ namespace WoW {
     {
         switch (expansion)
         {
-            case Expansion::_Classic: return "Classic";
+            case Expansion::_Vanilla: return "Vanilla";
             case Expansion::_TBC: return "The Burning Crusade";
             case Expansion::_WotLK: return "Wrath of the Lich King";
             case Expansion::_Cata: return "Cataclysm";
@@ -520,7 +576,7 @@ namespace WoW {
     {
         switch (expansion)
         {
-            case Expansion::_Classic: return "Classic";
+            case Expansion::_Vanilla: return "Vanilla";
             case Expansion::_TBC:     return "TBC";
             case Expansion::_WotLK:   return "WotLK";
             case Expansion::_Cata:    return "Cata";

@@ -318,7 +318,7 @@ namespace WDB
 
         switch (activeExpansion)
         {
-            case WoW::Expansion::_Classic: loadRows(std::type_identity<typename Traits::classic>{}); break;
+            case WoW::Expansion::_Vanilla: loadRows(std::type_identity<typename Traits::classic>{}); break;
             case WoW::Expansion::_TBC: loadRows(std::type_identity<typename Traits::tbc>{}); break;
             case WoW::Expansion::_WotLK: loadRows(std::type_identity<typename Traits::wotlk>{}); break;
             case WoW::Expansion::_Cata: loadRows(std::type_identity<typename Traits::cata>{}); break;

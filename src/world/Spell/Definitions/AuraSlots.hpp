@@ -18,7 +18,7 @@ namespace AuraSlots
     inline uint16_t getPassiveSlotEnd() noexcept
     {
         // 100 passive aura slots for each unit in Classic
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             return PassiveSlotStart + 100;
         // 170 passive aura slots for each unit in TBC
         if (WoW::isServerExpansion(WoW::Expansion::_TBC))
@@ -35,7 +35,7 @@ namespace AuraSlots
     inline uint16_t getPositiveSlotEnd() noexcept
     {
         // 32 helpful aura slots for each unit in Classic
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             return getPositiveSlotStart() + 32;
         // 40 helpful aura slots for each unit in TBC
         if (WoW::isServerExpansion(WoW::Expansion::_TBC))
@@ -52,7 +52,7 @@ namespace AuraSlots
     inline uint16_t getNegativeSlotEnd() noexcept
     {
         // 16 harmful aura slots for each unit in Classic
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             return getNegativeSlotStart() + 16;
         // 40 harmful aura slots for each unit in TBC
         if (WoW::isServerExpansion(WoW::Expansion::_TBC))
@@ -81,7 +81,7 @@ namespace AuraSlots
     inline uint8_t getPositiveVisualSlotEnd() noexcept
     {
         // 32 helpful visual aura slots for each unit in Classic
-        if (WoW::isServerExpansion(WoW::Expansion::_Classic))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             return PositiveVisualSlotStart + 32;
         // 40 helpful visual aura slots for each unit in other versions
         return PositiveVisualSlotStart + 40;

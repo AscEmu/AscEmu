@@ -76,7 +76,7 @@ private:
     //set states based on data for write
     static void setState(MovementInfo& movementInfo)
     {
-        if constexpr (Version == WoW::Expansion::_Classic || Version == WoW::Expansion::_TBC || Version == WoW::Expansion::_WotLK)
+        if constexpr (Version == WoW::Expansion::_Vanilla || Version == WoW::Expansion::_TBC || Version == WoW::Expansion::_WotLK)
         {
             movementInfo.hasTransportData = movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT);
         }
@@ -95,7 +95,7 @@ private:
         movementInfo.status_info.hasTransportTime3 = false;
         movementInfo.status_info.hasOrientation = movementInfo.position.o != 0;
 
-        if constexpr (Version == WoW::Expansion::_Classic)
+        if constexpr (Version == WoW::Expansion::_Vanilla)
         {
             movementInfo.status_info.hasPitch = 
                 movementInfo.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING));
@@ -222,7 +222,7 @@ private:
                     movementInfo.status_info.hasSplineElevation =
                         movementInfo.hasMovementFlag(MovementFlags(MOVEFLAG_SPLINE_ELEVATION));
 
-                    if constexpr (Version == WoW::Expansion::_Classic)
+                    if constexpr (Version == WoW::Expansion::_Vanilla)
                     {
                         movementInfo.status_info.hasPitch =
                             movementInfo.hasMovementFlag(
@@ -631,7 +631,7 @@ private:
 
     static std::span<MovementStep const> getDescriptor(uint32_t opcode, bool read)
     {
-        if constexpr (Version == WoW::Expansion::_Classic)
+        if constexpr (Version == WoW::Expansion::_Vanilla)
             return getClassicMovementDescriptor(opcode, read);
         else if constexpr (Version == WoW::Expansion::_TBC)
             return getTbcMovementDescriptor(opcode, read);

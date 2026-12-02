@@ -35,7 +35,7 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 packet >> triggerId;
                 return true;

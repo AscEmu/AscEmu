@@ -786,7 +786,7 @@ void SpellMgr::loadSpellInfoData()
             spellInfo->setSpellIconID(dbcSpellEntry->spellIconId);
             spellInfo->setActiveIconID(dbcSpellEntry->activeIconId);
 
-            if (WoW::getServerExpansion() == WoW::Expansion::_Classic)
+            if (WoW::getServerExpansion() == WoW::Expansion::_Vanilla)
             {
                 // Classic doesn't have schools bitwise in DBC
                 spellInfo->setSchoolMask(1 << dbcSpellEntry->school);
@@ -1290,7 +1290,7 @@ void SpellMgr::loadSpellCoefficientOverride()
 {
     //                                            0          1             2               3           4
     auto result = WorldDatabase.query("SELECT spell_id, effectIndex, sp_coefficient, ap_coefficient, flags "
-                                            "FROM spell_coefficient_override WHERE min_build <= %u AND max_build >= %u ORDER BY spell_id, effectIndex", WoW::getConfigBuild(), WoW::getConfigBuild());
+                                            "FROM spell_coefficient_override WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 ORDER BY spell_id, effectIndex", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (result == nullptr)
     {
@@ -1925,7 +1925,7 @@ void SpellMgr::loadSpellRanks()
 
     //                                                  0             1          2
     const auto result = WorldDatabase.query("SELECT `spell_id`, `first_spell`, `rank` "
-        "FROM spell_ranks WHERE `min_build` <= %u AND `max_build` >= %u ORDER BY `first_spell`, `rank`", WoW::getConfigBuild(), WoW::getConfigBuild());
+        "FROM spell_ranks WHERE `min_expansion` <= %u AND `max_expansion` >= %u AND (timeline_mask & %u) <> 0 ORDER BY `first_spell`, `rank`", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (result == nullptr)
     {

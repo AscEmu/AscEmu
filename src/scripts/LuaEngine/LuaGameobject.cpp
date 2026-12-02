@@ -20,6 +20,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/GameObjectProperties.hpp"
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/Units/Players/Player.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Server/DatabaseDefinition.hpp"
 #include "Server/Master.h"
 #include "Spell/Spell.hpp"
@@ -987,9 +988,9 @@ int LuaGameObject::AddLoot(lua_State* L, GameObject* ptr)
     bool perm = ((luaL_optinteger(L, 4, 0) == 1) ? true : false);
     if (perm)
     {
-        auto result = WorldDatabase.query("SELECT * FROM loot_gameobjects WHERE entryid = %u, itemid = %u", ptr->getEntry(), itemid);
+        auto result = WorldDatabase.query("SELECT entryid FROM loot_gameobjects WHERE entryid = %u AND itemid = %u AND expansion = %u", ptr->getEntry(), itemid, WoW::getConfigExpansion());
         if (!result)
-        WorldDatabase.execute("REPLACE INTO loot_gameobjects VALUES (%u, %u, %f, 0, 0, 0, %u, %u )", ptr->getEntry(), itemid, chance, mincount, maxcount);
+        WorldDatabase.execute("REPLACE INTO loot_gameobjects (entryid, expansion, difficulty, itemid, groupid, chance, groupindex, mincount, maxcount, is_currency) VALUES (%u, %u, 0, %u, 0, %f, 0, %u, %u, 0)", ptr->getEntry(), WoW::getConfigExpansion(), itemid, chance, mincount, maxcount);
     }
     sLootMgr.addLoot(&lt->loot, itemid, ichance, mincount, maxcount, ptr->getWorldMap()->getDifficulty());
     return 0;

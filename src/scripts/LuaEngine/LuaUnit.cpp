@@ -2019,12 +2019,12 @@ int LuaUnit::QuestAddStarter(lua_State* L, Unit* ptr)
     const uint32_t quest_giver = unit->getEntry();
 
     char my_query1[200];
-    sprintf(my_query1, "SELECT id FROM creature_quest_starter WHERE id = %d AND quest = %d AND min_build <= %u AND max_build >= %u", quest_giver, quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+    sprintf(my_query1, "SELECT id FROM creature_quest_starter WHERE id = %d AND quest = %d AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", quest_giver, quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     const auto selectResult1 = WorldDatabase.query(my_query1);
     if (selectResult1 == nullptr)
     {
         char my_insert1[200];
-        sprintf(my_insert1, "INSERT INTO creature_quest_starter (id, quest) VALUES (%d,%d,%u,%u)", quest_giver, quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+        sprintf(my_insert1, "INSERT INTO creature_quest_starter (id, quest, min_expansion, max_expansion, timeline_mask) VALUES (%d,%d,%u,%u,%u)", quest_giver, quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         WorldDatabase.execute(my_insert1);
     }
 
@@ -2064,12 +2064,12 @@ int LuaUnit::QuestAddFinisher(lua_State* L, Unit* ptr)
     const uint32_t quest_giver = unit->getEntry();
 
     char my_query1[200];
-    sprintf(my_query1, "SELECT id FROM creature_quest_finisher WHERE id = %d AND quest = %d AND min_build <= %u AND max_build >= %u", quest_giver, quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+    sprintf(my_query1, "SELECT id FROM creature_quest_finisher WHERE id = %d AND quest = %d AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", quest_giver, quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     const auto selectResult1 = WorldDatabase.query(my_query1);
     if (selectResult1 == nullptr)
     {
         char my_insert1[200];
-        sprintf(my_insert1, "INSERT INTO creature_quest_finisher (id, quest, min_build, max_build) VALUES (%d,%d,%u,%u)", quest_giver, quest_id, WoW::getConfigBuild(), WoW::getConfigBuild());
+        sprintf(my_insert1, "INSERT INTO creature_quest_finisher (id, quest, min_expansion, max_expansion, timeline_mask) VALUES (%d,%d,%u,%u,%u)", quest_giver, quest_id, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         WorldDatabase.execute(my_insert1);
     }
 
@@ -4598,9 +4598,9 @@ int LuaUnit::AddLoot(lua_State* L, Unit* ptr)
     const bool perm = ((luaL_optinteger(L, 4, 0) == 1) ? true : false);
     if (perm)
     {
-        const auto result = WorldDatabase.query("SELECT * FROM loot_creatures WHERE entryid = %u, itemid = %u", ptr->getEntry(), itemid);
+        const auto result = WorldDatabase.query("SELECT entryid FROM loot_creatures WHERE entryid = %u AND itemid = %u AND expansion = %u", ptr->getEntry(), itemid, WoW::getConfigExpansion());
         if (!result)
-            WorldDatabase.execute("REPLACE INTO loot_creatures VALUES (%u, %u, %f, 0, 0, 0, %u, %u )", ptr->getEntry(), itemid, chance, mincount, maxcount);
+            WorldDatabase.execute("REPLACE INTO loot_creatures (entryid, expansion, difficulty, itemid, groupid, chance, groupindex, mincount, maxcount, is_currency) VALUES (%u, %u, 0, %u, 0, %f, 0, %u, %u, 0)", ptr->getEntry(), WoW::getConfigExpansion(), itemid, chance, mincount, maxcount);
     }
     sLootMgr.addLoot(&ptr->loot, itemid, ichance, mincount, maxcount, ptr->getWorldMap()->getDifficulty());
     return 0;

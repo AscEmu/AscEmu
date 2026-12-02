@@ -222,8 +222,7 @@ namespace Achievements
 
     void AchievementTrees::loadRequirements()
     {
-        uint32_t const build = WoW::getConfigBuild();
-        auto result = WorldDatabase.query("SELECT criteria_id, requirement, param1, param2 FROM achievement_criteria_requirement WHERE min_build <= %u AND max_build >= %u", build, build);
+        auto result = WorldDatabase.query("SELECT criteria_id, requirement, param1, param2 FROM achievement_criteria_requirement WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         if (result == nullptr)
             return;
 

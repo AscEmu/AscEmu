@@ -204,7 +204,7 @@ namespace AscEmu::Packets
             if (m_protocol.isWoD() || m_protocol.isLegion() || m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
                 return serialiseLegion(packet);
 
-            if (m_protocol.expansion == WoW::Expansion::_Classic)
+            if (m_protocol.expansion == WoW::Expansion::_Vanilla)
             {
                 packet << mapInternalToClassicType(type);
                 packet << static_cast<uint32_t>(language);

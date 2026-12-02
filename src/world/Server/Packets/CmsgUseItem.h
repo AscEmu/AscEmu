@@ -83,7 +83,7 @@ namespace AscEmu::Packets
 
             if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                if (m_protocol.expansion == WoW::Expansion::_Classic)
+                if (m_protocol.expansion == WoW::Expansion::_Vanilla)
                 {
                     packet >> containerIndex >> inventorySlot >> spellIndex;
                 }

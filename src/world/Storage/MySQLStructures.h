@@ -133,8 +133,8 @@ namespace MySQLStructure
     struct CreatureSpawn
     {
         uint32_t id;
-        //min_build
-        //max_build
+        //min_expansion
+        //max_expansion
         uint32_t entry;
         uint32_t mapId;
         LocationVector spawnPoint;

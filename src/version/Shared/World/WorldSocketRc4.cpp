@@ -475,7 +475,7 @@ void WorldSocket::handleRc4AuthSession(WorldPacket& packet)
     }
     else
     {
-        m_crypt.initForClientVersion(static_cast<uint8_t>(m_protocol.expansion), m_rc4SessionKey.data());
+        m_crypt.initForClientVersion(WoW::getClientExpansionLevel(m_protocol.expansion), m_rc4SessionKey.data());
         completeRc4Authentication();
     }
 }
@@ -488,7 +488,7 @@ void WorldSocket::handleRc4EnableEncryptionAck()
         return;
     }
 
-    m_crypt.initForClientVersion(static_cast<uint8_t>(m_protocol.expansion), m_rc4SessionKey.data());
+    m_crypt.initForClientVersion(WoW::getClientExpansionLevel(m_protocol.expansion), m_rc4SessionKey.data());
     completeRc4Authentication();
 }
 

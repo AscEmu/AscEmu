@@ -64,7 +64,7 @@ namespace AscEmu::Packets
             {
                 packet << guid;
 
-                if (m_protocol.expansion > WoW::Expansion::_Classic)
+                if (m_protocol.expansion > WoW::Expansion::_Vanilla)
                     packet << isGlobalCooldown;
 
                 for (auto const& cooldowns : spellMap)

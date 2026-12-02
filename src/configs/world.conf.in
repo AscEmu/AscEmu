@@ -103,13 +103,13 @@
 #    ClientVersion:
 #        The expansion this world server serves. Decides which version bound
 #        data is loaded from the database at startup. Changing the value
-#        requires a restart. The letter F selects the WoW Forever client.
-#        Default: 2 (WotLK)
-#        0 = 5875 (Classic)     1 = 8606 (TBC)      2 = 12340 (WotLK)
-#        3 = 15595 (Cata)       4 = 18414 (Mop)     5 = 21742 (WoD)
-#        6 = 26972 (Legion)     7 = 35662 (BfA)     8 = 45745 (Shadowlands)
-#        9 = 55664 (Dragonflight)    10 = 65299 (TWW)    11 = 70783 (Midnight)
-#        F = 70959 (Forever)
+#        requires a restart.
+#        Default: 3 (WotLK)
+#        1 = 5875 (Vanilla)     2 = 8606 (TBC)      3 = 12340 (WotLK)
+#        4 = 15595 (Cata)       5 = 18414 (Mop)     6 = 21742 (WoD)
+#        7 = 26972 (Legion)     8 = 35662 (BfA)     9 = 45745 (Shadowlands)
+#        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
+#        100 = 71139 (Forever)
 #
 
 <Realm1 Id            = "1"
@@ -118,7 +118,7 @@
         Icon          = "Normal"
         TimeZone      = "1"
         Lock          = "0"
-        ClientVersion = "2">
+        ClientVersion = "3">
 
 ################################################################################
 # Listen Config

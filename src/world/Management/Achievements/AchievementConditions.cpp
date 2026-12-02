@@ -545,7 +545,7 @@ namespace Achievements
                 case CloudSerpentReputation:
                     return standingWith(player, FactionCloudSerpent) >= asset;
                 case ServerExpansionAtLeast:
-                    return static_cast<uint32_t>(WoW::getServerExpansion()) >= value;
+                    return WoW::getClientExpansionLevel(WoW::getServerExpansion()) >= value;
                 case FactionReputation:
                     return standingWith(player, value) >= condition.secondaryAsset;
                 case ItemClassSubclass:

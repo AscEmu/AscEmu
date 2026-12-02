@@ -150,7 +150,7 @@ namespace AscEmu::Packets
                     packet << playerName;
                 break;
                 case CHANNEL_NOTIFY_FLAG_YOUJOINED:
-                    if (m_protocol.expansion == WoW::Expansion::_Classic)
+                    if (m_protocol.expansion == WoW::Expansion::_Vanilla)
                     {
                         packet << extraFlag << uint32_t(0);
                     }

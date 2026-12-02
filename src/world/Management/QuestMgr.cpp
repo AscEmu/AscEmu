@@ -2147,7 +2147,7 @@ void QuestMgr::LoadExtraQuestStuff()
     // load creature starters
     uint32_t entry, quest;
 
-    auto pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM creature_quest_starter WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM creature_quest_starter WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (pResult)
     {
         do
@@ -2163,7 +2163,7 @@ void QuestMgr::LoadExtraQuestStuff()
         } while (pResult->nextRow());
     }
 
-    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM creature_quest_finisher WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM creature_quest_finisher WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (pResult)
     {
         do
@@ -2179,7 +2179,7 @@ void QuestMgr::LoadExtraQuestStuff()
         } while (pResult->nextRow());
     }
 
-    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM gameobject_quest_starter WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM gameobject_quest_starter WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (pResult)
     {
         do
@@ -2195,7 +2195,7 @@ void QuestMgr::LoadExtraQuestStuff()
         } while (pResult->nextRow());
     }
 
-    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM gameobject_quest_finisher WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    pResult = sMySQLStore.getWorldDBQuery("SELECT * FROM gameobject_quest_finisher WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (pResult)
     {
         do

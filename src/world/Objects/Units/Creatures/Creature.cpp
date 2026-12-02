@@ -1086,8 +1086,9 @@ void Creature::SaveToDB()
 
     ss << "DELETE FROM " << m_spawn->origine << " WHERE id = "
        << m_spawnId
-       << " AND min_build <= " << WoW::getConfigBuild()
-       << " AND max_build >= " << WoW::getConfigBuild()
+       << " AND min_expansion <= " << WoW::getConfigTimelineExpansion()
+       << " AND max_expansion >= " << WoW::getConfigTimelineExpansion()
+       << " AND (timeline_mask & " << WoW::getConfigTimelineMask() << ") <> 0"
        << ";";
 
     WorldDatabase.execute(ss.str().c_str());
@@ -1095,8 +1096,8 @@ void Creature::SaveToDB()
 
     ss << "INSERT INTO " << m_spawn->origine << " VALUES("
         << m_spawnId << ","
-        << WoW::getConfigBuild() << ","
-        << WoW::getConfigBuild() << ","
+        << WoW::getConfigTimelineExpansion() << ","
+        << WoW::getConfigTimelineExpansion() << ","
         << m_spawn->entry << ","
         << m_spawn->mapId << ","
         << m_spawn->spawnPoint.x << ","
@@ -1124,8 +1125,8 @@ void Creature::SaveToDB()
         << m_spawn->phase << ","
         << "0,"  // event_entry
         << m_spawn->wander_distance << ","
-        << m_spawn->waypoint_id
-        << ")";
+        << m_spawn->waypoint_id << ","
+        << WoW::getConfigTimelineMask() << ")";
 
     WorldDatabase.execute(ss.str().c_str());
 
@@ -1143,7 +1144,7 @@ void Creature::DeleteFromDB()
     if (!m_spawn || !getSpawnId())
         return;
 
-    WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_build <= %u AND max_build >= %u", m_spawn->origine.c_str(), getSpawnId(), WoW::getConfigBuild(), WoW::getConfigBuild());
+    WorldDatabase.execute("DELETE FROM %s WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", m_spawn->origine.c_str(), getSpawnId(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 }
 
 

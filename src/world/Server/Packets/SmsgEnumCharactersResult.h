@@ -75,7 +75,7 @@ namespace AscEmu::Packets
                     {
                         packet << data.player_items[i].displayId << data.player_items[i].inventoryType;
 
-                        if (m_protocol.expansion > WoW::Expansion::_Classic)
+                        if (m_protocol.expansion > WoW::Expansion::_Vanilla)
                         {
                             packet << data.player_items[i].enchantmentId;
                         }

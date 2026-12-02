@@ -43,7 +43,7 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 packet << error;
                 return true;
@@ -63,7 +63,7 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 uint64_t unpackedGuid;
                 packet >> unpackedGuid;

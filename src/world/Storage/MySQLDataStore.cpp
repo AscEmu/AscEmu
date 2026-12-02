@@ -201,11 +201,11 @@ void MySQLDataStore::loadSkillLinesTable()
     auto startTime = Util::TimeNow();
 
     // the row of the highest build up to the build of this server, the highest id first sizes the store
-    auto result = WorldDatabase.query("SELECT id, category, parent, name FROM skill_line base WHERE build = (SELECT MAX(build) FROM skill_line buildspecific "
-        "WHERE base.id = buildspecific.id AND build <= %u) ORDER BY id DESC", WoW::getConfigBuild());
+    auto result = WorldDatabase.query("SELECT id, category, parent, name FROM skill_line base WHERE expansion = (SELECT MAX(expansion) FROM skill_line buildspecific "
+        "WHERE base.id = buildspecific.id AND expansion BETWEEN %u AND %u) ORDER BY id DESC", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
-        sLogger.info("MySQLDataLoads : Table `skill_line` has no rows for build {}!", WoW::getConfigBuild());
+        sLogger.info("MySQLDataLoads : Table `skill_line` has no rows for expansion {}!", WoW::getConfigExpansion());
         return;
     }
 
@@ -376,7 +376,7 @@ void MySQLDataStore::loadItemPropertiesTable()
     uint32_t item_count = 0;
 
     auto item_result = getWorldDBQuery("SELECT * FROM item_properties base "
-        "WHERE build=(SELECT MAX(build) FROM item_properties spec WHERE base.entry = spec.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM item_properties spec WHERE base.entry = spec.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (item_result == nullptr)
     {
@@ -770,7 +770,7 @@ void MySQLDataStore::loadItemPropertiesDisplayTable()
     auto startTime = Util::TimeNow();
 
     auto display_result = getWorldDBQuery("SELECT entry, displayid, inventorytype FROM item_properties_display base "
-        "WHERE build=(SELECT MAX(build) FROM item_properties_display spec WHERE base.entry = spec.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM item_properties_display spec WHERE base.entry = spec.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (display_result == nullptr)
     {
@@ -803,7 +803,7 @@ void MySQLDataStore::loadItemPropertiesSpellsTable()
     uint32_t spell_count = 0;
 
     auto item_result = getWorldDBQuery("SELECT * FROM item_properties_spells base "
-        "WHERE build=(SELECT MAX(build) FROM item_properties_spells spec WHERE base.entry = spec.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM item_properties_spells spec WHERE base.entry = spec.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (item_result == nullptr)
     {
@@ -880,7 +880,7 @@ void MySQLDataStore::loadItemPropertiesStatsTable()
     uint32_t stat_count = 0;
 
     auto item_result = getWorldDBQuery("SELECT * FROM item_properties_stats base "
-        "WHERE build=(SELECT MAX(build) FROM item_properties_stats spec WHERE base.entry = spec.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM item_properties_stats spec WHERE base.entry = spec.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (item_result == nullptr)
     {
@@ -1006,7 +1006,7 @@ void MySQLDataStore::loadCreaturePropertiesTable()
         //  66         67        68          69          70          71          72          73         74         75
         "vehicleid, rooted, questitem1, questitem2, questitem3, questitem4, questitem5, questitem6, waypointid, gossipId FROM creature_properties base "
         //
-        "WHERE build=(SELECT MAX(build) FROM creature_properties buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM creature_properties buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (creature_properties_result == nullptr)
     {
@@ -1299,7 +1299,7 @@ void MySQLDataStore::loadCreaturePropertiesMovementTable()
 
     //                                                                      0          1           2             3                 4               5                  6
     auto creature_properties_movement_result = getWorldDBQuery("SELECT CreatureId, Ground, Swim, Flight, Rooted, Chase, Random, InteractionPauseTimer FROM creature_properties_movement base "
-        "WHERE build=(SELECT MAX(build) FROM creature_properties_movement buildspecific WHERE base.CreatureId = buildspecific.CreatureId AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM creature_properties_movement buildspecific WHERE base.CreatureId = buildspecific.CreatureId AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (creature_properties_movement_result == nullptr)
     {
@@ -1371,7 +1371,7 @@ void MySQLDataStore::loadGameObjectPropertiesTable()
         "parameter_29, parameter_30, parameter_31, parameter_32, size, QuestItem1, QuestItem2, QuestItem3, QuestItem4, "
         //     45         46
         "QuestItem5, QuestItem6 FROM gameobject_properties base "
-        "WHERE build=(SELECT MAX(build) FROM gameobject_properties buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM gameobject_properties buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (gameobject_properties_result == nullptr)
     {
@@ -1477,7 +1477,7 @@ void MySQLDataStore::loadGameObjectSpawnsExtraTable()
 {
     auto startTime = Util::TimeNow();
 
-    auto result = getWorldDBQuery("SELECT id, parent_rotation0, parent_rotation1, parent_rotation2, parent_rotation3 FROM gameobject_spawns_extra WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto result = getWorldDBQuery("SELECT id, parent_rotation0, parent_rotation1, parent_rotation2, parent_rotation3 FROM gameobject_spawns_extra WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (!result)
     {
         sLogger.info("Loaded 0 gameobjectSpawnsExtra definitions. DB table `gameobject_spawns_extra` is empty.");
@@ -1519,7 +1519,7 @@ void MySQLDataStore::loadGameObjectSpawnsOverrideTable()
 {
     auto startTime = Util::TimeNow();
 
-    auto result = getWorldDBQuery("SELECT id, scale, faction, flags FROM gameobject_spawns_overrides WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto result = getWorldDBQuery("SELECT id, scale, faction, flags FROM gameobject_spawns_overrides WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (!result)
     {
         sLogger.info("Loaded 0 gameobject overrides. DB table `gameobject_spawn_overrides` is empty.");
@@ -1615,7 +1615,7 @@ void MySQLDataStore::loadQuestPropertiesCurrenciesTable()
 
     auto result = getWorldDBQuery("SELECT entry, RewardCurrencyId1, RewardCurrencyId2, RewardCurrencyId3, RewardCurrencyId4, "
         "RewardCurrencyCount1, RewardCurrencyCount2, RewardCurrencyCount3, RewardCurrencyCount4 FROM quest_properties_currencies base "
-        "WHERE build=(SELECT MAX(build) FROM quest_properties_currencies buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM quest_properties_currencies buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (result == nullptr)
         return;
@@ -1688,7 +1688,7 @@ void MySQLDataStore::loadQuestPropertiesTable()
         "completionemote4, completionemotedelay1, completionemotedelay2, completionemotedelay3, completionemotedelay4, completeemote, "
         //      145                   146              147
         "incompleteemote, iscompletedbyspelleffect, RewXPId FROM quest_properties base "
-        "WHERE build=(SELECT MAX(build) FROM quest_properties buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM quest_properties buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (quest_result == nullptr)
     {
@@ -1988,7 +1988,7 @@ void MySQLDataStore::loadCreatureDifficultyTable()
 
     //                                                             0          1            2             3
     auto creature_difficulty_result = getWorldDBQuery("SELECT entry, difficulty_1, difficulty_2, difficulty_3 FROM creature_difficulty base "
-        "WHERE build=(SELECT MAX(build) FROM creature_difficulty buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM creature_difficulty buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (creature_difficulty_result == nullptr)
     {
@@ -2183,7 +2183,7 @@ void MySQLDataStore::loadNpcTextTable()
                                                         "prob6, text6_0, text6_1, lang6, EmoteDelay6_0, Emote6_0, EmoteDelay6_1, Emote6_1, EmoteDelay6_2, Emote6_2, "
     //                                                     71      72       73      74         75          76           77          78           79          80
                                                         "prob7, text7_0, text7_1, lang7, EmoteDelay7_0, Emote7_0, EmoteDelay7_1, Emote7_1, EmoteDelay7_2, Emote7_2 FROM npc_gossip_texts base "
-        "WHERE build=(SELECT MAX(build) FROM npc_gossip_texts buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM npc_gossip_texts buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (npc_gossip_text_result == nullptr)
     {
@@ -2371,7 +2371,7 @@ void MySQLDataStore::loadGraveyardsTable()
 
     //                                                   0         1         2           3            4         5          6           7       8
     auto graveyards_result = WorldDatabase.query("SELECT base.id, position_x, position_y, position_z, orientation, zoneid, adjacentzoneid, mapid, faction FROM graveyards base "
-        "JOIN (SELECT id, MAX(build) build FROM graveyards WHERE build <= %u GROUP BY id) latest ON latest.id = base.id AND latest.build = base.build", WoW::getConfigBuild());
+        "JOIN (SELECT id, MAX(expansion) expansion FROM graveyards WHERE expansion BETWEEN %u AND %u GROUP BY id) latest ON latest.id = base.id AND latest.expansion = base.expansion", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (graveyards_result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `graveyards` is empty!");
@@ -2516,7 +2516,7 @@ void MySQLDataStore::loadWorldMapInfoTable()
                                                             "area_name, flags, cooldown, lvl_mod_a, required_quest_A, required_quest_H, required_item, "
     //                                                              17              18              19                20
                                                             "heroic_keyid_1, heroic_keyid_2, viewingDistance, required_checkpoint FROM worldmap_info base "
-                                                            "WHERE build=(SELECT MAX(build) FROM worldmap_info buildspecific WHERE base.entry = buildspecific.entry AND build <= %u)", WoW::getConfigBuild());
+                                                            "WHERE expansion=(SELECT MAX(expansion) FROM worldmap_info buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (worldmap_info_result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `worldmap_info` is empty!");
@@ -2668,7 +2668,7 @@ void MySQLDataStore::loadTotemDisplayIdsTable()
 
     //                                                          0     1        2
     auto totemdisplayids_result = WorldDatabase.query("SELECT race, totem, displayid FROM totemdisplayids base "
-        "WHERE build=(SELECT MAX(build) FROM totemdisplayids spec WHERE base.race = spec.race AND base.totem = spec.totem AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM totemdisplayids spec WHERE base.race = spec.race AND base.totem = spec.totem AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (totemdisplayids_result == nullptr)
     {
@@ -2915,7 +2915,7 @@ void MySQLDataStore::loadCreatureInitialEquipmentTable()
 
     //                                                                0              1           2          3
     auto initial_equipment_result = getWorldDBQuery("SELECT creature_entry, itemslot_1, itemslot_2, itemslot_3 FROM creature_initial_equip base "
-        "WHERE build=(SELECT MAX(build) FROM creature_initial_equip buildspecific WHERE base.creature_entry = buildspecific.creature_entry AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM creature_initial_equip buildspecific WHERE base.creature_entry = buildspecific.creature_entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (initial_equipment_result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `creature_initial_equip` is empty!");
@@ -2968,7 +2968,7 @@ void MySQLDataStore::loadPlayerCreateInfoTable()
     //                                                             1     2      3      4          5          6         7           8
     auto player_create_info_result = WorldDatabase.query("SELECT race, class, mapID, zoneID, positionX, positionY, positionZ, orientation FROM playercreateinfo pi "
 
-        "WHERE build=(SELECT MAX(build) FROM playercreateinfo buildspecific WHERE pi.race = buildspecific.race AND pi.class = buildspecific.class AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM playercreateinfo buildspecific WHERE pi.race = buildspecific.race AND pi.class = buildspecific.class AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (player_create_info_result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `playercreateinfo` is empty!");
@@ -3019,7 +3019,7 @@ void MySQLDataStore::loadPlayerCreateInfoBars()
 
     //                                                                 0     1      2        3      4     5
     auto player_create_info_bars_result = WorldDatabase.query("SELECT race, class, button, action, type, misc FROM playercreateinfo_bars base "
-        "WHERE build=(SELECT MAX(build) FROM playercreateinfo_bars buildspecific WHERE base.race = buildspecific.race AND base.class = buildspecific.class AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM playercreateinfo_bars buildspecific WHERE base.race = buildspecific.race AND base.class = buildspecific.class AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (player_create_info_bars_result == nullptr)
     {
@@ -3054,7 +3054,7 @@ void MySQLDataStore::loadPlayerCreateInfoItems()
     auto startTime = Util::TimeNow();
 
     //                                                                   0     1       2       3       4
-    auto player_create_info_items_result = WorldDatabase.query("SELECT race, class, protoid, slotid, amount FROM playercreateinfo_items WHERE build = %u", WoW::getConfigBuild());
+    auto player_create_info_items_result = WorldDatabase.query("SELECT race, class, protoid, slotid, amount FROM playercreateinfo_items WHERE expansion = %u", WoW::getConfigExpansion());
 
     if (player_create_info_items_result == nullptr)
     {
@@ -3107,7 +3107,7 @@ void MySQLDataStore::loadPlayerCreateInfoSkills()
     auto startTime = Util::TimeNow();
 
     //                                                                      0         1         2       3
-    auto player_create_info_skills_result = WorldDatabase.query("SELECT raceMask, classMask, skillid, level FROM playercreateinfo_skills WHERE min_build <= %u AND max_build >= %u", getAEVersion(), getAEVersion());
+    auto player_create_info_skills_result = WorldDatabase.query("SELECT raceMask, classMask, skillid, level FROM playercreateinfo_skills WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (player_create_info_skills_result == nullptr)
     {
@@ -3215,7 +3215,7 @@ void MySQLDataStore::loadPlayerCreateInfoSpellLearn()
     auto startTime = Util::TimeNow();
 
     //                                                                     0         1         2
-    auto player_create_info_spells_result = WorldDatabase.query("SELECT raceMask, classMask, spellid FROM playercreateinfo_spell_learn WHERE min_build <= %u AND max_build >= %u", getAEVersion(), getAEVersion());
+    auto player_create_info_spells_result = WorldDatabase.query("SELECT raceMask, classMask, spellid FROM playercreateinfo_spell_learn WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
 
     if (player_create_info_spells_result == nullptr)
     {
@@ -3269,7 +3269,7 @@ void MySQLDataStore::loadPlayerCreateInfoSpellCast()
 
     //                                                                      0         1         2
     auto player_create_info_spells_result = WorldDatabase.query("SELECT raceMask, classMask, spellid FROM playercreateinfo_spell_cast "
-        "WHERE build=(SELECT MAX(build) FROM playercreateinfo_spell_cast WHERE build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM playercreateinfo_spell_cast WHERE expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (player_create_info_spells_result == nullptr)
     {
@@ -3324,8 +3324,8 @@ void MySQLDataStore::loadPlayerCreateInfoLevelstats()
     //                                                           0     1      2          3           4            5             6             7
     // the highest build per race, class and level comes from one grouped pass, a correlated subquery would scan the table per row
     auto player_levelstats_result = WorldDatabase.query("SELECT base.race, base.class, base.level, BaseStrength, BaseAgility, BaseStamina, BaseIntellect, BaseSpirit FROM player_levelstats base "
-        "JOIN (SELECT race, class, level, MAX(build) build FROM player_levelstats WHERE build <= %u GROUP BY race, class, level) latest "
-        "ON latest.race = base.race AND latest.class = base.class AND latest.level = base.level AND latest.build = base.build", WoW::getConfigBuild());
+        "JOIN (SELECT race, class, level, MAX(expansion) expansion FROM player_levelstats WHERE expansion BETWEEN %u AND %u GROUP BY race, class, level) latest "
+        "ON latest.race = base.race AND latest.class = base.class AND latest.level = base.level AND latest.expansion = base.expansion", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (player_levelstats_result == nullptr)
     {
@@ -3397,8 +3397,8 @@ void MySQLDataStore::loadPlayerCreateInfoClassLevelstats()
     // Zyres: load highest gamebuild version from table, otherwise we will have dead new characters
     //                                                                 0      1        2          3
     auto player_classlevelstats_result = WorldDatabase.query("SELECT base.class, base.level, BaseHealth, BaseMana FROM player_classlevelstats base "
-        "JOIN (SELECT class, level, MAX(build) build FROM player_classlevelstats WHERE build <= %u GROUP BY class, level) latest "
-        "ON latest.class = base.class AND latest.level = base.level AND latest.build = base.build", WoW::getConfigBuild());
+        "JOIN (SELECT class, level, MAX(expansion) expansion FROM player_classlevelstats WHERE expansion BETWEEN %u AND %u GROUP BY class, level) latest "
+        "ON latest.class = base.class AND latest.level = base.level AND latest.expansion = base.expansion", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (player_classlevelstats_result)
     {
@@ -3511,7 +3511,7 @@ void MySQLDataStore::loadPlayerXpToLevelTable()
         _playerXPperLevelStore[level] = 0;
 
     auto player_xp_to_level_result = WorldDatabase.query("SELECT player_lvl, next_lvl_req_xp FROM player_xp_for_level base "
-        "WHERE build=(SELECT MAX(build) FROM player_xp_for_level spec WHERE base.player_lvl = spec.player_lvl AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM player_xp_for_level spec WHERE base.player_lvl = spec.player_lvl AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
 
     if (player_xp_to_level_result == nullptr)
     {
@@ -3605,7 +3605,7 @@ void MySQLDataStore::loadNpcGossipTextIdTable()
     auto startTime = Util::TimeNow();
     //                                                    0         1
     auto npc_gossip_properties_result = getWorldDBQuery("SELECT creatureid, textid FROM npc_gossip_properties base "
-        "WHERE build=(SELECT MAX(build) FROM npc_gossip_properties buildspecific WHERE base.creatureid = buildspecific.creatureid AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM npc_gossip_properties buildspecific WHERE base.creatureid = buildspecific.creatureid AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (npc_gossip_properties_result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `npc_gossip_properties` is empty!");
@@ -4040,7 +4040,7 @@ void MySQLDataStore::loadLocalesCreature()
     auto startTime = Util::TimeNow();
     //                                        0         1          2      3
     auto result = WorldDatabase.query("SELECT id, language_code, name, subname FROM locales_creature base "
-        "WHERE build=(SELECT MAX(build) FROM locales_creature buildspecific WHERE base.id = buildspecific.id AND build <= %u)", WoW::getConfigBuild());
+        "WHERE expansion=(SELECT MAX(expansion) FROM locales_creature buildspecific WHERE base.id = buildspecific.id AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `locales_creature` is empty!");
@@ -4797,7 +4797,7 @@ void MySQLDataStore::loadTransportDataTable()
 {
     auto startTime = Util::TimeNow();
     //                                          0      1
-    auto result = WorldDatabase.query("SELECT entry, name FROM transport_data WHERE min_build <= %u AND max_build >= %u", getAEVersion(), getAEVersion());
+    auto result = WorldDatabase.query("SELECT entry, name FROM transport_data WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `transport_data` is empty!");
@@ -4839,7 +4839,7 @@ void MySQLDataStore::loadTransportEntrys()
 {
     auto startTime = Util::TimeNow();
     //                                                  
-    auto result = WorldDatabase.query("SELECT entry FROM gameobject_properties WHERE type = 15 AND  build <= %u ORDER BY entry ASC", getAEVersion());
+    auto result = WorldDatabase.query("SELECT entry FROM gameobject_properties WHERE type = 15 AND  expansion BETWEEN %u AND %u ORDER BY entry ASC", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Loaded 0 transport templates. DB table `gameobject_properties` has no transports!");
@@ -4865,7 +4865,7 @@ void MySQLDataStore::loadTransportMaps()
 {
     auto startTime = Util::TimeNow();
     // parameter_6 0 is a transport without passengers (Transporter::LoadStaticPassengers), map 0 stays a continent
-    auto result = WorldDatabase.query("SELECT parameter_6 FROM gameobject_properties WHERE type = 15 AND parameter_6 != 0 AND build <= %u ORDER BY entry ASC", getAEVersion());
+    auto result = WorldDatabase.query("SELECT parameter_6 FROM gameobject_properties WHERE type = 15 AND parameter_6 != 0 AND expansion BETWEEN %u AND %u ORDER BY entry ASC", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Loaded 0 transport maps. DB table `gameobject_properties` has no transports!");
@@ -4960,7 +4960,7 @@ void MySQLDataStore::loadCreatureSpawns()
     auto startTime = Util::TimeNow();
     uint32_t count = 0;
 
-    auto creature_spawn_result = getWorldDBQuery("SELECT * FROM creature_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry = 0", getAEVersion(), getAEVersion());
+    auto creature_spawn_result = getWorldDBQuery("SELECT * FROM creature_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry = 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (creature_spawn_result)
     {
         uint32_t creature_spawn_fields = creature_spawn_result->getFieldCount();
@@ -5040,7 +5040,7 @@ void MySQLDataStore::loadCreatureSpawns()
                 cspawn->wander_distance = fields[30].asUint32();
                 cspawn->waypoint_id = fields[31].asUint32();
 
-                cspawn->origine = fields[32].asCString();
+                cspawn->origine = fields[33].asCString();
 
                 //\todo add flag to declare a spawn as static. E.g. gameobject_spawns
                 /*if (!stricmp((*tableiterator).c_str(), "creature_staticspawns"))
@@ -5063,7 +5063,7 @@ void MySQLDataStore::loadGameobjectSpawns()
     auto startTime = Util::TimeNow();
     uint32_t count = 0;
 
-    auto gobject_spawn_result = getWorldDBQuery("SELECT * FROM gameobject_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry = 0", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto gobject_spawn_result = getWorldDBQuery("SELECT * FROM gameobject_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry = 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (gobject_spawn_result)
     {
         uint32_t gobject_spawn_fields = gobject_spawn_result->getFieldCount();
@@ -5100,7 +5100,7 @@ void MySQLDataStore::loadGameobjectSpawns()
                 go_spawn->spawntimesecs = fields[14].asUint32();
                 go_spawn->state = GameObjectState(fields[15].asUint32());
                 //event_entry = 16
-                go_spawn->origine = fields[17].asCString();
+                go_spawn->origine = fields[18].asCString();
 
                 if (go_spawn->phase == 0)
                     go_spawn->phase = 0xFFFFFFFF;
@@ -5121,7 +5121,7 @@ void MySQLDataStore::loadRecallTable()
 
     _recallStore.clear();
 
-    auto recall_result = getWorldDBQuery("SELECT id, name, MapId, positionX, positionY, positionZ, Orientation FROM recall WHERE min_build <= %u AND max_build >= %u", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto recall_result = getWorldDBQuery("SELECT id, name, MapId, positionX, positionY, positionZ, Orientation FROM recall WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (recall_result)
     {
         do
@@ -5149,7 +5149,7 @@ void MySQLDataStore::loadCreatureAIScriptsTable()
 
     _creatureAIScriptStore.clear();
 
-    auto result = WorldDatabase.query("SELECT * FROM creature_ai_scripts WHERE min_build <= %u AND max_build >= %u ORDER BY entry, event", WoW::getConfigBuild(), WoW::getConfigBuild());
+    auto result = WorldDatabase.query("SELECT * FROM creature_ai_scripts WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 ORDER BY entry, event", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
     if (result == nullptr)
     {
         sLogger.info("MySQLDataLoads : Table `creature_ai_scripts` is empty!");

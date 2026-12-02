@@ -64,7 +64,7 @@ void GameEventMgr::LoadFromDB()
     {
         auto result = WorldDatabase.query("SELECT entry, UNIX_TIMESTAMP(start_time), UNIX_TIMESTAMP(end_time), occurence, "
                                           "length, holiday, description, world_event, announce "
-                                          "FROM gameevent_properties WHERE entry > 0 AND min_build <= %u AND max_build >= %u", getAEVersion(), getAEVersion());
+                                          "FROM gameevent_properties WHERE entry > 0 AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0", WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         if (!result)
         {
             //mGameEvent.clear();
@@ -148,9 +148,9 @@ void GameEventMgr::LoadFromDB()
                                                     emote_state, npc_respawn_link, channel_spell, channel_target_sqlid, \
                                                     channel_target_sqlid_creature, standstate, death_state, mountdisplayid, sheath_state, \
                                                     slot1item, slot2item, slot3item, CanFly, phase, waypoint_group, event_entry \
-                                                    FROM creature_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry > 0";
+                                                    FROM creature_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry > 0";
         bool success = false;
-        auto result = WorldDatabase.query(&success, loadEventCreatureSpawnsQuery, WoW::getConfigBuild(), WoW::getConfigBuild());
+        auto result = WorldDatabase.query(&success, loadEventCreatureSpawnsQuery, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         if (!success)
         {
             sLogger.failure("Query failed: {}", loadEventCreatureSpawnsQuery);
@@ -226,9 +226,9 @@ void GameEventMgr::LoadFromDB()
         const char* loadEventGameobjectSpawnsQuery = "SELECT id, entry, map, phase, position_x, position_y, \
                                                       position_z, orientation, rotation0, rotation1, rotation2, \
                                                       rotation3, spawntimesecs, state, \
-                                                      event_entry FROM gameobject_spawns WHERE min_build <= %u AND max_build >= %u AND event_entry > 0;";
+                                                      event_entry FROM gameobject_spawns WHERE min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0 AND event_entry > 0;";
         bool success = false;
-        auto result = WorldDatabase.query(&success, loadEventGameobjectSpawnsQuery, WoW::getConfigBuild(), WoW::getConfigBuild());
+        auto result = WorldDatabase.query(&success, loadEventGameobjectSpawnsQuery, WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineExpansion(), WoW::getConfigTimelineMask());
         if (!success)
         {
             sLogger.failure("Query failed: {}", loadEventGameobjectSpawnsQuery);

@@ -11353,7 +11353,7 @@ std::span<MovementStep const> getClassicMovementDescriptor(uint32_t opcode, bool
 {
     uint32_t internalId = 0;
     if (read)
-        internalId = Version::opcodeIdForHex(opcode, WoW::Expansion::_Classic);
+        internalId = Version::opcodeIdForHex(opcode, WoW::Expansion::_Vanilla);
     else
         internalId = static_cast<uint32_t>(opcode);
 

@@ -197,7 +197,7 @@ namespace AscEmu::Packets
                 packet >> type >> language;
 
                 // Map Classic wire enum to internal AscEmu enum
-                if (m_protocol.expansion == WoW::Expansion::_Classic)
+                if (m_protocol.expansion == WoW::Expansion::_Vanilla)
                     type = mapClassicToInternalType(type);
 
                 switch (type)

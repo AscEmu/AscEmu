@@ -33,7 +33,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion >= WoW::Expansion::_Classic)
+            if (m_protocol.expansion >= WoW::Expansion::_Vanilla)
             {
                 packet << static_cast<uint8_t>(onlineGroupMembers.size());
                 for (auto memberGuid : onlineGroupMembers)

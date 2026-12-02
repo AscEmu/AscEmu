@@ -37,7 +37,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion == WoW::Expansion::_Classic)
+            if (m_protocol.expansion == WoW::Expansion::_Vanilla)
             {
                 // Arena states (0xC77 / 0xF3D) do not exist in Classic and must not be sent
                 if (worldState1 == 0xC77)

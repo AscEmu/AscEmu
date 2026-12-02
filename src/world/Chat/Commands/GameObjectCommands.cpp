@@ -811,13 +811,14 @@ bool ChatCommandHandler::HandleGOSetFactionCommand(const char* args, WorldSessio
     if (persistent)
     {
         WorldDatabase.execute(
-            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u)",
+            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u,%u)",
             spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild(),
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineExpansion(),
             gameobject->getScale(),
             go_faction,
-            gameobject->getFlags());
+            gameobject->getFlags(),
+            WoW::getConfigTimelineMask());
 
         greenSystemMessage(
             m_session,
@@ -868,13 +869,14 @@ bool ChatCommandHandler::HandleGOSetFlagsCommand(const char* args, WorldSession*
     if (persistent)
     {
         WorldDatabase.execute(
-            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u)",
+            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u,%u)",
             spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild(),
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineExpansion(),
             gameobject->getScale(),
             gameobject->getFactionTemplate(),
-            go_flags);
+            go_flags,
+            WoW::getConfigTimelineMask());
 
         greenSystemMessage(
             m_session,
@@ -931,27 +933,11 @@ bool ChatCommandHandler::HandleGOSetOverridesCommand(const char* args, WorldSess
     const uint32_t spawnId = gameobject->getSpawnId();
     const bool persistent = spawnManager->isPersistentSpawn(gameobject->getGuid());
 
-    if (persistent)
-    {
-        WorldDatabase.execute(
-            "UPDATE gameobject_spawns SET overrides = %u WHERE id = %u AND min_build <= %u AND max_build >= %u",
-            go_override,
-            spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild());
-
-        greenSystemMessage(
-            m_session,
-            "Overrides changed and saved for GameObject spawn ID {}.",
-            spawnId);
-    }
-    else
-    {
-        greenSystemMessage(
-            m_session,
-            "Overrides changed for ephemeral GameObject spawn ID {}.",
-            spawnId);
-    }
+    // runtime visibility mask, no database column
+    greenSystemMessage(
+        m_session,
+        "Overrides changed for GameObject spawn ID {} (not saved).",
+        spawnId);
 
     sGMLog.writefromsession(
         m_session,
@@ -1001,11 +987,12 @@ bool ChatCommandHandler::HandleGOSetPhaseCommand(const char* args, WorldSession*
     if (persistent)
     {
         WorldDatabase.execute(
-            "UPDATE gameobject_spawns SET phase = '%lu' WHERE id = %lu AND min_build <= %u AND max_build >= %u",
+            "UPDATE gameobject_spawns SET phase = '%lu' WHERE id = %lu AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0",
             phase,
             spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild());
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineMask());
 
         greenSystemMessage(
             m_session,
@@ -1066,13 +1053,14 @@ bool ChatCommandHandler::HandleGOSetScaleCommand(const char* args, WorldSession*
     if (persistent)
     {
         WorldDatabase.execute(
-            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u)",
+            "REPLACE INTO gameobject_spawns_overrides VALUES(%u, %u, %u, %3.3lf,%u,%u,%u)",
             spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild(),
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineExpansion(),
             scale,
             gameobject->getFactionTemplate(),
-            gameobject->getFlags());
+            gameobject->getFlags(),
+            WoW::getConfigTimelineMask());
 
         greenSystemMessage(
             m_session,
@@ -1124,11 +1112,12 @@ bool ChatCommandHandler::HandleGOSetStateCommand(const char* args, WorldSession*
     if (persistent)
     {
         WorldDatabase.execute(
-            "UPDATE gameobject_spawns SET state = %u WHERE id = %u AND min_build <= %u AND max_build >= %u",
+            "UPDATE gameobject_spawns SET state = %u WHERE id = %u AND min_expansion <= %u AND max_expansion >= %u AND (timeline_mask & %u) <> 0",
             go_state,
             spawnId,
-            WoW::getConfigBuild(),
-            WoW::getConfigBuild());
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineExpansion(),
+            WoW::getConfigTimelineMask());
 
         greenSystemMessage(
             m_session,

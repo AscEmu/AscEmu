@@ -16,7 +16,7 @@ inline constexpr size_t MAX_TAXI_MASK_SIZE = 258;
 {
     switch (expansion)
     {
-        case WoW::Expansion::_Classic:
+        case WoW::Expansion::_Vanilla:
         case WoW::Expansion::_TBC:
             return 12;
         case WoW::Expansion::_WotLK:

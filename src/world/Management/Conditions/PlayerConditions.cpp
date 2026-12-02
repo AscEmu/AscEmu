@@ -358,7 +358,7 @@ namespace Conditions
             if (data.area[0] != 0 && !checkSlots(data.area, data.areaLogic, [&](size_t i) { return isInArea(player->getAreaId(), data.area[i]); }))
                 return false;
 
-            int32_t const expansion = player->getSession() != nullptr ? static_cast<int32_t>(player->getSession()->getClientProtocol().expansion) : 0;
+            int32_t const expansion = player->getSession() != nullptr ? static_cast<int32_t>(WoW::getClientExpansionLevel(player->getSession()->getClientProtocol().expansion)) : 0;
             if (data.minExpansion != -1 && expansion < data.minExpansion)
                 return false;
             if (data.maxExpansion != -1 && expansion > data.maxExpansion)

@@ -73,7 +73,7 @@ namespace AscEmu::Packets
 
             packet << isCritical;
 
-            if (m_protocol.expansion > WoW::Expansion::_Classic)
+            if (m_protocol.expansion > WoW::Expansion::_Vanilla)
             {
                 packet << unused;
             }

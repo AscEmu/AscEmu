@@ -2417,7 +2417,7 @@ uint32_t Object::BuildValuesUpdateBlockForPlayer(ByteBuffer* buf, UpdateMask* ma
 #if VERSION_STRING == Classic
 void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe_unused]] Player* target)
 {
-    *data << static_cast<uint8_t>(clientUpdateFlags(updateFlags, WoW::Expansion::_Classic));
+    *data << static_cast<uint8_t>(clientUpdateFlags(updateFlags, WoW::Expansion::_Vanilla));
 
     if (updateFlags & UPDATEFLAG_LIVING) //0x20
     {

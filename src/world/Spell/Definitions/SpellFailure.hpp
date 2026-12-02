@@ -813,7 +813,7 @@ namespace SpellFailureClient
         // the 1.60 client takes the 12.x values
         switch (WoW::getComparedExpansion(protocol.expansion))
         {
-            case WoW::Expansion::_Classic:
+            case WoW::Expansion::_Vanilla:
                 return classic[result];
             case WoW::Expansion::_TBC:
                 return tbc[result];

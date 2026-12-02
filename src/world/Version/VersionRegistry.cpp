@@ -19,7 +19,7 @@ namespace Version
     {
         static constexpr WoW::Expansion supported[kTableCount] =
         {
-            WoW::Expansion::_Classic,
+            WoW::Expansion::_Vanilla,
             WoW::Expansion::_TBC,
             WoW::Expansion::_WotLK,
             WoW::Expansion::_Cata,

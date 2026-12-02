@@ -2292,7 +2292,7 @@ void WorldSession::sendMOTD()
     if (pos < str_motd.length())
         motdLines.push_back(str_motd.substr(pos));
 
-    if (_socket->getClientProtocol().expansion > WoW::Expansion::_Classic)
+    if (_socket->getClientProtocol().expansion > WoW::Expansion::_Vanilla)
     {
         SmsgMotd managedPacket(motdLines);
         sendManagedPacket(managedPacket);

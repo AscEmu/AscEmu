@@ -204,11 +204,11 @@ bool ChatCommandHandler::HandleNpcAddTrainerSpellCommand(const char* args, World
 
     sObjectMgr.addTrainerSpell(creature_trainer->spellset_id, sp);
 
-    const auto build = WoW::getConfigBuild();
-    WorldDatabase.execute("REPLACE INTO trainer_properties_spellset (id, min_build, max_build, cast_spell, learn_spell, spellcost, reqspell, reqskill, reqskillvalue, reqlevel, deletespell, static) VALUES(%u, %u, %u, 0, %u, %u, %u, 0, 0, %u, %u, 0)",
-        creature_trainer->spellset_id, build, build, spellid, cost, reqspell, reqlevel, delspell);
+    const auto timelineExpansion = WoW::getConfigTimelineExpansion();
+    WorldDatabase.execute("REPLACE INTO trainer_properties_spellset (id, min_expansion, max_expansion, cast_spell, learn_spell, spellcost, reqspell, reqskill, reqskillvalue, reqlevel, deletespell, static, timeline_mask) VALUES(%u, %u, %u, 0, %u, %u, %u, 0, 0, %u, %u, 0, %u)",
+        creature_trainer->spellset_id, timelineExpansion, timelineExpansion, spellid, cost, reqspell, reqlevel, delspell, WoW::getConfigTimelineMask());
 
-    systemMessage(m_session, "Added spell {} ({}) to spell set {} of trainer {} (entry: {}) for build {}.", learn_spell->getName(), spellid, creature_trainer->spellset_id, creature_target->GetCreatureProperties()->Name, creature_target->getEntry(), build);
+    systemMessage(m_session, "Added spell {} ({}) to spell set {} of trainer {} (entry: {}) for expansion {}.", learn_spell->getName(), spellid, creature_trainer->spellset_id, creature_target->GetCreatureProperties()->Name, creature_target->getEntry(), timelineExpansion);
     sGMLog.writefromsession(m_session, "Added spell {} ({}) to spell set {} of trainer {} (entry: {}).", learn_spell->getName(), spellid, creature_trainer->spellset_id, creature_target->GetCreatureProperties()->Name, creature_target->getEntry());
 
     return true;
@@ -1108,7 +1108,7 @@ bool ChatCommandHandler::HandleNpcVendorAddItemCommand(const char* args, WorldSe
     ItemProperties const* tmpItem = sMySQLStore.getItemProperties(item);
     if (tmpItem)
     {
-        WorldDatabase.execute("INSERT INTO vendors VALUES (%u, %u, %u, 0, 0, %u", selected_creature->getEntry(), item, amount, costid);
+        WorldDatabase.execute("INSERT INTO vendors (entry, expansion, item, amount, max_amount, inctime, extended_cost) VALUES (%u, %u, %u, %d, 0, 0, %u)", selected_creature->getEntry(), WoW::getConfigExpansion(), item, amount, costid);
 
         selected_creature->AddVendorItem(item, amount, item_extended_cost);
 

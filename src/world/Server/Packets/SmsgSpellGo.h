@@ -131,7 +131,7 @@ namespace AscEmu::Packets
                 if (m_protocol.expansion == WoW::Expansion::_Cata)
                     packet << uint32_t(0); // CastFlagsEx always 0
 
-                if (m_protocol.expansion > WoW::Expansion::_Classic)
+                if (m_protocol.expansion > WoW::Expansion::_Vanilla)
                     packet << uint32_t(castTime);
 
                 packet << uint8_t(hittedTargets.size());
