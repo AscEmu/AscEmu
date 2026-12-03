@@ -99,7 +99,7 @@ namespace
 {
     // DB version
     constexpr std::string_view REQUIRED_CHAR_DB_VERSION = "20261024-00_character_customizations";
-    constexpr std::string_view REQUIRED_WORLD_DB_VERSION = "20261202-00_expansion_columns";
+    constexpr std::string_view REQUIRED_WORLD_DB_VERSION = "20261203-00_forever_playercreateinfo_bars";
 
     void printBanner()
     {
