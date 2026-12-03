@@ -36,7 +36,7 @@ public:
     // after the client data, the spells, the creatures and the world database
     void initialize();
 
-    WDB::Structures::BattlePetSpeciesEntry const* getSpecies(uint32_t speciesId) const;
+    static WDB::Structures::BattlePetSpeciesEntry const* getSpecies(uint32_t speciesId);
     WDB::Structures::BattlePetSpeciesEntry const* getSpeciesBySpell(uint32_t spellId) const;
     WDB::Structures::BattlePetSpeciesEntry const* getSpeciesByCreature(uint32_t creatureId) const;
 
@@ -45,10 +45,10 @@ public:
 
     uint16_t rollBreed(uint32_t speciesId) const;
     BattlePets::Quality getDefaultQuality(uint32_t speciesId) const;
-    uint32_t selectDisplay(WDB::Structures::BattlePetSpeciesEntry const* species) const;
+    static uint32_t selectDisplay(WDB::Structures::BattlePetSpeciesEntry const* species);
 
     // the stored display when the creature of this realm has it, else a display of this realm
-    uint32_t realmDisplay(WDB::Structures::BattlePetSpeciesEntry const* species, uint32_t storedDisplay) const;
+    static uint32_t realmDisplay(WDB::Structures::BattlePetSpeciesEntry const* species, uint32_t storedDisplay);
 
     // power, health and speed from breed, species, quality and level
     void calculateStats(BattlePets::BattlePet& pet) const;

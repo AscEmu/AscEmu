@@ -1853,7 +1853,7 @@ void Unit::setHoverHeight(float height) { setField<float>(UnitField::HoverHeight
 
 void Unit::setLocationWithoutUpdate(LocationVector& location)
 {
-    m_position.changeCoords({ location.x, location.y, location.z });
+    m_position.changeCoords({location.x, location.y, location.z});
 }
 
 void Unit::setPhase(uint8_t command/* = PHASE_SET*/, uint32_t newPhase/* = 1*/)

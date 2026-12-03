@@ -4946,7 +4946,7 @@ Object* Object::getWorldMapObject(const uint64_t& guid) const
     return getWorldMap()->getObject(wowGuid);
 }
 
-Pet* Object::getWorldMapPet(const uint64_t & guid) const
+Pet* Object::getWorldMapPet(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -4957,7 +4957,7 @@ Pet* Object::getWorldMapPet(const uint64_t & guid) const
     return getWorldMap()->getPet(wowGuid);
 }
 
-Unit* Object::getWorldMapUnit(const uint64_t & guid) const
+Unit* Object::getWorldMapUnit(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -4968,7 +4968,7 @@ Unit* Object::getWorldMapUnit(const uint64_t & guid) const
     return getWorldMap()->getUnit(wowGuid);
 }
 
-Player* Object::getWorldMapPlayer(const uint64_t & guid) const
+Player* Object::getWorldMapPlayer(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -4979,7 +4979,7 @@ Player* Object::getWorldMapPlayer(const uint64_t & guid) const
     return getWorldMap()->getPlayer(wowGuid);
 }
 
-Creature* Object::getWorldMapCreature(const uint64_t & guid) const
+Creature* Object::getWorldMapCreature(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -4990,7 +4990,7 @@ Creature* Object::getWorldMapCreature(const uint64_t & guid) const
     return getWorldMap()->getCreature(wowGuid);
 }
 
-GameObject* Object::getWorldMapGameObject(const uint64_t & guid) const
+GameObject* Object::getWorldMapGameObject(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -5001,7 +5001,7 @@ GameObject* Object::getWorldMapGameObject(const uint64_t & guid) const
     return getWorldMap()->getGameObject(wowGuid);
 }
 
-DynamicObject* Object::getWorldMapDynamicObject(const uint64_t & guid) const
+DynamicObject* Object::getWorldMapDynamicObject(const uint64_t& guid) const
 {
     if (!IsInWorld())
         return nullptr;
@@ -5033,7 +5033,7 @@ void Object::SendDestroyObject()
 #endif
 }
 
-bool Object::GetPoint(float angle, float rad, float & outx, float & outy, float & outz, bool sloppypath)
+bool Object::GetPoint(float angle, float rad, float& outx, float& outy, float& outz, bool sloppypath)
 {
     if (!IsInWorld())
         return false;
@@ -5056,9 +5056,9 @@ bool Object::GetPoint(float angle, float rad, float & outx, float & outy, float 
         if (!isCreatureOrPlayer() || !sloppypath /*|| !static_cast<Unit*>(this)->getAIInterface()->CanCreatePath(outx, outy, outz)*/)
         {
             //raycast nav mesh to see if this place is valid
-            float start[3] = { GetPositionY(), GetPositionZ() + 0.5f, GetPositionX() };
-            float end[3] = { outy, outz + 0.5f, outx };
-            float extents[3] = { 3, 5, 3 };
+            float start[3] = {GetPositionY(), GetPositionZ() + 0.5f, GetPositionX()};
+            float end[3] = {outy, outz + 0.5f, outx};
+            float extents[3] = {3, 5, 3};
             dtQueryFilter filter;
             filter.setIncludeFlags(NAV_GROUND | NAV_WATER | NAV_MAGMA_SLIME);
 

@@ -425,20 +425,20 @@ public:
         void updatePositionData();
 
         bool SetPosition(float newX, float newY, float newZ, float newOrientation, bool allowPorting = false);
-        bool SetPosition(const LocationVector & v, bool allowPorting = false);
+        bool SetPosition(const LocationVector& v, bool allowPorting = false);
 
-        const float & GetPositionX() const { return m_position.x; }
-        const float & GetPositionY() const { return m_position.y; }
-        const float & GetPositionZ() const { return m_position.z; }
-        const float & GetOrientation() const { return m_position.o; }
+        const float& GetPositionX() const { return m_position.x; }
+        const float& GetPositionY() const { return m_position.y; }
+        const float& GetPositionZ() const { return m_position.z; }
+        const float& GetOrientation() const { return m_position.o; }
         void SetOrientation(float o) { m_position.o = o; }
 
         void SetSpawnLocation(float newX, float newY, float newZ, float newOrientation) { m_spawnLocation.changeCoords(newX, newY, newZ, newOrientation); }
         void SetSpawnLocation(LocationVector loc) { m_spawnLocation.changeCoords(loc); }
-        const float & GetSpawnX() const { return m_spawnLocation.x; }
-        const float & GetSpawnY() const { return m_spawnLocation.y; }
-        const float & GetSpawnZ() const { return m_spawnLocation.z; }
-        const float & GetSpawnO() const { return m_spawnLocation.o; }
+        const float& GetSpawnX() const { return m_spawnLocation.x; }
+        const float& GetSpawnY() const { return m_spawnLocation.y; }
+        const float& GetSpawnZ() const { return m_spawnLocation.z; }
+        const float& GetSpawnO() const { return m_spawnLocation.o; }
         LocationVector GetSpawnPosition() const { return m_spawnLocation; }
 
         ::WDB::Structures::AreaTableEntry const* GetArea() const;
@@ -540,8 +540,8 @@ public:
         void setAreaId(uint32_t area) { m_areaId = area; }
 
         uint32_t GetMapId() const { return m_mapId; }
-        const uint32_t & getZoneId() const { return m_zoneId; }
-        const uint32_t & getAreaId() const { return m_areaId; }
+        const uint32_t& getZoneId() const { return m_zoneId; }
+        const uint32_t& getAreaId() const { return m_areaId; }
 
         bool isOutdoors() const { return m_outdoors; }
         ZLiquidStatus getLiquidStatus() const { return m_liquidStatus; }
@@ -614,11 +614,11 @@ public:
         void getHitSpherePointFor(LocationVector const& dest, float& x, float& y, float& z) const;
         LocationVector getHitSpherePointFor(LocationVector const& dest) const;
         void updateGroundPositionZ(float x, float y, float& z);
-        void updateAllowedPositionZ(float x, float y, float &z, float* groundZ = nullptr);
+        void updateAllowedPositionZ(float x, float y, float& z, float* groundZ = nullptr);
         float getMapWaterOrGroundLevel(float x, float y, float z, float* ground = nullptr);
         float getFloorZ();
         float getMapHeight(LocationVector pos, bool vmap = true, float distanceToSearch = 50.0f);
-        void movePositionToFirstCollision(LocationVector &pos, float dist, float angle);
+        void movePositionToFirstCollision(LocationVector& pos, float dist, float angle);
         LocationVector getFirstCollisionPosition(float dist, float angle);
 
         virtual float getCombatReach() const { return 0.0f; } // overridden (only) in Unit
@@ -633,7 +633,7 @@ public:
             return m_position.distanceSquare(obj->GetPosition());
         }
 
-        float CalcDistance(LocationVector & comp)
+        float CalcDistance(LocationVector& comp)
         {
             return comp.distance(m_position);
         }
@@ -804,9 +804,9 @@ public:
         // Andy's crap
         std::set<Spell*> m_pendingSpells;
 
-        bool GetPoint(float angle, float rad, float & outx, float & outy, float & outz, bool sloppypath = false);
-        bool GetRandomPoint(float rad, float & outx, float & outy, float & outz);
-        bool GetRandomPoint(float rad, LocationVector & out);
+        bool GetPoint(float angle, float rad, float& outx, float& outy, float& outz, bool sloppypath = false);
+        bool GetRandomPoint(float rad, float& outx, float& outy, float& outz);
+        bool GetRandomPoint(float rad, LocationVector& out);
 
         //////////////////////////////////////////////////////////////////////////////////////////////////////
         // WorldObjectRegistry RAII Logic

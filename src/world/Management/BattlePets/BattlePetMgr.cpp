@@ -30,16 +30,27 @@ void BattlePetMgr::addState(StatStates& stats, uint32_t stateId, int32_t value)
 {
     switch (stateId)
     {
-        case BattlePets::STATE_STAT_POWER:      stats.power += value; break;
-        case BattlePets::STATE_STAT_STAMINA:    stats.stamina += value; break;
-        case BattlePets::STATE_STAT_SPEED:      stats.speed += value; break;
+        case BattlePets::STATE_STAT_POWER: stats.power += value; break;
+        case BattlePets::STATE_STAT_STAMINA: stats.stamina += value; break;
+        case BattlePets::STATE_STAT_SPEED: stats.speed += value; break;
         default: break;
     }
 }
 
 void BattlePetMgr::initialize()
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return;
+
+    m_breedStates.clear();
+    m_speciesStates.clear();
+    m_qualityMultipliers.clear();
+    m_speciesByCreature.clear();
+    m_speciesBySpell.clear();
+    m_speciesByItem.clear();
+    m_breedsBySpecies.clear();
+    m_defaultQualities.clear();
+
     for (uint32_t i = 0; i < sBattlePetBreedStateStore.getNumRows(); ++i)
         if (const auto* state = sBattlePetBreedStateStore.lookupEntry(i))
             addState(m_breedStates[state->breedId], state->stateId, state->value);
@@ -115,18 +126,15 @@ void BattlePetMgr::initialize()
     }
 
     sLogger.info("BattlePetMgr : {} species ({} summon spells), {} breeds and {} qualities loaded",
-        m_speciesByCreature.size(), m_speciesBySpell.size(), breedCount, m_defaultQualities.size());
-#endif
+                 m_speciesByCreature.size(), m_speciesBySpell.size(), breedCount, m_defaultQualities.size());
 }
 
-WDB::Structures::BattlePetSpeciesEntry const* BattlePetMgr::getSpecies(uint32_t speciesId) const
+WDB::Structures::BattlePetSpeciesEntry const* BattlePetMgr::getSpecies(uint32_t speciesId)
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return nullptr;
+
     return sBattlePetSpeciesStore.lookupEntry(speciesId);
-#else
-    (void)speciesId;
-    return nullptr;
-#endif
 }
 
 WDB::Structures::BattlePetSpeciesEntry const* BattlePetMgr::getSpeciesBySpell(uint32_t spellId) const
@@ -172,43 +180,40 @@ BattlePets::Quality BattlePetMgr::getDefaultQuality(uint32_t speciesId) const
     return itr != m_defaultQualities.end() ? static_cast<BattlePets::Quality>(itr->second) : BattlePets::Quality::Poor;
 }
 
-uint32_t BattlePetMgr::selectDisplay(WDB::Structures::BattlePetSpeciesEntry const* species) const
+uint32_t BattlePetMgr::selectDisplay(WDB::Structures::BattlePetSpeciesEntry const* species)
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return 0;
+
     // a species with random displays picks them itself
-    if (species == nullptr || (species->flags & BattlePets::SPECIES_FLAG_RANDOM_DISPLAY) != 0)
+    if (species == nullptr || species->creatureId == 0 || (species->flags & BattlePets::SPECIES_FLAG_RANDOM_DISPLAY) != 0)
         return 0;
 
     if (const auto* properties = sMySQLStore.getCreatureProperties(species->creatureId))
         return properties->getRandomModelId();
-#else
-    (void)species;
-#endif
+
     return 0;
 }
 
-uint32_t BattlePetMgr::realmDisplay(WDB::Structures::BattlePetSpeciesEntry const* species, uint32_t storedDisplay) const
+uint32_t BattlePetMgr::realmDisplay(WDB::Structures::BattlePetSpeciesEntry const* species, uint32_t storedDisplay)
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return 0;
+
     if (species == nullptr)
         return 0;
 
-    if (storedDisplay != 0)
+    if (storedDisplay != 0 && species->creatureId != 0)
     {
         if (const auto* properties = sMySQLStore.getCreatureProperties(species->creatureId))
         {
-            for (const uint32_t model : { properties->Male_DisplayID, properties->Male_DisplayID2, properties->Female_DisplayID, properties->Female_DisplayID2 })
+            for (const uint32_t model : {properties->Male_DisplayID, properties->Male_DisplayID2, properties->Female_DisplayID, properties->Female_DisplayID2})
                 if (model == storedDisplay)
                     return storedDisplay;
         }
     }
 
     return selectDisplay(species);
-#else
-    (void)species;
-    (void)storedDisplay;
-    return 0;
-#endif
 }
 
 void BattlePetMgr::calculateStats(BattlePets::BattlePet& pet) const
@@ -247,19 +252,20 @@ BattlePets::BattlePet BattlePetMgr::makePet(LogonComm::BattlePetRecord record) c
     BattlePets::BattlePet pet;
     pet.record = std::move(record);
 
-#if VERSION_STRING >= Mop
-    // pets of species this realm does not know stay in the journal, hidden and untouched
-    if (const auto* species = getSpecies(pet.record.species))
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
     {
-        pet.known = true;
-        pet.creatureId = species->creatureId;
-        pet.displayId = realmDisplay(species, pet.record.displayId);
-        pet.noRename = (species->flags & BattlePets::SPECIES_FLAG_NO_RENAME) != 0;
+        // pets of species this realm does not know stay in the journal, hidden and untouched
+        if (const auto* species = getSpecies(pet.record.species))
+        {
+            pet.known = true;
+            pet.creatureId = species->creatureId;
+            pet.displayId = realmDisplay(species, pet.record.displayId);
+            pet.noRename = (species->flags & BattlePets::SPECIES_FLAG_NO_RENAME) != 0;
+        }
     }
-#endif
 
     calculateStats(pet);
-    if (pet.record.health == 0 || pet.record.health > pet.maxHealth)
+    if (pet.known && (pet.record.health == 0 || pet.record.health > pet.maxHealth))
         pet.record.health = pet.maxHealth;
 
     return pet;

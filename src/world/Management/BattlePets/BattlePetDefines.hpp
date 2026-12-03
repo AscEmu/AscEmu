@@ -18,7 +18,7 @@ namespace BattlePets
     constexpr uint8_t MaxPetsPerSpecies = 3;
     constexpr uint32_t MaxPets = 1000;
     constexpr uint32_t MaxNameLength = 16;
-    constexpr uint16_t DefaultBreed = 3;                // the balanced breed of a species without breed data
+    constexpr uint16_t DefaultBreed = 3; // the balanced breed of a species without breed data
 
     // the summon spell of a species without its own spell, the creature comes from the species
     constexpr uint32_t SpellSummonBattlePet = 118301;
@@ -38,12 +38,12 @@ namespace BattlePets
     enum SpeciesFlags : uint32_t
     {
         SPECIES_FLAG_NO_RENAME              = 0x00001,
-        SPECIES_FLAG_WELL_KNOWN             = 0x00002,  // can be learned
+        SPECIES_FLAG_WELL_KNOWN             = 0x00002, // can be learned
         SPECIES_FLAG_NOT_ACCOUNT_WIDE       = 0x00004,
         SPECIES_FLAG_CAPTURABLE             = 0x00008,
         SPECIES_FLAG_NOT_TRADABLE           = 0x00010,
         SPECIES_FLAG_HIDE_FROM_JOURNAL      = 0x00020,
-        SPECIES_FLAG_LEGACY_ACCOUNT_UNIQUE  = 0x00040,  // one pet of the species per account
+        SPECIES_FLAG_LEGACY_ACCOUNT_UNIQUE  = 0x00040, // one pet of the species per account
         SPECIES_FLAG_CANT_BATTLE            = 0x00080,
         SPECIES_FLAG_HORDE_ONLY             = 0x00100,
         SPECIES_FLAG_ALLIANCE_ONLY          = 0x00200,
@@ -87,9 +87,9 @@ namespace BattlePets
     struct BattlePet
     {
         LogonComm::BattlePetRecord record;
-        bool known = false;                             // the species exists in the client data of this realm
+        bool known = false; // the species exists in the client data of this realm
         uint32_t creatureId = 0;
-        uint32_t displayId = 0;                         // the stored display when this realm has it, else one of its own
+        uint32_t displayId = 0; // the stored display when this realm has it, else one of its own
         uint32_t power = 0;
         uint32_t maxHealth = 0;
         uint32_t speed = 0;
@@ -99,10 +99,12 @@ namespace BattlePets
     // the server guid of a pet: its id for 5.x, a typed guid the 6.x and later clients receive as 128 bit guid
     inline uint64_t petGuid(uint32_t id)
     {
-#if VERSION_STRING >= WoD
-        return id != 0 ? WoWGuid(id, 0, HIGHGUID_TYPE_BATTLE_PET).getRawGuid() : 0;
-#else
+        if (id == 0)
+            return 0;
+
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+            return WoWGuid(id, 0, HIGHGUID_TYPE_BATTLE_PET).getRawGuid();
+
         return id;
-#endif
     }
 }

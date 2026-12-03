@@ -52,7 +52,7 @@ void BattlePetCollection::requestLoad()
 
 void BattlePetCollection::onLoaded(std::vector<LogonComm::BattlePetRecord> pets, std::vector<LogonComm::BattlePetSlotRecord> slots)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
 
     m_pets.clear();
     for (auto& record : pets)
@@ -79,7 +79,7 @@ void BattlePetCollection::onLoaded(std::vector<LogonComm::BattlePetRecord> pets,
 
 void BattlePetCollection::onAddResult(uint8_t result, LogonComm::BattlePetRecord record)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
 
     if (const auto pending = std::find(m_pendingSpecies.begin(), m_pendingSpecies.end(), record.species); pending != m_pendingSpecies.end())
         m_pendingSpecies.erase(pending);
@@ -108,7 +108,7 @@ void BattlePetCollection::update()
 
 size_t BattlePetCollection::updateLocked()
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     if (m_loaded && m_journalWanted && !m_journalSent)
         sendJournalLocked();
 
@@ -133,7 +133,7 @@ size_t BattlePetCollection::updateLocked()
 
 void BattlePetCollection::sendJournal()
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     m_journalWanted = true;
     m_journalSent = false;
 
@@ -163,7 +163,7 @@ void BattlePetCollection::sendJournalLocked()
 {
     std::vector<BattlePetSlotData> slots;
     for (const auto& slot : m_slots)
-        slots.push_back({ slot.index, visibleSlotPet(slot), slot.locked });
+        slots.push_back({slot.index, visibleSlotPet(slot), slot.locked});
 
     std::vector<BattlePetData> pets;
     pets.reserve(m_pets.size());
@@ -204,13 +204,15 @@ BattlePetData BattlePetCollection::toPacket(BattlePets::BattlePet const& pet) co
 
 uint8_t BattlePetCollection::canLearn(uint32_t speciesId) const
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     return canLearnLocked(speciesId);
 }
 
 uint8_t BattlePetCollection::canLearnLocked(uint32_t speciesId) const
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return static_cast<uint8_t>(BattlePets::Error::CantHaveMorePetsOfType);
+
     // without the journal the limits are unknown
     const auto* species = sBattlePetMgr.getSpecies(speciesId);
     if (species == nullptr || !m_loaded)
@@ -220,24 +222,26 @@ uint8_t BattlePetCollection::canLearnLocked(uint32_t speciesId) const
     if (m_pets.size() + m_pendingSpecies.size() >= BattlePets::MaxPets)
         return static_cast<uint8_t>(BattlePets::Error::CantHaveMorePets);
 
-    const auto stored = std::count_if(m_pets.begin(), m_pets.end(), [speciesId](auto const& entry) { return entry.second.record.species == speciesId; });
-    const auto pending = std::count(m_pendingSpecies.begin(), m_pendingSpecies.end(), speciesId);
-    const uint32_t maxCount = (species->flags & BattlePets::SPECIES_FLAG_LEGACY_ACCOUNT_UNIQUE) != 0 ? 1u : uint32_t(BattlePets::MaxPetsPerSpecies);
-    if (static_cast<uint32_t>(stored + pending) >= maxCount)
+    const auto stored = std::ranges::count_if(m_pets, [speciesId](auto const& entry) { return entry.second.record.species == speciesId; });
+    const auto pending = std::ranges::count(m_pendingSpecies, speciesId);
+    const uint32_t maxCount = (species->flags & BattlePets::SPECIES_FLAG_LEGACY_ACCOUNT_UNIQUE) != 0 ? 1u : static_cast<uint32_t>(BattlePets::MaxPetsPerSpecies);
+    if (std::cmp_greater_equal(stored + pending, maxCount))
         return static_cast<uint8_t>(BattlePets::Error::CantHaveMorePetsOfType);
 
     return 0;
-#else
-    (void)speciesId;
-    return static_cast<uint8_t>(BattlePets::Error::CantHaveMorePetsOfType);
-#endif
 }
 
 bool BattlePetCollection::learnSpecies(uint32_t speciesId)
 {
-#if VERSION_STRING >= Mop
-    std::lock_guard lock(m_mutex);
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return false;
+
+    std::scoped_lock lock(m_mutex);
     if (canLearnLocked(speciesId) != 0)
+        return false;
+
+    const auto* species = sBattlePetMgr.getSpecies(speciesId);
+    if (species == nullptr)
         return false;
 
     LogonCommClientSocket* socket = sLogonCommHandler.getLogonServerSocket();
@@ -246,8 +250,6 @@ bool BattlePetCollection::learnSpecies(uint32_t speciesId)
         sLogger.failure("BattlePetCollection::learnSpecies: no logonserver, account {} can not learn species {}", m_session.GetAccountId(), speciesId);
         return false;
     }
-
-    const auto* species = sBattlePetMgr.getSpecies(speciesId);
 
     LogonComm::BattlePetRecord record;
     record.species = speciesId;
@@ -266,21 +268,17 @@ bool BattlePetCollection::learnSpecies(uint32_t speciesId)
 
     m_pendingSpecies.push_back(speciesId);
     return true;
-#else
-    (void)speciesId;
-    return false;
-#endif
 }
 
 void BattlePetCollection::sendUpdate(BattlePets::BattlePet const& pet, bool added)
 {
-    SmsgBattlePetUpdates updates({ toPacket(pet) }, added);
+    SmsgBattlePetUpdates updates({toPacket(pet)}, added);
     m_session.sendManagedPacket(updates);
 }
 
 void BattlePetCollection::removePet(uint32_t petId)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     if (findKnown(petId) == nullptr)
         return;
 
@@ -299,7 +297,7 @@ void BattlePetCollection::removePet(uint32_t petId)
 
 void BattlePetCollection::rename(uint32_t petId, std::string const& name)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     auto* pet = findKnown(petId);
     if (pet == nullptr || pet->noRename)
         return;
@@ -316,12 +314,12 @@ void BattlePetCollection::rename(uint32_t petId, std::string const& name)
             if (Unit* critter = player->getWorldMapUnit(player->getCritterGuid()))
                 critter->setField<uint32_t>(UnitField::BattlePetCompanionNameTimestamp, static_cast<uint32_t>(pet->record.nameTimestamp));
 
-    save({ petId }, {});
+    save({petId}, {});
 }
 
 void BattlePetCollection::setFlags(uint32_t petId, uint32_t flags, bool apply)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     auto* pet = findKnown(petId);
     if (pet == nullptr)
         return;
@@ -333,27 +331,27 @@ void BattlePetCollection::setFlags(uint32_t petId, uint32_t flags, bool apply)
         return;
 
     record.flags = newFlags;
-    save({ petId }, {});
+    save({petId}, {});
 }
 
 void BattlePetCollection::clearFanfare(uint32_t petId)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     auto* pet = findKnown(petId);
     if (pet == nullptr || (pet->record.flags & BattlePets::PET_FLAG_FANFARE_NEEDED) == 0)
         return;
 
     pet->record.flags = static_cast<uint16_t>(pet->record.flags & ~BattlePets::PET_FLAG_FANFARE_NEEDED);
-    save({ petId }, {});
+    save({petId}, {});
 }
 
 void BattlePetCollection::setSlot(uint32_t petId, uint8_t slot)
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     if (slot >= m_slots.size() || m_slots[slot].locked || findKnown(petId) == nullptr)
         return;
 
-    std::vector<uint8_t> changed{ slot };
+    std::vector<uint8_t> changed{slot};
 
     // a pet keeps one slot, the slot it leaves takes the pet it replaces
     for (auto& other : m_slots)
@@ -390,12 +388,18 @@ void BattlePetCollection::setSlot(uint32_t petId, uint8_t slot)
 
 void BattlePetCollection::summon(uint32_t petId)
 {
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return;
+
     Player* player = m_session.GetPlayer();
     if (player == nullptr || !player->IsInWorld())
         return;
 
-    std::lock_guard lock(m_mutex);
+    WorldMap* map = player->getWorldMap();
+    if (map == nullptr)
+        return;
+
+    std::scoped_lock lock(m_mutex);
     const auto* pet = findKnown(petId);
     if (pet == nullptr)
         return;
@@ -412,14 +416,18 @@ void BattlePetCollection::summon(uint32_t petId)
     // the summon properties of the companion come from the summon spell of the species
     const uint32_t spellId = species->summonSpellId != 0 ? species->summonSpellId : BattlePets::SpellSummonBattlePet;
     WDB::Structures::SummonPropertiesEntry const* properties = nullptr;
-    for (const uint32_t candidate : { spellId, BattlePets::SpellSummonBattlePet })
+    for (const uint32_t candidate : {spellId, BattlePets::SpellSummonBattlePet})
     {
         if (const auto* spellInfo = sSpellMgr.getSpellInfo(candidate))
+        {
             for (uint8_t effect = 0; effect < MAX_SPELL_EFFECTS && properties == nullptr; ++effect)
+            {
                 if (spellInfo->getEffect(effect) == SPELL_EFFECT_SUMMON)
                     properties = sSummonPropertiesStore.lookupEntry(static_cast<uint32_t>(spellInfo->getEffectMiscValueB(effect)));
+            }
+        }
 
-        if (properties != nullptr)
+        if (properties != nullptr || candidate == BattlePets::SpellSummonBattlePet)
             break;
     }
 
@@ -429,7 +437,7 @@ void BattlePetCollection::summon(uint32_t petId)
         return;
     }
 
-    Summon* critter = player->getWorldMap()->summonCreature(species->creatureId, player->GetPosition(), properties, 0, player, spellId);
+    Summon* critter = map->summonCreature(species->creatureId, player->GetPosition(), properties, 0, player, spellId);
     if (critter == nullptr)
     {
         sLogger.failure("BattlePetCollection::summon: creature {} of species {} could not be summoned", species->creatureId, pet->record.species);
@@ -450,14 +458,11 @@ void BattlePetCollection::summon(uint32_t petId)
     player->setField<uint64_t>(PlayerField::SummonedBattlePetGuid, BattlePets::petGuid(petId));
     player->setField<uint8_t>(PlayerField::CurrentBattlePetBreedQuality, pet->record.quality);
     m_summonedPet = petId;
-#else
-    (void)petId;
-#endif
 }
 
 void BattlePetCollection::dismiss()
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     dismissLocked(m_session.GetPlayer());
 }
 
@@ -467,22 +472,26 @@ void BattlePetCollection::dismissLocked(Player* player)
     if (player == nullptr)
         return;
 
-#if VERSION_STRING > TBC
-    if (const uint64_t critterGuid = player->getCritterGuid())
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
-        player->setCritterGuid(0);
-        if (Unit* critter = player->getWorldMapUnit(critterGuid))
-            critter->destroy();
+        if (const uint64_t critterGuid = player->getCritterGuid())
+        {
+            player->setCritterGuid(0);
+            if (Unit* critter = player->getWorldMapUnit(critterGuid))
+                critter->destroy();
+        }
     }
-#endif
 
-    player->setField<uint64_t>(PlayerField::SummonedBattlePetGuid, uint64_t(0));
-    player->setField<uint8_t>(PlayerField::CurrentBattlePetBreedQuality, uint8_t(0));
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        player->setField<uint64_t>(PlayerField::SummonedBattlePetGuid, 0);
+        player->setField<uint8_t>(PlayerField::CurrentBattlePetBreedQuality, 0);
+    }
 }
 
 bool BattlePetCollection::getPetName(uint32_t petId, std::string& name, uint64_t& timestamp, uint32_t& creatureId) const
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     const auto* pet = findKnown(petId);
     if (pet == nullptr)
         return false;
@@ -495,7 +504,7 @@ bool BattlePetCollection::getPetName(uint32_t petId, std::string& name, uint64_t
 
 uint32_t BattlePetCollection::getUniqueSpeciesCount() const
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     std::set<uint32_t> species;
     for (const auto& [id, pet] : m_pets)
         if (pet.known)
@@ -505,13 +514,13 @@ uint32_t BattlePetCollection::getUniqueSpeciesCount() const
 
 uint32_t BattlePetCollection::getPetCountAtLevel(uint16_t level) const
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     return static_cast<uint32_t>(std::count_if(m_pets.begin(), m_pets.end(), [level](auto const& entry) { return entry.second.known && entry.second.record.level >= level; }));
 }
 
 uint16_t BattlePetCollection::getLowestSlotLevel() const
 {
-    std::lock_guard lock(m_mutex);
+    std::scoped_lock lock(m_mutex);
     uint16_t lowest = BattlePets::MaxLevel;
     for (const auto& slot : m_slots)
     {

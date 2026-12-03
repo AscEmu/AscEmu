@@ -75,10 +75,10 @@ private:
     WorldSession& m_session;
 
     mutable std::mutex m_mutex;
-    std::map<uint32_t, BattlePets::BattlePet> m_pets;   // every pet of the account, also those this realm does not know
+    std::map<uint32_t, BattlePets::BattlePet> m_pets; // every pet of the account, also those this realm does not know
     std::vector<LogonComm::BattlePetSlotRecord> m_slots;
-    std::vector<uint32_t> m_pendingSpecies;             // species asked for, the logonserver did not answer yet
-    std::vector<uint32_t> m_addedPets;                  // pets the logonserver added, the client did not get yet
+    std::vector<uint32_t> m_pendingSpecies; // species asked for, the logonserver did not answer yet
+    std::vector<uint32_t> m_addedPets; // pets the logonserver added, the client did not get yet
     std::vector<std::pair<uint8_t, uint32_t>> m_refusedPets; // error and creature of refused pets
     bool m_loaded = false;
     bool m_journalWanted = false;
