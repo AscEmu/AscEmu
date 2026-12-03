@@ -150,18 +150,21 @@ void WorldSession::handleCreatureQueryOpcode(WorldPacket& recvData)
         return;
     }
 
-    const auto creature_info = sMySQLStore.getCreatureProperties(srlPacket.entry);
-    if (!creature_info)
-        return;
+    for (const uint32_t entry : srlPacket.entries)
+    {
+        const auto creature_info = sMySQLStore.getCreatureProperties(entry);
+        if (!creature_info)
+            continue;
 
-    const auto loc = (language > 0) ? sMySQLStore.getLocalizedCreature(srlPacket.entry, language) : nullptr;
-    const auto name = loc ? loc->name : creature_info->Name.c_str();
-    const auto subName = loc ? loc->subName : creature_info->SubName.c_str();
+        const auto loc = (language > 0) ? sMySQLStore.getLocalizedCreature(entry, language) : nullptr;
+        const auto name = loc ? loc->name : creature_info->Name.c_str();
+        const auto subName = loc ? loc->subName : creature_info->SubName.c_str();
 
-    sLogger.debug("Received CMSG_CREATURE_QUERY for entry: {} ({})", srlPacket.entry, name);
+        sLogger.debug("Received CMSG_CREATURE_QUERY for entry: {} ({})", entry, name);
 
-    SmsgCreatureQueryResponse responsePacket(creature_info, srlPacket.entry, name, subName);
-    sendManagedPacket(responsePacket);
+        SmsgCreatureQueryResponse responsePacket(creature_info, entry, name, subName);
+        sendManagedPacket(responsePacket);
+    }
 }
 
 void WorldSession::handleQueryTimeOpcode(WorldPacket& /*recvPacket*/)

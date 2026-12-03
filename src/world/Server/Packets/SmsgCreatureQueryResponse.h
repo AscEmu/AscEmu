@@ -174,9 +174,20 @@ namespace AscEmu::Packets
 
             const bool allow = info != nullptr || entry == 300000;
 
-            packet << entry;
-            packet.writeBit(allow);
-            packet.flushBits();
+            if (m_protocol.isForever())
+            {
+                // 1.60: entry list and a result byte, 0 = found
+                packet.writeBits(1, 6);
+                packet.flushBits();
+                packet << entry;
+                packet << uint8_t(allow ? 0 : 1);
+            }
+            else
+            {
+                packet << entry;
+                packet.writeBit(allow);
+                packet.flushBits();
+            }
 
             if (!allow)
                 return true;
