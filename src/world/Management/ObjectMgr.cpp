@@ -630,7 +630,7 @@ void ObjectMgr::loadVendors()
 
     // the vendor list of the highest build up to the build of this server
     auto result = sMySQLStore.getWorldDBQuery("SELECT entry, item, amount, max_amount, inctime, extended_cost, comment FROM vendors base "
-        "WHERE expansion=(SELECT MAX(expansion) FROM vendors buildspecific WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u)", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
+        "WHERE expansion=(SELECT MAX(expansion) FROM vendors buildspecific WHERE base.entry = buildspecific.entry AND (expansion BETWEEN %u AND %u OR expansion = %u))", WoW::getConfigFirstExpansion(), WoW::getConfigLastInheritedExpansion(), WoW::getConfigExpansion());
     if (result != nullptr)
     {
         std::vector<CreatureItem>* items = nullptr;
@@ -1843,7 +1843,7 @@ void ObjectMgr::loadTrainers()
 
     // the trainer row of the highest build up to the build of this server
     if (auto trainerResult = sMySQLStore.getWorldDBQuery("SELECT * FROM trainer_properties base WHERE expansion=(SELECT MAX(expansion) FROM trainer_properties buildspecific "
-        "WHERE base.entry = buildspecific.entry AND expansion BETWEEN %u AND %u);", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion()))
+        "WHERE base.entry = buildspecific.entry AND (expansion BETWEEN %u AND %u OR expansion = %u));", WoW::getConfigFirstExpansion(), WoW::getConfigLastInheritedExpansion(), WoW::getConfigExpansion()))
     {
         do
         {

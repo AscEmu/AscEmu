@@ -512,15 +512,31 @@ namespace WoW {
         return static_cast<uint32_t>(expansion) - static_cast<uint32_t>(getTimelineStart(expansion)) + 1;
     }
 
-    /// Lowest number of the column expansion a server reads: the classic timeline only its own block, the others everything below.
-    [[nodiscard]] constexpr uint32_t getFirstDataExpansion(Expansion const expansion) noexcept
+    /// Lowest number of the column expansion a server reads.
+    [[nodiscard]] constexpr uint32_t getFirstDataExpansion(Expansion const /*expansion*/) noexcept
     {
-        return static_cast<uint32_t>(getTimelineMask(expansion) == TIMELINE_CLASSIC ? Expansion::_Classic_Era : Expansion::_Vanilla);
+        return static_cast<uint32_t>(Expansion::_Vanilla);
+    }
+
+    /// Last number of the range a server inherits rows from: a classic or Forever server builds on its main timeline expansion.
+    [[nodiscard]] constexpr uint32_t getLastInheritedExpansion(Expansion const expansion) noexcept
+    {
+        switch (expansion)
+        {
+            case Expansion::_WoWForever:
+            case Expansion::_Classic_Era:   return static_cast<uint32_t>(Expansion::_Vanilla);
+            case Expansion::_TBC_Classic:   return static_cast<uint32_t>(Expansion::_TBC);
+            case Expansion::_WotLK_Classic: return static_cast<uint32_t>(Expansion::_WotLK);
+            case Expansion::_Cata_Classic:  return static_cast<uint32_t>(Expansion::_Cata);
+            case Expansion::_MoP_Classic:   return static_cast<uint32_t>(Expansion::_Mop);
+            default:                        return static_cast<uint32_t>(expansion);
+        }
     }
 
     // the values of this server for the world database queries
     [[nodiscard]] inline uint32_t getConfigExpansion() noexcept { return static_cast<uint32_t>(getServerExpansion()); }
     [[nodiscard]] inline uint32_t getConfigFirstExpansion() noexcept { return getFirstDataExpansion(getServerExpansion()); }
+    [[nodiscard]] inline uint32_t getConfigLastInheritedExpansion() noexcept { return getLastInheritedExpansion(getServerExpansion()); }
     [[nodiscard]] inline uint32_t getConfigTimelineExpansion() noexcept { return getTimelineExpansion(getServerExpansion()); }
     [[nodiscard]] inline uint32_t getConfigTimelineMask() noexcept { return getTimelineMask(getServerExpansion()); }
 

@@ -492,7 +492,8 @@ void Transporter::UpdatePosition(float x, float y, float z, float o)
 void Transporter::LoadStaticPassengers()
 {
     // If parameter_6 (map id) is set to 0, then transport shouldn't have any passengers
-    if (GetGameObjectProperties()->mo_transport.map_id == 0)
+    const auto passengerMapId = GetGameObjectProperties()->mo_transport.map_id;
+    if (passengerMapId == 0 || passengerMapId > MAX_NUM_MAPS)
         return;
 
     sLogger.debugMap("TransportHandler : Start populating transport {}.", getEntry());

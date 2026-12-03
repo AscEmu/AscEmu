@@ -228,8 +228,8 @@ void LootMgr::loadLootGroups()
 
     auto result = sMySQLStore.getWorldDBQuery(
         "SELECT base.groupid, itemid, group_link, chance, groupindex, mincount, maxcount FROM loot_groups base "
-        "JOIN (SELECT groupid, MAX(expansion) expansion FROM loot_groups WHERE expansion BETWEEN %u AND %u GROUP BY groupid) latest "
-        "ON latest.groupid = base.groupid AND latest.expansion = base.expansion", WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
+        "JOIN (SELECT groupid, MAX(expansion) expansion FROM loot_groups WHERE (expansion BETWEEN %u AND %u OR expansion = %u) GROUP BY groupid) latest "
+        "ON latest.groupid = base.groupid AND latest.expansion = base.expansion", WoW::getConfigFirstExpansion(), WoW::getConfigLastInheritedExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
         sLogger.info("LootMgr::loadLootGroups : Table `loot_groups` is empty!");
@@ -347,8 +347,8 @@ void LootMgr::loadLootTables(std::string const& szTableName, LootTemplateMap* lo
     // the set of the highest build per entry: items and references with the chance of the roll
     auto result = sMySQLStore.getWorldDBQuery(
         "SELECT base.entryid, difficulty, itemid, groupid, chance, groupindex, mincount, maxcount, is_currency FROM %s base "
-        "JOIN (SELECT entryid, MAX(expansion) expansion FROM %s WHERE expansion BETWEEN %u AND %u GROUP BY entryid) latest "
-        "ON latest.entryid = base.entryid AND latest.expansion = base.expansion ORDER BY base.entryid ASC", szTableName.c_str(), szTableName.c_str(), WoW::getConfigFirstExpansion(), WoW::getConfigExpansion());
+        "JOIN (SELECT entryid, MAX(expansion) expansion FROM %s WHERE (expansion BETWEEN %u AND %u OR expansion = %u) GROUP BY entryid) latest "
+        "ON latest.entryid = base.entryid AND latest.expansion = base.expansion ORDER BY base.entryid ASC", szTableName.c_str(), szTableName.c_str(), WoW::getConfigFirstExpansion(), WoW::getConfigLastInheritedExpansion(), WoW::getConfigExpansion());
     if (result == nullptr)
     {
         sLogger.failure("LootMgr::loadLootTables : Loading loot from table {} failed.", szTableName);
