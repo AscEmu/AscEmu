@@ -53,15 +53,6 @@ else ()
     set(ASCEMU_VERSION_TOKEN "${ASCEMU_VERSION}")
 endif ()
 
-# Forever keeps the legacy script stack disabled, but the standalone
-# GossipScripts module is enabled explicitly in src/scripts/CMakeLists.txt.
-# Do not enable BUILD_ASCEMUSCRIPTS here, otherwise all legacy modules would
-# be pulled into the modern profile.
-if (AE_IS_FOREVER)
-    set(BUILD_ASCEMUSCRIPTS OFF CACHE BOOL
-        "Build legacy AscEmu script modules" FORCE)
-endif ()
-
 add_subdirectory(shared)
 
 # one logonserver for every client version: the classic realm list and the Battle.net login
@@ -69,9 +60,6 @@ add_subdirectory(logonserver)
 
 if (AE_USES_BATTLENET)
     message(STATUS "ASCEMU_VERSION=${ASCEMU_VERSION}: Battle.net login profile")
-    if (AE_IS_FOREVER)
-        message(STATUS "  - legacy script stack: disabled")
-    endif ()
 
     # The version directory provides the world transport of the selected
     # profile when it has one.
