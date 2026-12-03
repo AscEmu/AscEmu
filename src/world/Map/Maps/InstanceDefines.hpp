@@ -42,12 +42,12 @@ namespace InstanceDifficulty
         ID_RAID_10MAN_HEROIC    = 5,
         ID_RAID_25MAN_HEROIC    = 6,
         ID_RAID_LFR_25MAN       = 7,
-        ID_CHALLENGE_MODE       = 8,    // 7.x: Mythic Keystone
+        ID_CHALLENGE_MODE       = 8, // 7.x: Mythic Keystone
         ID_RAID_40MAN           = 9,
         ID_SCENARIO_HEROIC      = 11,
         ID_SCENARIO_NORMAL      = 12,
-        ID_RAID_FLEX_NORMAL     = 14,   // 6.x: Normal raid
-        ID_RAID_FLEX_HEROIC     = 15,   // 6.x: Heroic raid
+        ID_RAID_FLEX_NORMAL     = 14, // 6.x: Normal raid
+        ID_RAID_FLEX_HEROIC     = 15, // 6.x: Heroic raid
         ID_RAID_MYTHIC          = 16,
         ID_RAID_FLEX_LFR        = 17,
         ID_DUNGEON_MYTHIC       = 23,
