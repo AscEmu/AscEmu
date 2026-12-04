@@ -15,6 +15,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Spell/SpellMgr.hpp"
 #include "WoWGuid.hpp"
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -121,26 +122,37 @@ namespace AscEmu::Packets
                             continue;
                     }
 
-                    packet << static_cast<uint32_t>(spellInfo->getId());
-                    packet << static_cast<uint32_t>(trainerSpell.cost);
-                    packet << static_cast<uint32_t>(trainerSpell.requiredSkillLine);
-                    packet << static_cast<uint32_t>(trainerSpell.requiredSkillLineValue);
-
+                    std::array<uint32_t, maxRequiredCount> requiredSpells{};
                     uint8_t requiredSpellCount = 0;
                     for (const auto requiredSpell : trainerSpell.requiredSpell)
                     {
-                        if (requiredSpell == 0 || requiredSpellCount >= maxRequiredCount)
-                            continue;
-
-                        packet << static_cast<uint32_t>(requiredSpell);
-                        ++requiredSpellCount;
+                        if (requiredSpell != 0 && requiredSpellCount < maxRequiredCount)
+                            requiredSpells[requiredSpellCount++] = requiredSpell;
                     }
 
-                    for (; requiredSpellCount < maxRequiredCount; ++requiredSpellCount)
-                        packet << static_cast<uint32_t>(0);
+                    packet << static_cast<uint32_t>(spellInfo->getId());
+                    if (m_protocol.isForever())
+                    {
+                        // 1.60: the state in four bytes after the spell, the level ahead of the skill
+                        packet << static_cast<uint32_t>(clientSpellState(&trainerSpell));
+                        packet << static_cast<uint32_t>(trainerSpell.cost);
+                        packet << static_cast<uint8_t>(trainerSpell.requiredLevel);
+                        packet << static_cast<uint32_t>(trainerSpell.requiredSkillLine);
+                        packet << static_cast<uint32_t>(trainerSpell.requiredSkillLineValue);
+                        for (const auto requiredSpell : requiredSpells)
+                            packet << requiredSpell;
+                    }
+                    else
+                    {
+                        packet << static_cast<uint32_t>(trainerSpell.cost);
+                        packet << static_cast<uint32_t>(trainerSpell.requiredSkillLine);
+                        packet << static_cast<uint32_t>(trainerSpell.requiredSkillLineValue);
+                        for (const auto requiredSpell : requiredSpells)
+                            packet << requiredSpell;
 
-                    packet << clientSpellState(&trainerSpell);
-                    packet << static_cast<uint8_t>(trainerSpell.requiredLevel);
+                        packet << clientSpellState(&trainerSpell);
+                        packet << static_cast<uint8_t>(trainerSpell.requiredLevel);
+                    }
 
                     ++count;
                 }

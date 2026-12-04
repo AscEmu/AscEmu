@@ -841,6 +841,7 @@ void WorldSession::registerOpcodeHandler()
     // the client reports the SpellXSpellVisual it chose for one of its auras, the server keeps the row it sent
     registry.registerOpcode(CMSG_UPDATE_SPELL_VISUAL, &WorldSession::handleNoResponseOpcode, false, false, false, false, false, false, true, true, true, true, true, true);
     registry.registerOpcode(CMSG_PERKS_PROGRAM_STATUS_REQUEST, &WorldSession::handleNoResponseOpcode, false, false, false, false, false, false, false, false, false, true, true, true);
+    registry.registerOpcode(CMSG_TRAITS_COMMIT_CONFIG, &WorldSession::handleTraitsCommitConfigOpcode, false, false, false, false, false, false, false, false, false, false, false, true);
     registry.registerOpcode(CMSG_GUILD_SET_ACHIEVEMENT_TRACKING, &WorldSession::handleNoResponseOpcode, false, false, false, false, false, true, true, true, true, true, true, true);
     registry.registerOpcode(CMSG_REQUEST_INSTANCE_ENCOUNTER_EVENT_SYNC, &WorldSession::handleNoResponseOpcode, false, false, false, false, false, false, false, false, false, false, false, true);
     registry.registerOpcode<STATUS_AUTHED>(CMSG_ENGINE_SURVEY, &WorldSession::handleNoResponseOpcode, false, false, false, false, false, true, true, true, true, true, true, true);

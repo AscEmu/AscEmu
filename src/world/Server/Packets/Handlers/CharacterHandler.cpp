@@ -490,6 +490,8 @@ uint8_t WorldSession::deleteCharacter(WoWGuid guid)
         CharacterDatabase.execute("DELETE FROM playerreputations WHERE guid = %u", guid.getLowGuid());
         CharacterDatabase.execute("DELETE FROM playerskills WHERE GUID = %u", guid.getLowGuid());
         CharacterDatabase.execute("DELETE FROM character_customizations WHERE guid = %u", guid.getLowGuid());
+        CharacterDatabase.execute("DELETE FROM character_traits WHERE guid = %u", guid.getLowGuid());
+        CharacterDatabase.execute("DELETE FROM character_trait_ranks WHERE guid = %u", guid.getLowGuid());
         CharacterDatabase.execute("DELETE FROM playersummons WHERE ownerguid=%u", guid.getLowGuid());
         CharacterDatabase.execute("DELETE FROM playersummonspells WHERE ownerguid=%u", guid.getLowGuid());
 

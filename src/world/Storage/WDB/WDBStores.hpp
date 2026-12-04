@@ -304,6 +304,11 @@ inline SERVER_DECL WDB::WDBStore<WDB::Structures::ItemReforgeEntry> sItemReforge
 
 inline SERVER_DECL WDB::WDBStore<WDB::Structures::SpellMiscEntry> sSpellMiscStore;
 
+inline SERVER_DECL WDB::WDBStore<WDB::Structures::TraitTreeEntry> sTraitTreeStore;
+inline SERVER_DECL WDB::WDBStore<WDB::Structures::TraitNodeEntry> sTraitNodeStore;
+inline SERVER_DECL WDB::WDBStore<WDB::Structures::TraitNodeChoiceEntry> sTraitNodeChoiceStore;
+inline SERVER_DECL WDB::WDBStore<WDB::Structures::TraitCurrencySourceEntry> sTraitCurrencySourceStore;
+
 extern SERVER_DECL WDB::WDBContainer<WDB::Structures::BattlePetSpeciesEntry> sBattlePetSpeciesStore;
 extern SERVER_DECL WDB::WDBContainer<WDB::Structures::BattlePetBreedStateEntry> sBattlePetBreedStateStore;
 extern SERVER_DECL WDB::WDBContainer<WDB::Structures::BattlePetSpeciesStateEntry> sBattlePetSpeciesStateStore;

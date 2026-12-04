@@ -964,6 +964,7 @@ protected:
         // SkillHandler.cpp
         void handleUnlearnSkillOpcode(WorldPacket& recvPacket);
         void handleLearnTalentOpcode(WorldPacket& recvPacket);
+        void handleTraitsCommitConfigOpcode(WorldPacket& recvPacket);               // Forever
         void handleUnlearnTalents(WorldPacket& recvPacket);
         void handleLearnMultipleTalentsOpcode(WorldPacket& recvPacket); //< Cata
         void handleLearnPreviewTalentsOpcode(WorldPacket& recvPacket);  //>=Cata

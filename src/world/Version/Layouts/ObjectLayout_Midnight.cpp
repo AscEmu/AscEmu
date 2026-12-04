@@ -290,6 +290,8 @@ namespace Version::Tables
         { PlayerField::QuestsState,                            { 13860,    4,  25,   24 } },
         { PlayerField::QuestsRequiredMobOrGo,                  { 13864,    8,  25,   24 } },
         { PlayerField::QuestsExpireTime,                       { 13872,    4,  25,   24 } },
+        { PlayerField::ActiveCombatTraitConfigId,              { 20740,    4,   1,    0 } },    // behind the explored zones
+        { PlayerField::TraitConfigsRevision,                   { 20744,    4,   1,    0 } },
     };
 
     // WoWItem: 26 fields, 340 bytes
@@ -397,7 +399,7 @@ namespace Version::Tables
     {
         { midnightObjectFields, static_cast<uint16_t>(std::size(midnightObjectFields)), 48 },  // object
         { midnightUnitFields, static_cast<uint16_t>(std::size(midnightUnitFields)), 852 },  // unit
-        { midnightPlayerFields, static_cast<uint16_t>(std::size(midnightPlayerFields)), 20740 },  // player
+        { midnightPlayerFields, static_cast<uint16_t>(std::size(midnightPlayerFields)), 20748 },  // player
         { midnightItemFields, static_cast<uint16_t>(std::size(midnightItemFields)), 340 },  // item
         { midnightContainerFields, static_cast<uint16_t>(std::size(midnightContainerFields)), 920 },  // container
         { midnightGameObjectFields, static_cast<uint16_t>(std::size(midnightGameObjectFields)), 132 },  // gameObject

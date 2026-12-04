@@ -11,7 +11,10 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/CmsgLearnTalent.h"
 #include "Server/Packets/CmsgLearnTalentMultiple.h"
 #include "Server/Packets/CmsgSetPrimaryTalentTree.h"
+#include "Server/Packets/CmsgTraitsCommitConfig.h"
+#include "Server/Packets/SmsgTraitConfigCommitFailed.h"
 #include "Objects/Units/Players/Player.hpp"
+#include "Objects/Units/Players/PlayerTraits.hpp"
 
 using namespace AscEmu::Packets;
 
@@ -22,6 +25,24 @@ void WorldSession::handleUnlearnSkillOpcode(WorldPacket& recvPacket)
         return;
 
     _player->removeSkillLine(static_cast<uint16_t>(srlPacket.skillLineId));
+}
+
+void WorldSession::handleTraitsCommitConfigOpcode(WorldPacket& recvPacket)
+{
+    CmsgTraitsCommitConfig srlPacket;
+    if (!parsePacket(recvPacket, srlPacket))
+        return;
+
+    // 1.60 has no sub trees
+    auto result = AscEmu::Traits::CommitResult::Unknown;
+    if (srlPacket.subTreeCount == 0)
+        result = _player->getTraits().commit(srlPacket.configId, srlPacket.entries);
+
+    if (result != AscEmu::Traits::CommitResult::Ok)
+    {
+        SmsgTraitConfigCommitFailed failed(srlPacket.configId, static_cast<uint8_t>(result));
+        sendManagedPacket(failed);
+    }
 }
 
 void WorldSession::handleLearnTalentOpcode(WorldPacket& recvPacket)

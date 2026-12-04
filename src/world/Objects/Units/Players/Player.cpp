@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <zlib.h>
 
 #include "Player.hpp"
+#include "PlayerTraits.hpp"
 #include "Objects/Units/Creatures/AIInterface.h"
 
 #include "TradeData.hpp"
@@ -335,6 +336,7 @@ Player::Player(uint32_t guid) :
     m_itemInterface = std::make_unique<ItemInterface>(this);
     // make_unique does not work with private ctor -Appled
     m_achievementMgr = std::unique_ptr<AchievementMgr>(new AchievementMgr(this));
+    m_traits = std::make_unique<PlayerTraits>(this);
     m_taxi = std::make_unique<TaxiPath>();
 
     m_underwaterLastDamage = Util::getMSTime();
@@ -656,8 +658,18 @@ void Player::onPreAttachToWorld()
     }
 
 #if VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
+    if (WoW::isServerExpansion(WoW::Expansion::_WoWForever))
+    {
+        // 1.60: one specialization per class, its talents are a trait config
+        if (const uint32_t classSpecialization = getClassSpecializations(static_cast<uint8_t>(getClass()))[0])
+        {
+            getActiveSpec().setSpecializationId(classSpecialization);
+            setCurrentSpecId(classSpecialization);
+        }
+        m_traits->prepareCombatConfig();
+    }
     // a character without a chosen specialization logs in with the initial one of its class
-    if (getActiveSpec().getSpecializationId() == 0)
+    else if (getActiveSpec().getSpecializationId() == 0)
     {
         if (const uint32_t initialSpecialization = getInitialSpecialization(static_cast<uint8_t>(getClass())))
         {
@@ -6324,6 +6336,8 @@ static uint32_t getInitialSpecialization(uint8_t playerClass)
 }
 #endif
 
+PlayerTraits& Player::getTraits() { return *m_traits; }
+
 uint32_t Player::getCurrentSpecId() const { return getField<uint32_t>(PlayerField::CurrentSpecId); }
 void Player::setCurrentSpecId(uint32_t specializationId) { setField<uint32_t>(PlayerField::CurrentSpecId, specializationId); }
 
@@ -6353,6 +6367,10 @@ void Player::setPrimaryTalentSpecialization(uint32_t specializationTabId)
 
 void Player::resetTalents()
 {
+    // 1.60: the talents are the ranks of the combat trait config
+    if (WoW::isServerExpansion(WoW::Expansion::_WoWForever))
+        m_traits->resetCombatConfig();
+
 #if VERSION_STRING < Mop
     // Loop through player's talents
     for (const auto& [talentId, rank] : getActiveSpec().getTalents())
@@ -14826,6 +14844,7 @@ void Player::saveToDB(bool newCharacter /* =false */)
 #if VERSION_STRING > TBC
     m_achievementMgr->saveToDb(buf);
 #endif
+    m_traits->saveToDB(buf);
 
     if (buf)
         CharacterDatabase.addQueryBuffer(std::move(bufPtr));
@@ -14874,7 +14893,9 @@ namespace PlayerQuery
         AchievementProgress = 17,
         CufProfiles = 18,
         Currencies = 19,
-        Customizations = 20
+        Customizations = 20,
+        TraitConfigs = 21,
+        TraitRanks = 22
     };
 }
 
@@ -14911,6 +14932,8 @@ bool Player::loadFromDB(uint32_t guid)
     q->addQuery("SELECT id, name, frameHeight, frameWidth, sortBy, healthText, boolOptions, topPoint, bottomPoint, leftPoint, topOffset, bottomOffset, leftOffset FROM character_cuf_profiles WHERE ownerguid = %u", guid); // 18
     q->addQuery("SELECT currency, quantity, weekly_quantity, tracked_quantity, flags FROM character_currency WHERE guid = %u", guid); // 19
     q->addQuery("SELECT option_id, choice_id FROM character_customizations WHERE guid = %u ORDER BY option_id", guid); // 20
+    q->addQuery("SELECT config_id, kind, subject_id, flags, slot, name FROM character_traits WHERE guid = %u", guid); // 21
+    q->addQuery("SELECT config_id, node_id, choice_id, ranks FROM character_trait_ranks WHERE guid = %u", guid); // 22
 #endif
 
     // queue it!
@@ -15060,6 +15083,10 @@ void Player::loadFromDBProc(QueryResultVector& results)
             m_customizations.push_back({ customizationFields[0].asUint32(), customizationFields[1].asUint32() });
         } while (customizationResult->nextRow());
     }
+
+    // builds before 4.x run no trait query
+    if (results.size() > PlayerQuery::TraitRanks)
+        m_traits->loadFromDB(results[PlayerQuery::TraitConfigs].result.get(), results[PlayerQuery::TraitRanks].result.get());
 
     // the default race and class skills of this build, missing ones are added at every login
     learnInitialSkills();

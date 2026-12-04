@@ -160,6 +160,15 @@ namespace WDB
         inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0xF98AA48E, 2, 17, { { 16, 2 } });
         inline const WDC5TableSchema SkillRaceClassInfo = makeSchemaWithArrays("SkillRaceClassInfo.db2", 0x24277B48, -1, 7, { { 6, 2 } });
         inline const WDC5TableSchema Talent = makeSchemaWithArrays("Talent.db2", 0x147B0045, -1, 14, { { 10, 2 }, { 11, 9 }, { 12, 3 }, { 13, 3 } });
+        inline const WDC5TableSchema TraitTree = makeScalarSchema("TraitTree.db2", 0xFBCDBA8F, 1, 10);
+        inline const WDC5TableSchema TraitNode = makeScalarSchema("TraitNode.db2", 0xA01A518A, 0, 7);
+        inline const WDC5TableSchema TraitNodeEntry = makeScalarSchema("TraitNodeEntry.db2", 0x733B015D, 0, 5);
+        inline const WDC5TableSchema TraitNodeXTraitNodeEntry = makeScalarSchema("TraitNodeXTraitNodeEntry.db2", 0x802ED455, 0, 4);
+        inline const WDC5TableSchema TraitDefinition = makeScalarSchema("TraitDefinition.db2", 0x060A9F4C, 3, 8);
+        inline const WDC5TableSchema TraitCost = makeScalarSchema("TraitCost.db2", 0x70C65F17, 1, 5);
+        inline const WDC5TableSchema TraitTreeXTraitCost = makeScalarSchema("TraitTreeXTraitCost.db2", 0x19EEFE95, 0, 3);
+        inline const WDC5TableSchema TraitCurrencySource = makeScalarSchema("TraitCurrencySource.db2", 0x3FE6D68D, 1, 9);
+        inline const WDC5TableSchema SkillLineXTraitTree = makeScalarSchema("SkillLineXTraitTree.db2", 0x853B88D6, -1, 3);
         inline const WDC5TableSchema SpellName = makeScalarSchema("SpellName.db2", 0x782EE721, -1, 1);
         inline const WDC5TableSchema SpellAuraOptions = makeSchemaWithArrays("SpellAuraOptions.db2", 0x95F4D5E1, -1, 7, { { 6, 2 } });
         inline const WDC5TableSchema SpellAuraRestrictions = makeScalarSchema("SpellAuraRestrictions.db2", 0xE7F2E213, -1, 13);
@@ -199,7 +208,8 @@ namespace WDB
         inline const WDC5TableSchema Item = makeScalarSchema("Item.db2", 0x9A2A4834, -1, 16);
         inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0x224F7EA0, 2, 18, { { 16, 2 }, { 17, 2 } });
         inline const WDC5TableSchema SpellDuration = makeScalarSchema("SpellDuration.db2", 0x4FDF0951, -1, 4);
+        inline const WDC5TableSchema TraitCurrencySource = makeScalarSchema("TraitCurrencySource.db2", 0x4C49B6AA, 1, 10);
 
-        inline const WDC5TableSchema* const Tables[] = { &Faction, &CharacterLoadout, &NameGen, &Map, &AreaTable, &CurrencyTypes, &Item, &SkillLineAbility, &SpellDuration };
+        inline const WDC5TableSchema* const Tables[] = { &Faction, &CharacterLoadout, &NameGen, &Map, &AreaTable, &CurrencyTypes, &Item, &SkillLineAbility, &SpellDuration, &TraitCurrencySource };
     }
 }

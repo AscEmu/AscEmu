@@ -1488,6 +1488,8 @@ namespace Version::Tables
         { SMSG_ADVENTURE_JOURNAL_DATA_RESPONSE, 0x47030D },
         { CMSG_PERKS_PROGRAM_STATUS_REQUEST, 0x3E02B6 },
         { CMSG_REQUEST_INSTANCE_ENCOUNTER_EVENT_SYNC, 0x3E0194 },
+        { CMSG_TRAITS_COMMIT_CONFIG, 0x3E02C0 },
+        { SMSG_TRAIT_CONFIG_COMMIT_FAILED, 0x470075 },
     };
 
     const OpcodeSource foreverOpcodes{ foreverOpcodeEntries, std::size(foreverOpcodeEntries) };

@@ -38,6 +38,7 @@ namespace WDB::Structures
 //struct InstancePlayerBind;
 struct ItemSet;
 class AchievementMgr;
+class PlayerTraits;
 class Mailbox;
 
 namespace AscEmu::Packets
@@ -1960,6 +1961,7 @@ public:
     void startAchievementCriteria(uint8_t startEvent, uint32_t asset);
     void failAchievementCriteria(uint8_t failEvent, uint32_t asset);
     AchievementMgr* getAchievementMgr();
+    PlayerTraits& getTraits();
 
     void sendUpdateDataToSet(ByteBuffer* groupBuf, ByteBuffer* nonGroupBuf, bool sendToSelf);
     void sendWorldStateUpdate(uint32_t worldState, uint32_t value);
@@ -1984,6 +1986,7 @@ private:
     uint32_t m_itemUpdateTimer = 0;
 
     std::unique_ptr<AchievementMgr> m_achievementMgr;
+    std::unique_ptr<PlayerTraits> m_traits;
 
     uint32_t m_timeSyncCounter = 0;
     uint32_t m_timeSyncTimer = 0;

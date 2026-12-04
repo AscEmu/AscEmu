@@ -392,6 +392,8 @@ namespace Version
         LootSpecId,                                  // loot_spec_id
         OverrideZonePvpType,                         // override_zone_pvp_type
         ItemLevelDelta,                              // item_level_delta
+        ActiveCombatTraitConfigId,                   // active_combat_trait_config_id
+        TraitConfigsRevision,                        // server side: counts the changes of the trait configs
         Count
     };
 

@@ -1781,6 +1781,95 @@ namespace
     }
 }
 
+namespace
+{
+    // the trait system: trees with class and rank costs, nodes with their choices, the sources of the trait currencies
+    bool loadTraitStores(WDB::StoreProblemList& errors, std::string const& dbcPath)
+    {
+        WDC5File tree, node, nodeEntry, nodeXNodeEntry, definition, cost, treeXCost, currencySource, skillLineXTree;
+        if (!loadTables(errors, dbcPath, {
+                            {tree, Layout::TraitTree}, {node, Layout::TraitNode}, {nodeEntry, Layout::TraitNodeEntry},
+                            {nodeXNodeEntry, Layout::TraitNodeXTraitNodeEntry}, {definition, Layout::TraitDefinition}, {cost, Layout::TraitCost},
+                            {treeXCost, Layout::TraitTreeXTraitCost}, {currencySource, Layout::TraitCurrencySource},
+                            {skillLineXTree, Layout::SkillLineXTraitTree} }))
+            return false;
+
+        fillStore(sTraitTreeStore, tree, [](WDB::Structures::TraitTreeEntry& entry, Row const& row)
+        {
+            entry.id = row.id();
+            entry.traitSystemId = row.u32(2);
+            entry.flags = row.u32(6);
+        });
+
+        fillStore(sTraitNodeStore, node, [](WDB::Structures::TraitNodeEntry& entry, Row const& row)
+        {
+            entry.id = row.id();
+            entry.traitTreeId = row.u32(1);
+        });
+
+        std::unordered_map<uint32_t, uint32_t> definitionSpells;
+        for (Row const row : rows(definition))
+            definitionSpells[row.id()] = row.u32(4);
+
+        fillStore(sTraitNodeChoiceStore, nodeEntry, [&definitionSpells](WDB::Structures::TraitNodeChoiceEntry& entry, Row const& row)
+        {
+            entry.id = row.id();
+            entry.traitDefinitionId = row.u32(1);
+            entry.maxRanks = row.u32(2);
+            if (auto const spell = definitionSpells.find(entry.traitDefinitionId); spell != definitionSpells.end())
+                entry.spellId = spell->second;
+        });
+
+        for (Row const row : rows(nodeXNodeEntry))
+        {
+            if (auto const itr = sTraitNodeStore.find(row.u32(1)); itr != sTraitNodeStore.end())
+                itr->second.choices.push_back(row.u32(2));
+        }
+
+        // every rank of a tree costs the amounts of the tree
+        std::unordered_map<uint32_t, std::pair<uint32_t, int32_t>> costs;
+        for (Row const row : rows(cost))
+            costs[row.id()] = { row.u32(3), row.i32(2) };
+
+        for (Row const row : rows(treeXCost))
+        {
+            auto const treeItr = sTraitTreeStore.find(row.u32(1));
+            auto const costItr = costs.find(row.u32(2));
+            if (treeItr != sTraitTreeStore.end() && costItr != costs.end())
+                treeItr->second.rankCosts.push_back(costItr->second);
+        }
+
+        // the tree of the class talents hangs on a skill of the class
+        for (Row const row : rows(skillLineXTree))
+        {
+            auto const treeItr = sTraitTreeStore.find(row.u32(1));
+            if (treeItr == sTraitTreeStore.end())
+                continue;
+
+            for (ClientRaceClassSkill const& skill : sRaceClassSkills)
+            {
+                if (skill.skillId == row.u32(0))
+                    treeItr->second.classMask |= skill.classMask;
+            }
+        }
+
+        fillStore(sTraitCurrencySourceStore, currencySource, [](WDB::Structures::TraitCurrencySourceEntry& entry, Row const& row)
+        {
+            entry.id = row.id();
+            entry.traitCurrencyId = row.u32(2);
+            entry.amount = row.i32(3);
+            entry.questId = row.u32(4);
+            entry.achievementId = row.u32(5);
+            entry.playerLevel = row.u32(6);
+            entry.traitNodeChoiceId = row.u32(7);
+        });
+
+        sLogger.info("DB2: trait stores ready (trees={}, nodes={}, choices={}, currencySources={}).",
+                     tree.getRecordCount(), node.getRecordCount(), nodeEntry.getRecordCount(), currencySource.getRecordCount());
+        return true;
+    }
+}
+
 bool loadDb2Stores(WDB::StoreProblemList& errors, std::string const& dbcPath)
 {
     gStringPool.clear();
@@ -1789,7 +1878,7 @@ bool loadDb2Stores(WDB::StoreProblemList& errors, std::string const& dbcPath)
     sLogger.info("DB2: loading the client tables from {}", dbcPath);
 
     bool ok = true;
-    for (auto const load : {&loadCharacterStores, &loadCreatureStores, &loadWorldStores, &loadMiscStores, &loadItemStores, &loadSpellStores, &loadBattlePetStores})
+    for (auto const load : {&loadCharacterStores, &loadCreatureStores, &loadWorldStores, &loadMiscStores, &loadItemStores, &loadSpellStores, &loadBattlePetStores, &loadTraitStores})
         ok = load(errors, dbcPath) && ok;
     return ok;
 }

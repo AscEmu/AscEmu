@@ -24,6 +24,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/Units/Creatures/CreatureDefines.hpp"
 #include "Objects/Units/Players/Player.hpp"
+#include "Objects/Units/Players/PlayerTraits.hpp"
 #include "Objects/Units/Unit.hpp"
 #include "Server/ClientProtocol.hpp"
 #include "Server/UpdateMask.h"
@@ -284,6 +285,60 @@ namespace
     {
         data << uint8_t(0);
         data << uint16_t(0);
+    }
+
+    // one trait config: 1.60 names the combat config 4, no sub trees
+    void traitConfigCreate(ByteBuffer& data, AscEmu::Traits::Config const& config)
+    {
+        const bool foreverCombat = isForever() && config.type == AscEmu::Traits::ConfigType::Combat;
+        data << int32_t(config.id);
+        data << int32_t(foreverCombat ? 4 : static_cast<int32_t>(config.type));
+        data << uint32_t(config.entries.size());
+        data << uint32_t(0);
+        switch (config.type)
+        {
+            case AscEmu::Traits::ConfigType::Combat:
+                data << int32_t(config.specializationId) << int32_t(config.combatConfigFlags) << int32_t(config.localIdentifier);
+                break;
+            case AscEmu::Traits::ConfigType::Profession:
+                data << int32_t(config.skillLineId);
+                break;
+            case AscEmu::Traits::ConfigType::Generic:
+                data << int32_t(config.traitSystemId) << int32_t(0);
+                break;
+            default:
+                break;
+        }
+        for (AscEmu::Traits::Entry const& entry : config.entries)
+            data << int32_t(entry.nodeId) << int32_t(entry.choiceId) << int32_t(entry.rank) << int32_t(entry.grantedRanks) << int32_t(0);
+        data.writeBits(config.name.size(), 9);
+        data.flushBits();
+        data.writeString(config.name);
+    }
+
+    // the trait configs as map field: every config behind its id
+    void activeTraitConfigsCreate(Player* player, ByteBuffer& data)
+    {
+        const auto& configs = player->getTraits().getConfigs();
+        data << uint32_t(configs.size());
+        for (auto const& [id, config] : configs)
+        {
+            data << int32_t(id);
+            traitConfigCreate(data, config);
+        }
+    }
+
+    // the trait configs of an update: the complete map again
+    void activeTraitConfigsUpdate(Player* player, ByteBuffer& data)
+    {
+        if (player->getTraits().getConfigs().empty())
+        {
+            writeMapFieldUpdate(data);
+            return;
+        }
+
+        data << uint8_t(1);
+        activeTraitConfigsCreate(player, data);
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -2210,8 +2265,8 @@ namespace
         data << uint32_t(0);                                                // weekly rewards period since origin
         data << int16_t(0);                                                 // soulbind conduit rank
         activeDungeonScoreCreate(data);
-        writeMapFieldCreate(data);                                          // trait configs
-        data << uint32_t(0);                                                // active combat trait config
+        activeTraitConfigsCreate(player, data);                             // trait configs
+        data << uint32_t(player->getField<uint32_t>(PlayerField::ActiveCombatTraitConfigId));
         if (forever)
             data << uint8_t(0);                                             // 1.60 value without a name
         data << uint32_t(0);                                                // crafting orders
@@ -2278,6 +2333,15 @@ namespace
         // 1.60 has no pet spell power
         if (isForever())
             mask.clear(116);
+
+        // 1.60: the talents are trait configs
+        if (isForever())
+        {
+            if (changed.changed(PlayerField::TraitConfigsRevision))
+                mask.set(147);
+            if (changed.changed(PlayerField::ActiveCombatTraitConfigId))
+                mask.set(148);
+        }
 
         if (changed.changed(PlayerField::PlayerFieldBytes))
             mask.setRange(103, 3);
@@ -2593,9 +2657,9 @@ namespace
             if (mask[146])
                 activeDungeonScoreCreate(data);
             if (mask[147])
-                writeMapFieldUpdate(data);                                  // trait configs
+                activeTraitConfigsUpdate(player, data);                     // trait configs
             if (mask[148])
-                data << uint32_t(0);
+                data << uint32_t(player->getField<uint32_t>(PlayerField::ActiveCombatTraitConfigId));
             if (mask[149])
                 data << int32_t(0);
             if (mask[150])

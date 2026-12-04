@@ -2608,5 +2608,7 @@ namespace Version::Tables
         { "CMSG_GET_REGIONWIDE_CHARACTER_RESTRICTION_AND_MAIL_DATA", OpcodeDevelopmentState::Unchecked },
         { "CMSG_SET_FOREVER_EXPERIENCE_PRESET", OpcodeDevelopmentState::Unchecked },
         { "CMSG_SELECT_FOREVER_EXPERIENCE_PRESET", OpcodeDevelopmentState::Unchecked },
+        { "CMSG_TRAITS_COMMIT_CONFIG", OpcodeDevelopmentState::Unchecked },
+        { "SMSG_TRAIT_CONFIG_COMMIT_FAILED", OpcodeDevelopmentState::Unchecked },
     };
 }

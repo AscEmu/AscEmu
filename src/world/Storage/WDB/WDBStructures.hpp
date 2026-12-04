@@ -13,6 +13,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include <string>
 #include <map>
 #include <set>
+#include <utility>
+#include <vector>
 
 struct WMOAreaTableTripple
 {
@@ -1290,6 +1292,43 @@ namespace WDB::Structures
         uint32_t spellId{0};
         uint32_t playerClass{0};
         uint32_t overrideSpellId{0};
+    };
+
+    // the trait system of the clients with own data
+    struct TraitTreeEntry
+    {
+        uint32_t id{0};
+        uint32_t traitSystemId{0};
+        uint32_t flags{0};
+        uint32_t classMask{0};                                      // classes whose talents the tree holds
+        std::vector<std::pair<uint32_t, int32_t>> rankCosts;        // trait currency and amount of every rank
+    };
+
+    struct TraitNodeEntry
+    {
+        uint32_t id{0};
+        uint32_t traitTreeId{0};
+        std::vector<uint32_t> choices;                              // TraitNodeEntry ids
+    };
+
+    // a row of TraitNodeEntry with the spell of its definition
+    struct TraitNodeChoiceEntry
+    {
+        uint32_t id{0};
+        uint32_t traitDefinitionId{0};
+        uint32_t maxRanks{0};
+        uint32_t spellId{0};
+    };
+
+    struct TraitCurrencySourceEntry
+    {
+        uint32_t id{0};
+        uint32_t traitCurrencyId{0};
+        int32_t amount{0};
+        uint32_t questId{0};
+        uint32_t achievementId{0};
+        uint32_t playerLevel{0};
+        uint32_t traitNodeChoiceId{0};
     };
 
     struct TaxiNodesEntry
