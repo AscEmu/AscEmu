@@ -143,6 +143,7 @@ public:
     void getTaxiPath(uint32_t source, uint32_t destination, uint32_t& path, uint32_t& cost) const;
     uint32_t getTaxiMountDisplayId(uint32_t id, uint32_t team, bool allowed_alt_team = false) const;
     bool isTaxiNodeUnlockedFor(uint32_t taxiNodeId, uint8_t level) const;
+    uint32_t getHighestTaxiNodeId() const { return m_highestTaxiNodeId; }
 
     TaxiMgr(TaxiMgr&&) = delete;
     TaxiMgr(TaxiMgr const&) = delete;
@@ -151,6 +152,7 @@ public:
 
 private:
     TaxiNodeLevelDataContainer _taxiNodeLevelDataStore;
+    uint32_t m_highestTaxiNodeId = 0;
 };
 
 #define sTaxiMgr TaxiMgr::getInstance()

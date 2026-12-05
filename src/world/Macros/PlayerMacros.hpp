@@ -10,10 +10,14 @@ This file is released under the MIT license. See README-MIT for more information
 
 inline constexpr uint32_t DBC_NUM_RACES = 92;
 
-inline constexpr size_t MAX_TAXI_MASK_SIZE = 258;
+inline constexpr size_t MAX_TAXI_MASK_SIZE = 512;
 
 [[nodiscard]] constexpr size_t getTaxiMaskSize(WoW::Expansion expansion) noexcept
 {
+    // own client data has node ids above the 258 byte mask
+    if (WoW::hasOwnClientData(expansion))
+        return MAX_TAXI_MASK_SIZE;
+
     switch (expansion)
     {
         case WoW::Expansion::_Vanilla:
@@ -27,7 +31,7 @@ inline constexpr size_t MAX_TAXI_MASK_SIZE = 258;
             return 255;
         case WoW::Expansion::_WoD:
             return 217;
-        default: // Legion to Midnight (incl. fallback)
+        default: // Legion to The War Within (incl. fallback)
             return 258;
     }
 }

@@ -1533,21 +1533,19 @@ void Pet::SendTalentsToOwner()
         if (!(talent_tab->PetTalentMask & (1 << cfe->talentTree)))
             continue;
 
-        for (uint32_t t_id = 1; t_id < sTalentStore.getNumRows(); t_id++)
+        for (auto const& [talentId, talent] : sTalentStore)
         {
             // get talent entries for our talent tree
-            auto talent = sTalentStore.lookupEntry(t_id);
-            if (talent == nullptr)
-                continue;
-
-            if (talent->talentTree != tte_id)
+            if (talentId == 0 || talent.talentTree != tte_id)
                 continue;
 
             // check our spells
             for (uint8_t j = 0; j < 5; j++)
-                if (talent->rankId[j] > 0 && hasSpell(talent->rankId[j]))
-                    petTalents.talents.emplace_back(talent->id, j);
+                if (talent.rankId[j] > 0 && hasSpell(talent.rankId[j]))
+                    petTalents.talents.emplace_back(talentId, j);
         }
+        // the rows have no order, the talents are sent in id order
+        std::sort(petTalents.talents.begin(), petTalents.talents.end());
         // tab loaded, we can exit
         break;
     }
@@ -1560,18 +1558,14 @@ void Pet::SendTalentsToOwner()
 void Pet::WipeTalents()
 {
 #if VERSION_STRING < Mop
-    for (uint32_t i = 0; i < sTalentStore.getNumRows(); i++)
+    for (auto const& talent : sTalentStore | std::views::values)
     {
-        auto talent = sTalentStore.lookupEntry(i);
-        if (talent == nullptr)
-            continue;
-
-        if (talent->talentTree < PET_TALENT_TREE_START || talent->talentTree > PET_TALENT_TREE_END) // 409-Tenacity, 410-Ferocity, 411-Cunning
+        if (talent.talentTree < PET_TALENT_TREE_START || talent.talentTree > PET_TALENT_TREE_END) // 409-Tenacity, 410-Ferocity, 411-Cunning
             continue;
 
         for (uint8_t j = 0; j < 5; j++)
-            if (talent->rankId[j] != 0)
-                removeSpell(talent->rankId[j]);
+            if (talent.rankId[j] != 0)
+                removeSpell(talent.rankId[j]);
     }
 
     sendSpellsToController(m_unitOwner, m_duration);

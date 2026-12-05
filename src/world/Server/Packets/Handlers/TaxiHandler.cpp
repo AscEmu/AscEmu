@@ -64,8 +64,8 @@ void WorldSession::sendTaxiMenu(Creature* unit)
     uint32_t maskSize = static_cast<uint32_t>(getTaxiMaskSize(getClientProtocol().getContentExpansion()));
 
     // The clients from 6.x on read as many mask bytes as their taxi nodes need
-    if (getClientProtocol().isContentAtLeast(WoW::Expansion::_WoD))
-        maskSize = std::min<uint32_t>(maskSize, static_cast<uint32_t>((sTaxiNodesStore.getNumRows() - 1) / 8 + 1));
+    if (getClientProtocol().isMainlineAtLeast(WoW::Expansion::_WoD))
+        maskSize = std::min<uint32_t>(maskSize, sTaxiMgr.getHighestTaxiNodeId() / 8 + 1);
 
     SmsgShowTaxiNodes managedPacket(unit->getGuid(), nearestNode, taxiMask, unit->GetMapId(), maskSize);
     sendManagedPacket(managedPacket);

@@ -27,6 +27,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Definitions/SpellEffectTarget.hpp"
 #endif
 
+#include <algorithm>
+#include <vector>
+
 
 bool SpellArea::fitsToRequirements(Player* player, uint32_t newZone, uint32_t newArea) const
 {
@@ -1123,10 +1126,17 @@ void SpellMgr::loadTalentRanks()
 {
     const auto startTime = Util::TimeNow();
 
+    // the rows have no order, the chains are built in id order
+    std::vector<uint32_t> sortedTalentIds;
+    sortedTalentIds.reserve(sTalentStore.size());
+    for (auto const& talentRow : sTalentStore)
+        sortedTalentIds.push_back(talentRow.first);
+    std::sort(sortedTalentIds.begin(), sortedTalentIds.end());
+
     uint32_t count = 0;
-    for (uint32_t i = 0; i < sTalentStore.getNumRows(); ++i)
+    for (const auto talentId : sortedTalentIds)
     {
-        const auto talentEntry = sTalentStore.lookupEntry(i);
+        const auto talentEntry = sTalentStore.lookupEntry(talentId);
         if (talentEntry == nullptr)
             continue;
 

@@ -344,14 +344,14 @@ namespace {
 
     void buildSpellCategoryStore()
     {
-        for (uint32_t i = 1; i < sSpellStore.getNumRows(); ++i)
+        for (auto const& [spellId, spell] : sSpellStore)
         {
-            if (WDB::Structures::SpellEntry const* spell = sSpellStore.lookupEntry(i))
-            {
-                if (WDB::Structures::SpellCategoriesEntry const* category = spell->GetSpellCategories())
-                    if (uint32_t cat = category->Category)
-                        sSpellCategoryStore[cat].insert(i);
-            }
+            if (spellId == 0)
+                continue;
+
+            if (WDB::Structures::SpellCategoriesEntry const* category = spell.GetSpellCategories())
+                if (uint32_t cat = category->Category)
+                    sSpellCategoryStore[cat].insert(spellId);
         }
     }
 
@@ -372,9 +372,16 @@ namespace {
         if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
             return;
 
-        for (uint32_t i = 0; i < sSpellPowerStore.getNumRows(); ++i)
+        // the rows have no order, the first row counts in id order
+        std::vector<uint32_t> sortedSpellPowerIds;
+        sortedSpellPowerIds.reserve(sSpellPowerStore.size());
+        for (auto const& spellPowerRow : sSpellPowerStore)
+            sortedSpellPowerIds.push_back(spellPowerRow.first);
+        std::sort(sortedSpellPowerIds.begin(), sortedSpellPowerIds.end());
+
+        for (const auto spellPowerId : sortedSpellPowerIds)
         {
-            WDB::Structures::SpellPowerEntry const* spellPower = sSpellPowerStore.lookupEntry(i);
+            WDB::Structures::SpellPowerEntry const* spellPower = sSpellPowerStore.lookupEntry(spellPowerId);
             if (spellPower == nullptr || spellPower->spellId == 0)
                 continue;
 
@@ -1498,11 +1505,9 @@ bool loadDBCs()
         uint32_t talent_pos;
         uint32_t talent_class;
 
-        for (uint32_t i = 0; i < sTalentStore.getNumRows(); ++i)
+        for (auto const& talent : sTalentStore | std::views::values)
         {
-            auto talent_info = sTalentStore.lookupEntry(i);
-            if (talent_info == nullptr)
-                continue;
+            auto talent_info = &talent;
 
             // Don't add invalid talents or Hunter Pet talents (trees 409, 410 and 411) to the inspect table
             if (talent_info->talentTree == 409 || talent_info->talentTree == 410 || talent_info->talentTree == 411)

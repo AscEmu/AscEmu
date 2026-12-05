@@ -25,14 +25,20 @@ TaxiMask sHordeTaxiNodesMask;
 TaxiMask sAllianceTaxiNodesMask;
 TaxiMask sDeathKnightTaxiNodesMask;
 
-static uint8_t getFieldForTaxiNode(uint32_t nodeId)
+static uint32_t getFieldForTaxiNode(uint32_t nodeId)
 {
-    return static_cast<uint8_t>((nodeId - 1) / 8);
+    return (nodeId - 1) / 8;
 }
 
 static uint8_t getSubmaskForTaxiNode(uint32_t nodeId)
 {
     return static_cast<uint8_t>(1 << ((nodeId - 1) % 8));
+}
+
+// node 0 and nodes above the mask array have no bit
+static bool isTaxiNodeInMask(uint32_t nodeId)
+{
+    return nodeId != 0 && (nodeId - 1) / 8 < MAX_TAXI_MASK_SIZE;
 }
 
 TaxiPath::TaxiPath()
@@ -54,22 +60,19 @@ void TaxiPath::initTaxiNodesForLevel(uint32_t race, uint32_t chrClass, uint8_t l
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
         // Patch 4.2+: Players will now unlock all taxi nodes within the recommended level range of the player
-        for (uint32_t i = 0; i < sTaxiNodesStore.getNumRows(); ++i)
+        for (auto const& [nodeId, node] : sTaxiNodesStore)
         {
-            if (const auto itr = sTaxiNodesStore.lookupEntry(i))
-            {
-                // Skip scripted and debug nodes
-                if (itr->flags == TAXI_NODE_FLAG_SCRIPT)
-                    continue;
+            // Skip scripted and debug nodes
+            if (node.flags == TAXI_NODE_FLAG_SCRIPT)
+                continue;
 
-                // Skip nodes that are restricted to the player's opposite faction
-                if ((!(itr->flags & TAXI_NODE_FLAG_ALLIANCE_RESTRICTED) && team == TEAM_ALLIANCE)
-                    || (!(itr->flags & TAXI_NODE_FLAG_HORDE_RESTRICTED) && team == TEAM_HORDE))
-                    continue;
+            // Skip nodes that are restricted to the player's opposite faction
+            if ((!(node.flags & TAXI_NODE_FLAG_ALLIANCE_RESTRICTED) && team == TEAM_ALLIANCE)
+                || (!(node.flags & TAXI_NODE_FLAG_HORDE_RESTRICTED) && team == TEAM_HORDE))
+                continue;
 
-                if (sTaxiMgr.isTaxiNodeUnlockedFor(itr->id, level))
-                    setTaximaskNode(itr->id);
-            }
+            if (sTaxiMgr.isTaxiNodeUnlockedFor(nodeId, level))
+                setTaximaskNode(nodeId);
         }
     }
     else
@@ -188,6 +191,9 @@ void TaxiPath::loadTaxiMask(std::string const& data)
 
 bool TaxiPath::isTaximaskNodeKnown(uint32_t nodeidx) const
 {
+    if (!isTaxiNodeInMask(nodeidx))
+        return false;
+
     const auto field = getFieldForTaxiNode(nodeidx);
     const auto submask = getSubmaskForTaxiNode(nodeidx);
     return (m_taximask[field] & submask) == submask;
@@ -195,6 +201,9 @@ bool TaxiPath::isTaximaskNodeKnown(uint32_t nodeidx) const
 
 bool TaxiPath::setTaximaskNode(uint32_t nodeidx)
 {
+    if (!isTaxiNodeInMask(nodeidx))
+        return false;
+
     const auto field = getFieldForTaxiNode(nodeidx);
     const auto submask = getSubmaskForTaxiNode(nodeidx);
     if ((m_taximask[field] & submask) != submask)
@@ -296,33 +305,29 @@ uint32_t TaxiMgr::getNearestTaxiNode(LocationVector const& pos, uint32_t mapid, 
     float dist = 10000;
     uint32_t id = 0;
 
-    for (uint32_t i = 1; i < sTaxiNodesStore.getNumRows(); ++i)
+    for (auto const& [nodeId, node] : sTaxiNodesStore)
     {
-        const auto node = sTaxiNodesStore.lookupEntry(i);
-        if (node == nullptr || node->mapId != mapid || (!node->mountCreatureId[team == TEAM_ALLIANCE ? 1 : 0] && node->mountCreatureId[0] != 32981)) // dk flight
+        if (!isTaxiNodeInMask(nodeId))
             continue;
 
-        const auto field = getFieldForTaxiNode(i);
-        const auto submask = getSubmaskForTaxiNode(i);
+        if (node.mapId != mapid || (!node.mountCreatureId[team == TEAM_ALLIANCE ? 1 : 0] && node.mountCreatureId[0] != 32981)) // dk flight
+            continue;
+
+        const auto field = getFieldForTaxiNode(nodeId);
+        const auto submask = getSubmaskForTaxiNode(nodeId);
 
         // skip not taxi network nodes
         if ((sTaxiNodesMask[field] & submask) == 0)
             continue;
 
-        float dist2 = (node->x - pos.x) * (node->x - pos.x) + (node->y - pos.y) * (node->y - pos.y) + (node->z - pos.z) * (node->z - pos.z);
-        if (found)
-        {
-            if (dist2 < dist)
-            {
-                dist = dist2;
-                id = i;
-            }
-        }
-        else
+        float dist2 = (node.x - pos.x) * (node.x - pos.x) + (node.y - pos.y) * (node.y - pos.y) + (node.z - pos.z) * (node.z - pos.z);
+
+        // the rows have no order: the lowest id wins at the same distance
+        if (!found || dist2 < dist || (dist2 == dist && nodeId < id))
         {
             found = true;
             dist = dist2;
-            id = i;
+            id = nodeId;
         }
     }
 
@@ -470,13 +475,16 @@ void TaxiMgr::initialize()
     sHordeTaxiNodesMask.fill(0);
     sAllianceTaxiNodesMask.fill(0);
     sDeathKnightTaxiNodesMask.fill(0);
-    for (uint32_t i = 1; i < sTaxiNodesStore.getNumRows(); ++i)
+    m_highestTaxiNodeId = 0;
+    for (auto& [nodeId, node] : sTaxiNodesStore)
     {
-        const auto node = sTaxiNodesStore.lookupEntry(i);
-        if (node == nullptr)
+        if (nodeId > m_highestTaxiNodeId)
+            m_highestTaxiNodeId = nodeId;
+
+        if (!isTaxiNodeInMask(nodeId))
             continue;
 
-        const auto src_i = std::as_const(sTaxiPathSetBySource).find(i);
+        const auto src_i = std::as_const(sTaxiPathSetBySource).find(nodeId);
         if (src_i != sTaxiPathSetBySource.cend() && !src_i->second.empty())
         {
             bool ok = false;
@@ -495,23 +503,23 @@ void TaxiMgr::initialize()
         }
 
         // valid taxi network node
-        const auto field = getFieldForTaxiNode(i);
-        const auto submask = getSubmaskForTaxiNode(i);
+        const auto field = getFieldForTaxiNode(nodeId);
+        const auto submask = getSubmaskForTaxiNode(nodeId);
 
         sTaxiNodesMask[field] |= submask;
-        if (node->mountCreatureId[0] && node->mountCreatureId[0] != 32981)
+        if (node.mountCreatureId[0] && node.mountCreatureId[0] != 32981)
             sHordeTaxiNodesMask[field] |= submask;
-        if (node->mountCreatureId[1] && node->mountCreatureId[1] != 32981)
+        if (node.mountCreatureId[1] && node.mountCreatureId[1] != 32981)
             sAllianceTaxiNodesMask[field] |= submask;
-        if (node->mountCreatureId[0] == 32981 || node->mountCreatureId[1] == 32981)
+        if (node.mountCreatureId[0] == 32981 || node.mountCreatureId[1] == 32981)
             sDeathKnightTaxiNodesMask[field] |= submask;
 
         // old continent node (+ nodes virtually at old continents, check explicitly to avoid loading map files for zone info)
-        if (node->mapId < 2 || i == 82 || i == 83 || i == 93 || i == 94)
+        if (node.mapId < 2 || nodeId == 82 || nodeId == 83 || nodeId == 93 || nodeId == 94)
             sOldContinentsNodesMask[field] |= submask;
 
         // fix DK node at Ebon Hold and Shadow Vault flight master
-        if (i == 315 || i == 333)
-            ((WDB::Structures::TaxiNodesEntry*)node)->mountCreatureId[1] = 32981;
+        if (nodeId == 315 || nodeId == 333)
+            node.mountCreatureId[1] = 32981;
     }
 }

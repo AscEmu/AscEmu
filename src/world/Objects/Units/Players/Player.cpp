@@ -5476,21 +5476,24 @@ void Player::setInitialPlayerProfessions()
     // expansion lines known (own client data or the skill_line table): every profession line incl. the expansion lines and the secondary professions, the trainer frame looks all of them up
     if (WoW::hasOwnClientData(WoW::getServerExpansion()) || !sSkillLineChildren.empty())
     {
-        std::vector<uint32_t> secondaryLines = { SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY };
-        for (const auto parent : { SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY })
+        std::vector<uint32_t> secondaryLines = { SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY };
+        for (const auto parent : { SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY })
             if (const auto children = sSkillLineChildren.find(static_cast<uint32_t>(parent)); children != sSkillLineChildren.end())
                 secondaryLines.insert(secondaryLines.end(), children->second.begin(), children->second.end());
 
-        for (uint32_t skillId = 1; skillId < sSkillLineStore.getNumRows(); ++skillId)
+        // the ids are no dense range: the lines come from the rows and get their slots in id order
+        std::vector<uint32_t> professionLines;
+        for (auto const& [skillId, skillLine] : sSkillLineStore)
         {
-            const auto skillLine = sSkillLineStore.lookupEntry(skillId);
-            if (skillLine == nullptr || hasSkillLine(static_cast<uint16_t>(skillId), true))
-                continue;
+            if (skillLine.type == SKILL_TYPE_PROFESSION || std::find(secondaryLines.begin(), secondaryLines.end(), skillId) != secondaryLines.end())
+                professionLines.push_back(skillId);
+        }
+        std::sort(professionLines.begin(), professionLines.end());
 
-            if (skillLine->type != SKILL_TYPE_PROFESSION && std::find(secondaryLines.begin(), secondaryLines.end(), skillId) == secondaryLines.end())
-                continue;
-
-            addSkillLine(static_cast<uint16_t>(skillId), 0, 0, false, true);
+        for (const auto skillId : professionLines)
+        {
+            if (!hasSkillLine(static_cast<uint16_t>(skillId), true))
+                addSkillLine(static_cast<uint16_t>(skillId), 0, 0, false, true);
         }
         return;
     }
@@ -6135,13 +6138,10 @@ void Player::learnTalent(uint32_t talentId, uint32_t talentRank)
         return;
 
     // Check if player has already a spell in column
-    for (uint32_t i = 0; i < sTalentStore.getNumRows(); ++i)
+    for (auto const& talent : sTalentStore | std::views::values)
     {
-        if (auto talent = sTalentStore.lookupEntry(i))
-        {
-            if (talentInfo->row == talent->row && hasSpell(talent->spellId))
-                return;
-        }
+        if (talentInfo->row == talent.row && hasSpell(talent.spellId))
+            return;
     }
 
     uint32_t spellId = talentInfo->spellId;

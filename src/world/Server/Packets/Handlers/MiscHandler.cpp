@@ -1852,6 +1852,13 @@ void WorldSession::handleInspectOpcode(WorldPacket& recvPacket)
         std::vector<InspectSpecEntry> specs;
         specs.reserve(inspectedPlayer->m_talentSpecsCount);
 
+        // the rows have no order, the talents are sent in id order
+        std::vector<uint32_t> sortedTalentIds;
+        sortedTalentIds.reserve(sTalentStore.size());
+        for (auto const& talentRow : sTalentStore)
+            sortedTalentIds.push_back(talentRow.first);
+        std::sort(sortedTalentIds.begin(), sortedTalentIds.end());
+
         const auto talentTabIds = getTalentTabPages(inspectedPlayer->getClass());
         for (uint8_t s = 0; s < inspectedPlayer->m_talentSpecsCount; ++s)
         {
@@ -1861,9 +1868,9 @@ void WorldSession::handleInspectOpcode(WorldPacket& recvPacket)
             uint32_t talentTabPos = 0;
             for (uint8_t i = 0; i < 3; ++i)
             {
-                for (uint32_t j = 0; j < sTalentStore.getNumRows(); ++j)
+                for (const auto talentId : sortedTalentIds)
                 {
-                    const auto talentInfo = sTalentStore.lookupEntry(j);
+                    const auto talentInfo = sTalentStore.lookupEntry(talentId);
                     if (talentInfo == nullptr || talentInfo->talentTree != talentTabIds[i])
                         continue;
 
@@ -1911,15 +1918,16 @@ void WorldSession::handleInspectOpcode(WorldPacket& recvPacket)
     else
     {
         std::vector<uint32_t> talentIds;
-        for (uint32_t j = 0; j < sTalentStore.getNumRows(); ++j)
+        for (auto const& [talentId, talentInfo] : sTalentStore)
         {
-            const auto talentInfo = sTalentStore.lookupEntry(j);
-            if (talentInfo == nullptr || talentInfo->playerClass != inspectedPlayer->getClass())
+            if (talentInfo.playerClass != inspectedPlayer->getClass())
                 continue;
 
-            if (inspectedPlayer->hasSpell(talentInfo->spellId))
-                talentIds.push_back(talentInfo->id);
+            if (inspectedPlayer->hasSpell(talentInfo.spellId))
+                talentIds.push_back(talentId);
         }
+        // the rows have no order, the talents are sent in id order
+        std::sort(talentIds.begin(), talentIds.end());
 
         const auto& activeSpec = inspectedPlayer->m_specs[inspectedPlayer->m_talentActiveSpec];
         SmsgInspectResultsUpdate managedPacket(

@@ -22,6 +22,10 @@ namespace AscEmu::Packets
         uint32_t mapId; // the map of the flight master, part of its 128 bit guid from 6.x on
         uint32_t maskSize; // the mask bytes the client of the build reads, 6.x and later
 
+        // mask entries the packets before 6.x carry
+        static constexpr size_t LEGACY_MASK_ENTRIES = 258;
+        static_assert(LEGACY_MASK_ENTRIES <= MAX_TAXI_MASK_SIZE);
+
         SmsgShowTaxiNodes(uint64_t guid, uint32_t nearestNode, std::array<uint8_t, MAX_TAXI_MASK_SIZE> const& taxiMask, uint32_t mapId = 0, uint32_t maskSize = MAX_TAXI_MASK_SIZE) :
             ManagedPacket(SMSG_SHOWTAXINODES, 0),
             guid(guid),
@@ -95,8 +99,8 @@ size_t expectedSize() const override
                 packet.writeByteSeq(npcGuid[7]);
                 packet.writeByteSeq(npcGuid[4]);
 
-                for (auto tMask : taxiMask)
-                    packet << static_cast<uint8_t>(tMask);
+                for (size_t i = 0; i < LEGACY_MASK_ENTRIES; ++i)
+                    packet << static_cast<uint8_t>(taxiMask[i]);
 
                 return true;
             }
@@ -106,15 +110,15 @@ size_t expectedSize() const override
             {
                 packet << uint32_t(maskSize);
             }
-            for (auto tMask : taxiMask)
+            for (size_t i = 0; i < LEGACY_MASK_ENTRIES; ++i)
             {
                 if (m_protocol.expansion < WoW::Expansion::_Cata)
                 {
-                    packet << static_cast<uint32_t>(tMask);
+                    packet << static_cast<uint32_t>(taxiMask[i]);
                 }
                 else
                 {
-                    packet << static_cast<uint8_t>(tMask);
+                    packet << static_cast<uint8_t>(taxiMask[i]);
                 }
             }
 
