@@ -73,9 +73,7 @@ void DynamicObject::create(Unit* caster, Spell* spell, LocationVector lv, uint32
     setSpellId(m_spellInfo->getId());
     setRadius(radius);
 
-#if VERSION_STRING > Classic
     setCastTime(Util::getMSTime());
-#endif
 
     setDynamicX(lv.x);
     setDynamicY(lv.y);

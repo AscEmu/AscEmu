@@ -188,10 +188,8 @@ void Transporter::Update(unsigned long time_passed)
             if (timer < _currentFrame->DepartureTime)
             {
                 justStopped = IsMoving();
-#if VERSION_STRING >= WotLK
-                if (justStopped)
+                if (justStopped && WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
                     setDynamicFlags(GO_DYN_FLAG_TRANSPORT_STOPPED);
-#endif
 
                 SetMoving(false);
                 if (_pendingStop && getState() != GO_STATE_CLOSED)
@@ -211,10 +209,8 @@ void Transporter::Update(unsigned long time_passed)
             _triggeredDepartureEvent = true;
         }
 
-#if VERSION_STRING >= WotLK
-        if (!IsMoving())
+        if (!IsMoving() && WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
             setDynamicFlags(GO_DYN_FLAG_NONE);
-#endif
 
         // not waiting anymore
         SetMoving(true);
@@ -293,11 +289,9 @@ void Transporter::AddPassenger(Object* passenger, const LocationVector& transpor
             GetTimer(),
             -1);
 
-#if VERSION_STRING <= WotLK
         passenger->obj_movement_info.addMovementFlag(MOVEFLAG_TRANSPORT);
         if (auto* unit = passenger->ToUnit())
             unit->addUnitMovementFlag(MOVEFLAG_TRANSPORT);
-#endif
 
         applyTransportPassengerInterest(getWorldMap(), passenger);
 
@@ -325,11 +319,9 @@ void Transporter::RestorePassengerAfterTeleport(Object* passenger, const Locatio
         GetTimer(),
         -1);
 
-#if VERSION_STRING <= WotLK
     passenger->obj_movement_info.addMovementFlag(MOVEFLAG_TRANSPORT);
     if (auto* unit = passenger->ToUnit())
         unit->addUnitMovementFlag(MOVEFLAG_TRANSPORT);
-#endif
 }
 
 void Transporter::RemovePassenger(Object* passenger)
@@ -355,11 +347,9 @@ void Transporter::RemovePassenger(Object* passenger)
     if (erased || staticPassengerErased)
     {
         passenger->SetTransport(nullptr);
-#if VERSION_STRING <= WotLK
         passenger->obj_movement_info.removeMovementFlag(MOVEFLAG_TRANSPORT);
         if (auto* unit = passenger->ToUnit())
             unit->removeUnitMovementFlag(MOVEFLAG_TRANSPORT);
-#endif
         passenger->obj_movement_info.clearTransportData();
 
         if (erased)
@@ -412,10 +402,8 @@ Creature* Transporter::createNPCPassenger(MySQLStructure::CreatureSpawn* data)
     creature->SetTransportHomePosition(creature->obj_movement_info.transport_position);
     creature->addUnitStateFlag(UNIT_STATE_IGNORE_PATHFINDING);
 
-#if VERSION_STRING <= WotLK
     creature->addUnitMovementFlag(MOVEFLAG_TRANSPORT);
     creature->obj_movement_info.addMovementFlag(MOVEFLAG_TRANSPORT);
-#endif
 
     creature->setVirtualItemSlotOrDisplayId(MELEE, creatureProperties->itemslot_1);
     creature->setVirtualItemSlotOrDisplayId(OFFHAND, creatureProperties->itemslot_2);
@@ -831,8 +819,10 @@ void Transporter::DoEventIfAny(KeyFrame const& node, bool departure)
 
 void Transporter::updatePathProgress()
 {
-#if VERSION_STRING >= WotLK && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    // 11.x clients take the time offset from the create block and animate the transport themselves
+    // the field starts with 3.x, 11.x clients take the time offset from the create block and animate the transport themselves
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) || WoW::isServerExpansionAtLeast(WoW::Expansion::_TheWarWithin))
+        return;
+
     int16_t pathProgress = -1; // dynamic Path Progress
 
     if (uint32_t transportPeriod = getTransportPeriod())
@@ -843,5 +833,4 @@ void Transporter::updatePathProgress()
 
     // Set Updatemask
     setDynamicPathProgress(pathProgress);
-#endif
 }

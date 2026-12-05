@@ -24,12 +24,10 @@
 #include "Server/WorldSession.h"
 #include "Server/Packets/SmsgConvertRune.h"
 
-void DeathKnight::SendRuneUpdate([[maybe_unused]] uint8_t slot)
+void DeathKnight::SendRuneUpdate(uint8_t slot)
 {
-#if VERSION_STRING > TBC
     AscEmu::Packets::SmsgConvertRune managedPacket(slot, m_runes[slot].type);
     getSession()->sendManagedPacket(managedPacket);
-#endif
 }
 
 uint8_t DeathKnight::GetBaseRuneType(uint8_t slot)

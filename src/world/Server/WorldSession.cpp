@@ -68,10 +68,8 @@ WorldSession::WorldSession(uint32_t id, std::string name, WorldSocket* sock) :
     _accountId(id),
     _accountFlags(0),
     _accountName(name),
-#if VERSION_STRING > TBC
     has_level_55_char(false),
     has_dk(false),
-#endif
     _side(255),
     _logoutTime(0),
     _loggingOut(false),
@@ -85,9 +83,7 @@ WorldSession::WorldSession(uint32_t id, std::string name, WorldSocket* sock) :
     language(0),
     m_muted(0)
 {
-#if VERSION_STRING >= Cata
     isAddonMessageFiltered = false;
-#endif
 
     m_battlePets = std::make_unique<BattlePetCollection>(*this);
     m_accountAchievements = std::make_unique<Achievements::AccountAchievements>(*this);
@@ -1035,9 +1031,14 @@ void WorldSession::registerOpcodeHandler()
     registry.registerOpcode(CMSG_GROUP_INITIATE_ROLE_POLL, &WorldSession::handleGroupInitiateRolePollOpcode, false, false, false, false, true);
 
     // LFG System (WotLK+ Dungeon Finder)
-    // CMSG_SET_LFG_COMMENT is shared with the TBC-only Meeting Stone system below - only route
-    // it here for WotLK, where the modern Dungeon Finder's comment actually gets used.
-    registry.registerOpcode(CMSG_SET_LFG_COMMENT, &WorldSession::handleLfgSetCommentOpcode, false, false, true, false, false);
+    // the 2.x meeting stone and the 3.x dungeon finder share the comment opcode
+    registry.registerOpcode(CMSG_SET_LFG_COMMENT, [](WorldSession& session, WorldPacket& packet)
+    {
+        if (WoW::isServerExpansion(WoW::Expansion::_TBC))
+            session.handleMeetingStoneSetCommentOpcode(packet);
+        else
+            session.handleLfgSetCommentOpcode(packet);
+    }, false, true, true, false, false);
     registry.registerOpcode(CMSG_LFG_JOIN, &WorldSession::handleLfgJoinOpcode, false, false, true, true, true, true, true, true, true, true, true, true);
     registry.registerOpcode(CMSG_LFG_LEAVE, &WorldSession::handleLfgLeaveOpcode, false, false, true, true, true, true, true, true, true, true, true, true);
     registry.registerOpcode(CMSG_SEARCH_LFG_JOIN, &WorldSession::handleLfgSearchOpcode, false, false, true, true, false);
@@ -1063,7 +1064,6 @@ void WorldSession::registerOpcodeHandler()
     // empty logging stub, which is what handleMeetingstoneInfoOpcode replicates. Classic's own
     // group+area-id system is not implemented here and is out of scope for this opcode-warning
     // fix - none of the below is registered for Classic.
-#if VERSION_STRING == TBC
     registry.registerOpcode(CMSG_SET_LOOKING_FOR_GROUP, &WorldSession::handleSetLookingForGroupOpcode, false, true, false, false, false);
     registry.registerOpcode(CMSG_CLEAR_LOOKING_FOR_GROUP, &WorldSession::handleClearLookingForGroupOpcode, false, true, false, false, false);
     registry.registerOpcode(CMSG_SET_LOOKING_FOR_MORE, &WorldSession::handleSetLookingForMoreOpcode, false, true, false, false, false);
@@ -1076,9 +1076,7 @@ void WorldSession::registerOpcodeHandler()
     registry.registerOpcode(CMSG_ACCEPT_LFG_MATCH, &WorldSession::handleAcceptLfgMatchOpcode, false, true, false, false, false);
     registry.registerOpcode(CMSG_DECLINE_LFG_MATCH, &WorldSession::handleDeclineLfgMatchOpcode, false, true, false, false, false);
     registry.registerOpcode(CMSG_CANCEL_PENDING_LFG, &WorldSession::handleCancelPendingLfgOpcode, false, true, false, false, false);
-    registry.registerOpcode(CMSG_SET_LFG_COMMENT, &WorldSession::handleMeetingStoneSetCommentOpcode, false, true, false, false, false);
     registry.registerOpcode(MSG_LOOKING_FOR_GROUP, &WorldSession::handleMsgLookingForGroupOpcode, false, true, false, false, false);
-#endif
 
     // Taxi / NPC Interaction
     registry.registerOpcode(CMSG_ENABLETAXI, &WorldSession::handleEnabletaxiOpcode, false, true, true, true, false, true, true, true, true, true, true, true);

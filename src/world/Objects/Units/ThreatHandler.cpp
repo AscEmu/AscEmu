@@ -91,11 +91,9 @@ bool ThreatReference::shouldBeSuppressed() const
 
 void ThreatReference::updateTauntState(TauntState state)
 {
-#if VERSION_STRING >= TBC
     // Check for SPELL_AURA_MOD_DETAUNT
     if (state < TAUNT_STATE_TAUNT && _victim->hasAuraWithAuraEffect(SPELL_AURA_MOD_DETAUNT))
         state = TAUNT_STATE_DETAUNT;
-#endif
 
     if (state == _taunted)
         return;

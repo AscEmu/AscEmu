@@ -517,7 +517,6 @@ uint32_t GainStat(uint16_t level, uint8_t playerclass, uint8_t Stat)
             }
         }
         break;
-#if VERSION_STRING > TBC
         case DEATHKNIGHT:
         {
             switch (Stat)
@@ -540,8 +539,6 @@ uint32_t GainStat(uint16_t level, uint8_t playerclass, uint8_t Stat)
             }
         }
         break;
-#endif
-#if VERSION_STRING > CATA
         case MONK:
         {
             switch (Stat)
@@ -564,7 +561,6 @@ uint32_t GainStat(uint16_t level, uint8_t playerclass, uint8_t Stat)
             }
         }
         break;
-#endif
     }
     return gain;
 }

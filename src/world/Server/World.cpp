@@ -63,11 +63,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/CharacterBuildUpdater.hpp"
 #include "Management/Conditions/PlayerConditions.hpp"
 #include "Management/Conditions/WorldStateExpressions.hpp"
-
-#if VERSION_STRING >= Cata
 #include "Management/Guild/GuildFinderMgr.hpp"
 #include "Management/BattlePets/BattlePetMgr.hpp"
-#endif
+#include "Server/ClientProtocol.hpp"
 
 WoW::Expansion WoW::g_serverExpansion = COMPILED_EXPANSION;
 
@@ -132,10 +130,11 @@ void World::finalize()
 {
     sLogger.info("WorldLog : ~WorldLog()");
     sWorldPacketLog.finalize();
-#if VERSION_STRING <= Cata  // support MOP
-    sLogger.info("TransportHandler : unload()");
-    sTransportHandler.unload();
-#endif
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        sLogger.info("TransportHandler : unload()");
+        sTransportHandler.unload();
+    }
 
     sLogger.info("TicketMgr : ~TicketMgr()");
     sTicketMgr.finalize();
@@ -768,15 +767,16 @@ bool World::setInitialWorldSettings()
     if (!loadDbcDb2Stores())
         return false;
 
-#if VERSION_STRING < Cata
-    auto localeString = Util::getLanguagesStringFromId(m_dbcLocaleId);
-    if (m_dbcLocaleId == 0)
-        localeString.append("/enUS");
-    else if (m_dbcLocaleId == 10)
-        localeString.append("/ptPT");
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    {
+        auto localeString = Util::getLanguagesStringFromId(m_dbcLocaleId);
+        if (m_dbcLocaleId == 0)
+            localeString.append("/enUS");
+        else if (m_dbcLocaleId == 10)
+            localeString.append("/ptPT");
 
-    sLogger.info("World : Using {} DBC locale", localeString);
-#endif
+        sLogger.info("World : Using {} DBC locale", localeString);
+    }
 
     sTaxiMgr.initialize();
     sChatHandler.initialize();
@@ -807,10 +807,11 @@ bool World::setInitialWorldSettings()
     sLootMgr.initialize();
     sLootMgr.loadLoot();
 
-#if VERSION_STRING >= Mop
-    sLogger.info("World : Loading battle pet data...");
-    sBattlePetMgr.initialize();
-#endif
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        sLogger.info("World : Loading battle pet data...");
+        sBattlePetMgr.initialize();
+    }
 
     loadMySQLTablesByTask();
 
@@ -852,21 +853,19 @@ bool World::setInitialWorldSettings()
     sLfgMgr.LoadRewards();
 
 
-#if VERSION_STRING == TBC
-    // TBC-only Meeting Stone "Looking For Group" matchmaking - unrelated to the WotLK+ LFG
-    // Dungeon Finder initialized just above. Classic's own meeting-stone mechanic is a different,
-    // simpler group+area-id queue that is not implemented.
-    sMeetingStoneQueue.initialize();
-#endif
+    // the meeting stone queue of 2.x, the 1.x queue by group and area is not implemented
+    if (WoW::isServerExpansion(WoW::Expansion::_TBC))
+        sMeetingStoneQueue.initialize();
 
     sGuildMgr.loadGuildDataFromDB();
 
-#if VERSION_STRING >= Cata
-    sGuildMgr.loadGuildXpForLevelFromDB();
-    sGuildMgr.loadGuildRewardsFromDB();
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    {
+        sGuildMgr.loadGuildXpForLevelFromDB();
+        sGuildMgr.loadGuildRewardsFromDB();
 
-    sGuildFinderMgr.loadGuildFinderDataFromDB();
-#endif
+        sGuildFinderMgr.loadGuildFinderDataFromDB();
+    }
 
     mQueueUpdateTimer = settings.server.queueUpdateInterval;
 
@@ -1097,9 +1096,8 @@ void World::loadMySQLTablesByTask()
             sObjectMgr.loadVehicleSeatAddon();
             sObjectMgr.loadWorldStateTemplates();
 
-#if VERSION_STRING > TBC
-            sObjectMgr.loadAchievementRewards();
-#endif
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                sObjectMgr.loadAchievementRewards();
         },
         []{
             sLootMgr.loadAndGenerateLoot(0);

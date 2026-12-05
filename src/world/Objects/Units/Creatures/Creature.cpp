@@ -289,82 +289,79 @@ bool Creature::isTrainingDummy()
     return creature_properties->isTrainingDummy;
 }
 
+// 3.x moved the pvp state out of the unit flags into its own byte
+static bool hasPvpStateByte()
+{
+    return WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+}
+
 bool Creature::isPvpFlagSet() const
 {
-#if VERSION_STRING > TBC
-    return getPvpFlags() & PVP_STATE_FLAG_PVP;
-#else
+    if (hasPvpStateByte())
+        return getPvpFlags() & PVP_STATE_FLAG_PVP;
+
     return getUnitFlags() & UNIT_FLAG_PVP;
-#endif
 }
 
 void Creature::setPvpFlag()
 {
-#if VERSION_STRING > TBC
-    addPvpFlags(PVP_STATE_FLAG_PVP);
-#else
-    addUnitFlags(UNIT_FLAG_PVP);
-#endif
+    if (hasPvpStateByte())
+        addPvpFlags(PVP_STATE_FLAG_PVP);
+    else
+        addUnitFlags(UNIT_FLAG_PVP);
+
     getSummonInterface()->setPvPFlags(true);
 }
 
 void Creature::removePvpFlag()
 {
-#if VERSION_STRING > TBC
-    removePvpFlags(PVP_STATE_FLAG_PVP);
-#else
-    removeUnitFlags(UNIT_FLAG_PVP);
-#endif
+    if (hasPvpStateByte())
+        removePvpFlags(PVP_STATE_FLAG_PVP);
+    else
+        removeUnitFlags(UNIT_FLAG_PVP);
+
     getSummonInterface()->setPvPFlags(false);
 }
 
 bool Creature::isFfaPvpFlagSet() const
 {
-#if VERSION_STRING > TBC
-    return getPvpFlags() & PVP_STATE_FLAG_FFA_PVP;
-#else
-    return false;
-#endif
+    return hasPvpStateByte() && (getPvpFlags() & PVP_STATE_FLAG_FFA_PVP) != 0;
 }
 
 void Creature::setFfaPvpFlag()
 {
-#if VERSION_STRING > TBC
-    addPvpFlags(PVP_STATE_FLAG_FFA_PVP);
-#endif
+    if (hasPvpStateByte())
+        addPvpFlags(PVP_STATE_FLAG_FFA_PVP);
+
     getSummonInterface()->setFFAPvPFlags(true);
 }
 
 void Creature::removeFfaPvpFlag()
 {
-#if VERSION_STRING > TBC
-    removePvpFlags(PVP_STATE_FLAG_FFA_PVP);
-#endif
+    if (hasPvpStateByte())
+        removePvpFlags(PVP_STATE_FLAG_FFA_PVP);
+
     getSummonInterface()->setFFAPvPFlags(false);
 }
 
 bool Creature::isSanctuaryFlagSet() const
 {
-#if VERSION_STRING > TBC
-    return getPvpFlags() & PVP_STATE_FLAG_SANCTUARY;
-#else
-    return false;
-#endif
+    return hasPvpStateByte() && (getPvpFlags() & PVP_STATE_FLAG_SANCTUARY) != 0;
 }
 
 void Creature::setSanctuaryFlag()
 {
-#if VERSION_STRING > TBC
-    addPvpFlags(PVP_STATE_FLAG_SANCTUARY);
-#endif
+    if (hasPvpStateByte())
+        addPvpFlags(PVP_STATE_FLAG_SANCTUARY);
+
     getSummonInterface()->setSanctuaryFlags(true);
 }
 
 void Creature::removeSanctuaryFlag()
 {
-#if VERSION_STRING > TBC
-    removePvpFlags(PVP_STATE_FLAG_SANCTUARY);
-#endif
+    if (hasPvpStateByte())
+        removePvpFlags(PVP_STATE_FLAG_SANCTUARY);
+
     getSummonInterface()->setSanctuaryFlags(false);
 }
 
@@ -499,16 +496,11 @@ void Creature::setDeathState(DeathState s)
 
         setTargetGuid(0);
 
-#if VERSION_STRING >= Mop
-        // Verified against the 5.4.8 client protocol: on death only the NPC
-        // interaction flags (gossip/vendor/trainer/etc.) are cleared here, not the
-        // general unit flags field - clearing UNIT_FIELD_FLAGS here left the Mop
-        // client unable to tell the creature is dead, so it kept offering attack
-        // instead of loot.
-        setNpcFlags(UNIT_NPC_FLAG_NONE);
-#else
-        setUnitFlags(UNIT_NPC_FLAG_NONE);
-#endif
+        // from 5.x on only the npc flags are cleared, the client reads the death from the unit flags
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+            setNpcFlags(UNIT_NPC_FLAG_NONE);
+        else
+            setUnitFlags(UNIT_NPC_FLAG_NONE);
 
         setMountDisplayId(0);
 
@@ -749,11 +741,8 @@ void Creature::updateMovementFlags()
 
     bool isInAir;
 
-#if VERSION_STRING < WotLK
-    isInAir = (G3D::fuzzyGt(GetPositionZ(), ground + GROUND_HEIGHT_TOLERANCE) || G3D::fuzzyLt(GetPositionZ(), ground - GROUND_HEIGHT_TOLERANCE)); // Can be underground too, prevent the falling
-#else
+    // the hover height is 0 before 3.x
     isInAir = (G3D::fuzzyGt(GetPositionZ(), ground + (canHover() ? getHoverHeight() : 0.0f) + GROUND_HEIGHT_TOLERANCE) || G3D::fuzzyLt(GetPositionZ(), ground - GROUND_HEIGHT_TOLERANCE)); // Can be underground too, prevent the falling
-#endif
 
     if (isInAir && !IsFalling())
     {
@@ -1473,10 +1462,8 @@ void Creature::CalcResistance(uint8_t type)
     else
         pos += FlatResistanceMod[type];
 
-#if VERSION_STRING > Classic
     setResistanceBuffModPositive(type, pos);
     setResistanceBuffModNegative(type, neg);
-#endif
 
     int32_t tot = m_baseResistance[type] + pos - neg;
 
@@ -1512,10 +1499,8 @@ void Creature::CalcStat(uint8_t type)
     else
         pos += FlatStatMod[type];
 
-#if VERSION_STRING != Classic
     setPosStat(type, pos);
     setNegStat(type, neg);
-#endif
 
     int32_t tot = m_baseStats[type] + pos - neg;
     setStat(type, tot > 0 ? tot : 0);
@@ -1547,7 +1532,10 @@ void Creature::CalcStat(uint8_t type)
         break;
         case STAT_STAMINA:
         {
-#if VERSION_STRING != Classic
+            // 1.x creatures have no stat modifier fields
+            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+                break;
+
             //Health
             uint32_t hp = getBaseHealth();
             uint32_t stat_bonus = getPosStat(STAT_STAMINA)- getNegStat(STAT_STAMINA);
@@ -1561,13 +1549,11 @@ void Creature::CalcStat(uint8_t type)
             setMaxHealth(res);
             if (getHealth() > getMaxHealth())
                 setHealth(getMaxHealth());
-#endif
         }
         break;
         case STAT_INTELLECT:
         {
-#if VERSION_STRING != Classic
-            if (getPowerType() == POWER_TYPE_MANA)
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && getPowerType() == POWER_TYPE_MANA)
             {
                 uint32_t mana = getBaseMana();
                 uint32_t stat_bonus = getPosStat(STAT_INTELLECT) - getNegStat(STAT_INTELLECT);
@@ -1579,7 +1565,6 @@ void Creature::CalcStat(uint8_t type)
                 if (res < mana) res = mana;
                 setMaxPower(POWER_TYPE_MANA, res);
             }
-#endif
         }
         break;
     }
@@ -1792,9 +1777,7 @@ void Creature::Load(CreatureProperties const* properties_, float x, float y, flo
     setEntry(creature_properties->Id);
     setScale(creature_properties->Scale);
 
-#if VERSION_STRING > TBC
     setHoverHeight(creature_properties->Scale);
-#endif
 
     // a level range row holds the values of its two levels, the creature takes the upper one
     const bool levelRange = CreatureLevelTuning::isScaling(creature_properties);
@@ -1831,11 +1814,9 @@ void Creature::Load(CreatureProperties const* properties_, float x, float y, flo
     setBoundingRadius(creature_properties->BoundingRadius);
     setCombatReach(creature_properties->CombatReach);
 
-#if VERSION_STRING == TBC
-    // Summons are set in Summon::load
+    // Summons are set in Summon::load, only 2.x has the aura limit field
     if (!isSummon())
         setPositiveAuraLimit(POS_AURA_LIMIT_CREATURE);
-#endif
 
     original_emotestate = 0;
 
@@ -2019,9 +2000,7 @@ bool Creature::LoadFromDB(MySQLStructure::CreatureSpawn* spawn, WorldMap* map, b
     setEntry(creature_properties->Id);
     setScale(creature_properties->Scale);
 
-#if VERSION_STRING > TBC
     setHoverHeight(creature_properties->Scale);
-#endif
 
     // a level range row holds the values of its two levels, the creature takes the upper one
     const bool levelRange = CreatureLevelTuning::isScaling(creature_properties);
@@ -2081,11 +2060,9 @@ bool Creature::LoadFromDB(MySQLStructure::CreatureSpawn* spawn, WorldMap* map, b
     setCombatReach(creature_properties->CombatReach);
     original_emotestate = spawn->emote_state;
 
-#if VERSION_STRING == TBC
-    // Summons are set in Summon::load
+    // Summons are set in Summon::load, only 2.x has the aura limit field
     if (!isSummon())
         setPositiveAuraLimit(POS_AURA_LIMIT_CREATURE);
-#endif
 
     // set position
     m_position.changeCoords(spawn->spawnPoint);
@@ -2503,10 +2480,8 @@ void Creature::PrepareForRemove()
         Unit* summoner = getWorldMapUnit(getCreatedByGuid());
         if (summoner != NULL)
         {
-#if VERSION_STRING > TBC
             if (summoner->getCritterGuid() == getGuid())
                 summoner->setCritterGuid(0);
-#endif
 
             if (getCreatedBySpellId() != 0)
                 summoner->removeAllAurasById(getCreatedBySpellId());
@@ -2586,15 +2561,11 @@ void Creature::die(Unit* pAttacker, uint32_t /*damage*/, [[maybe_unused]] uint32
         }
     }
 
-#if VERSION_STRING >= Mop
-    // Broadcast "combat stopped" for the dying creature itself. Pass nullptr, not
-    // "this" - reporting the creature as its own attack victim (attacker == victim)
-    // is not a valid combat state and can make the Mop client's object/index lookups
-    // for the victim guid misbehave (confirmed via a client crash dump).
-    smsg_AttackStop(nullptr);
-#else
-    smsg_AttackStop(this);
-#endif
+    // from 5.x on the dying creature is not reported as its own victim, the client fails on that
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        smsg_AttackStop(nullptr);
+    else
+        smsg_AttackStop(this);
     setHealth(0);
 
     removeAllNonPersistentAuras();
@@ -2686,15 +2657,9 @@ void Creature::die(Unit* pAttacker, uint32_t /*damage*/, [[maybe_unused]] uint32
         // Generate Gold
         loot.generateGold(sMySQLStore.getCreatureProperties(getEntry()), getAIInterface()->getDifficultyType());
 
-#if VERSION_STRING >= Mop
-        // Verified against the real 5.4.8 protocol (Skyfire-Mop's Unit::Kill): unlike the
-        // TAGGED_BY_OTHER/TAPPED_BY_PLAYER bits, U_DYN_FLAG_LOOTABLE is not recomputed per
-        // viewer on every broadcast - it is a persistent flag set once here (if this kill
-        // actually produced loot) and cleared once by the loot-release handler once
-        // everything has been taken (see handleLootReleaseOpcode in LootHandler.cpp).
-        if (!loot.empty())
+        // from 5.x on the lootable flag is set once here and cleared by the loot release handler
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) && !loot.empty())
             setDynamicFlags(getDynamicFlags() | U_DYN_FLAG_LOOTABLE);
-#endif
 
         // Master Looting Ninja Checker
         if (!loot.items.empty() && worldConfig.player.deactivateMasterLootNinja)

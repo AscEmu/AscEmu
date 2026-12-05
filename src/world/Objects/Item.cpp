@@ -61,9 +61,7 @@ Item::~Item()
     {
         m_owner->getItemInterface()->RemoveRefundable(getGuid());
         m_owner->getItemInterface()->removeTemporaryEnchantedItem(this);
-#if VERSION_STRING >= WotLK
         m_owner->getItemInterface()->removeTradeableItem(this);
-#endif
     }
 
     if (IsInWorld())
@@ -901,11 +899,7 @@ void Item::setItemProperties(ItemProperties const* itemProperties) { m_itemPrope
 bool Item::fitsToSpellRequirements(SpellInfo const* spellInfo) const
 {
     const auto itemProperties = getItemProperties();
-#if VERSION_STRING < WotLK
-    const auto isEnchantSpell = spellInfo->hasEffect(SPELL_EFFECT_ENCHANT_ITEM) || spellInfo->hasEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY);
-#else
     const auto isEnchantSpell = spellInfo->hasEffect(SPELL_EFFECT_ENCHANT_ITEM) || spellInfo->hasEffect(SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY) || spellInfo->hasEffect(SPELL_EFFECT_ADD_SOCKET);
-#endif
 
     if (spellInfo->getEquippedItemClass() != -1)
     {
@@ -941,10 +935,12 @@ bool Item::fitsToSpellRequirements(SpellInfo const* spellInfo) const
 
 uint32_t Item::getVisibleEntry() const
 {
-#if VERSION_STRING == Cata
-    if (uint32_t transmogrification = getEnchantmentId(TRANSMOGRIFY_ENCHANTMENT_SLOT))
-        return transmogrification;
-#endif
+    if (WoW::isServerExpansion(WoW::Expansion::_Cata))
+    {
+        if (uint32_t transmogrification = getEnchantmentId(TRANSMOGRIFY_ENCHANTMENT_SLOT))
+            return transmogrification;
+    }
+
     return getEntry();
 }
 
@@ -1428,13 +1424,8 @@ const static uint16_t weap_skills[21] =
     SKILL_FIST_WEAPONS,
     0, // 13
     SKILL_DAGGERS,
-#if VERSION_STRING <= Cata
     SKILL_THROWN,
     SKILL_ASSASSINATION,
-#else
-    0,
-    0,
-#endif
     SKILL_CROSSBOWS,
     SKILL_WANDS,
     SKILL_FISHING
@@ -1450,7 +1441,13 @@ uint16_t Item::getRequiredSkill() const
     if (m_itemProperties->Class == 2)
     {
         if (m_itemProperties->SubClass < 20)  //no skill for fishing
+        {
+            // subclass 16 and 17 have no skill from 5.x on
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) && (m_itemProperties->SubClass == 16 || m_itemProperties->SubClass == 17))
+                return 0;
+
             return weap_skills[m_itemProperties->SubClass];
+        }
     }
 
     return 0;

@@ -146,18 +146,12 @@ namespace PetStableResult
     enum Messages : uint8_t
     {
         NotEnoughMoney                  = 1,
-#if VERSION_STRING >= Cata
-        SlotLocked                      = 3,
-#endif
+        SlotLocked                      = 3,    // 4.x+
         Error                           = 6, // todo: confirm if exists in cata or replaced by 12
         StableSuccess                   = 8,
         UnstableSuccess                 = 9,
         BuySuccess                      = 10,
-#if VERSION_STRING == WotLK
-        ExoticNotAvailable              = 12,
-#elif VERSION_STRING >= Cata
-        ExoticNotAvailable              = 11,
-        InternalError                   = 12,
-#endif
+        ExoticNotAvailable              = 11,   // 3.x+, the 3.x client knows it as 12
+        InternalError                   = 12,   // 4.x+
     };
 }

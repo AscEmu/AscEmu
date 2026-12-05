@@ -983,11 +983,7 @@ bool AIInterface::canOwnerAttackUnit(Unit* pUnit, bool requireVisibility) const
             return false;
     }
 
-#if VERSION_STRING == Classic
-    if (pUnit->hasUnitFlags(UNIT_FLAG_FEIGN_DEATH))
-#else
     if (pUnit->hasUnitFlags(UNIT_FLAG_FEIGN_DEATH) || pUnit->hasUnitFlags2(UNIT_FLAG2_FEIGN_DEATH))
-#endif
     {
         // Guards can detect feign death
         // TODO: other than guards can also detect but its based on chance
@@ -3331,14 +3327,12 @@ void AIInterface::setWayPointToMove(uint32_t waypointId)
 
     switch (waypoint.moveType)
     {
-#if VERSION_STRING >= WotLK
     case WAYPOINT_MOVE_TYPE_LAND:
         init.SetAnimation(ANIMATION_FLAG_GROUND);
         break;
     case WAYPOINT_MOVE_TYPE_TAKEOFF:
         init.SetAnimation(ANIMATION_FLAG_HOVER);
         break;
-#endif
     case WAYPOINT_MOVE_TYPE_RUN:
         init.SetWalk(false);
         break;

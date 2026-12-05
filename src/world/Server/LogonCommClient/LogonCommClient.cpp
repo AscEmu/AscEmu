@@ -38,6 +38,7 @@
 #include "Management/Achievements/AccountAchievements.hpp"
 #include "Management/Achievements/AchievementConverter.hpp"
 #include "LogonCommAchievements.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Server/WorldSession.h"
 #include "Server/WorldSessionLog.hpp"
 #include "Server/WorldSocket.hpp"
@@ -181,9 +182,9 @@ void LogonCommClientSocket::HandleRegister(WorldPacket& recvData)
 
     sLogonCommHandler.addRealmToRealmlistResult(_id, realmlid);
 
-#if VERSION_STRING >= Mop
-    Achievements::sendPendingConversions();
-#endif
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        Achievements::sendPendingConversions();
+
     realm_ids.insert(realmlid);
 }
 
@@ -734,10 +735,11 @@ void LogonCommClientSocket::HandleBattlePetResult(WorldPacket& recvData)
         return;
     }
 
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return;
+
     if (WorldSession* session = sWorld.getSessionByAccountId(accountId))
         session->getBattlePets().onLoaded(std::move(pets), std::move(slots));
-#endif
 }
 
 void LogonCommClientSocket::HandleBattlePetAddResult(WorldPacket& recvData)
@@ -753,10 +755,11 @@ void LogonCommClientSocket::HandleBattlePetAddResult(WorldPacket& recvData)
         return;
     }
 
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return;
+
     if (WorldSession* session = sWorld.getSessionByAccountId(accountId))
         session->getBattlePets().onAddResult(result, std::move(pet));
-#endif
 }
 
 void LogonCommClientSocket::HandleAchievementResult(WorldPacket& recvData)
@@ -773,8 +776,9 @@ void LogonCommClientSocket::HandleAchievementResult(WorldPacket& recvData)
         return;
     }
 
-#if VERSION_STRING >= Mop
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return;
+
     if (WorldSession* session = sWorld.getSessionByAccountId(accountId))
         session->getAccountAchievements().onLoaded(std::move(achievements), std::move(criteria));
-#endif
 }

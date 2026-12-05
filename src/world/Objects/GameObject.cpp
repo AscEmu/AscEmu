@@ -658,33 +658,35 @@ bool GameObject::create(uint32_t entry, WorldMap* map, uint32_t phase, LocationV
 
     setLocalRotation(rotation.x, rotation.y, rotation.z, rotation.w);
 
-#if VERSION_STRING > TBC
-    MySQLStructure::GameObjectSpawnExtra const* gameObjectAddon = sMySQLStore.getGameObjectExtra(getSpawnId());
-
-    // For most of gameobjects is (0, 0, 0, 1) quaternion, there are only some transports with not standard rotation
-    QuaternionData parentRotation;
-    if (gameObjectAddon)
-        parentRotation = gameObjectAddon->parentRotation;
-
-    setParentRotation(parentRotation);
-#else
-    setField<float>(GameObjectField::Rotation, rotation.x, 0);
-    setField<float>(GameObjectField::Rotation, rotation.y, 1);
-
-    setField<float>(GameObjectField::O, position.o);
-
-    float rotationZ = rotation.z;
-    float rotationW = rotation.w;
-    if (rotationZ == 0.0f && rotationW == 0.0f)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
-        rotationZ = sin(position.o / 2);
-        rotationW = cos(position.o / 2);
+        MySQLStructure::GameObjectSpawnExtra const* gameObjectAddon = sMySQLStore.getGameObjectExtra(getSpawnId());
+
+        // For most of gameobjects is (0, 0, 0, 1) quaternion, there are only some transports with not standard rotation
+        QuaternionData parentRotation;
+        if (gameObjectAddon)
+            parentRotation = gameObjectAddon->parentRotation;
+
+        setParentRotation(parentRotation);
     }
+    else
+    {
+        setField<float>(GameObjectField::Rotation, rotation.x, 0);
+        setField<float>(GameObjectField::Rotation, rotation.y, 1);
 
-    setField<float>(GameObjectField::Rotation, rotationZ, 2);
-    setField<float>(GameObjectField::Rotation, rotationW, 3);
+        setField<float>(GameObjectField::O, position.o);
 
-#endif
+        float rotationZ = rotation.z;
+        float rotationW = rotation.w;
+        if (rotationZ == 0.0f && rotationW == 0.0f)
+        {
+            rotationZ = sin(position.o / 2);
+            rotationW = cos(position.o / 2);
+        }
+
+        setField<float>(GameObjectField::Rotation, rotationZ, 2);
+        setField<float>(GameObjectField::Rotation, rotationW, 3);
+    }
 
     setScale(gameobject_properties->size);
     SetFaction(0);
@@ -763,18 +765,10 @@ bool GameObject::create(uint32_t entry, WorldMap* map, uint32_t phase, LocationV
 
 void GameObject::setLocalRotation(float qx, float qy, float qz, float qw)
 {
-#if VERSION_STRING > TBC
-    G3D::Quat rotation(qx, qy, qz, qw);
-    rotation.unitize();
-    m_localRotation.x = rotation.x;
-    m_localRotation.y = rotation.y;
-    m_localRotation.z = rotation.z;
-    m_localRotation.w = rotation.w;
-    updatePackedRotation();
-#else
     G3D::Quat rotation(qx, qy, qz, qw);
 
-    if (qz == 0 && qw == 0)
+    // before 3.x an empty rotation follows the orientation
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && qz == 0 && qw == 0)
         rotation = G3D::Quat::fromAxisAngleRotation(G3D::Vector3::unitZ(), GetOrientation());
 
     rotation.unitize();
@@ -783,7 +777,6 @@ void GameObject::setLocalRotation(float qx, float qy, float qz, float qw)
     m_localRotation.z = rotation.z;
     m_localRotation.w = rotation.w;
     updatePackedRotation();
-#endif
 }
 
 void GameObject::setLocalRotationAngles(float z_rot, float y_rot, float x_rot)
@@ -821,29 +814,34 @@ void GameObject::setCreateBits(UpdateMask* updateMask, Player* target) const
     for (uint8_t i = 0; i < Version::fieldCount(GameObjectField::Rotation); ++i)
         updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Rotation) + i);
 
-#if VERSION_STRING < WotLK
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::State));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::X));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Y));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Z));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::O));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Dynamic));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Type));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::ArtKit));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::AnimationProgress));
-#elif VERSION_STRING < Mop
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Dynamic));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes1));
-#else
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes1));
-    updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes2));
-#endif
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::State));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::X));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Y));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Z));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::O));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Dynamic));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Type));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::ArtKit));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::AnimationProgress));
+    }
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Dynamic));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes1));
+    }
+    else
+    {
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::FactionTemplate));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Level));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes1));
+        updateMask->SetBit(Version::layouts().gameObject.index(GameObjectField::Bytes2));
+    }
 }
 
 void GameObject::updatePackedRotation()
@@ -860,12 +858,14 @@ void GameObject::updatePackedRotation()
     int64_t z = int32_t(m_localRotation.z * PACK_YZ) * w_sign & PACK_YZ_MASK;
     m_packedRotation = z | (y << 21) | (x << 42);
 
-#if VERSION_STRING <= TBC
-    setField<float>(GameObjectField::Rotation, m_localRotation.x, 0);
-    setField<float>(GameObjectField::Rotation, m_localRotation.y, 1);
-    setField<float>(GameObjectField::Rotation, m_localRotation.z, 2);
-    setField<float>(GameObjectField::Rotation, m_localRotation.w, 3);
-#endif
+    // before 3.x the rotation field holds the local rotation
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
+        setField<float>(GameObjectField::Rotation, m_localRotation.x, 0);
+        setField<float>(GameObjectField::Rotation, m_localRotation.y, 1);
+        setField<float>(GameObjectField::Rotation, m_localRotation.z, 2);
+        setField<float>(GameObjectField::Rotation, m_localRotation.w, 3);
+    }
 }
 
 void GameObject::setLootState(LootState state, Unit* unit)
@@ -918,16 +918,8 @@ uint32_t GameObject::getTransportPeriod() const
     if (getGOValue()->AnimationInfo)
         return getGOValue()->AnimationInfo->TotalTime;
 
-#if VERSION_STRING >= Cata
-    // Not every legacy transport has a TransportAnimation.dbc entry - plain elevators
-    // without one fall back to the "pause" value from gameobject_template (stored in the
-    // level field at spawn, see setLevel(gameobject_properties->transport.pause) in
-    // GameObject::_internalInit()), matching the real (Cata+) client's GetTransportPeriod().
-    // - so this stays Cata+ only.
-    return getLevel();
-#else
-    return 0;
-#endif
+    // from 4.x on a transport without animation data uses the pause value kept in the level field
+    return WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) ? getLevel() : 0;
 }
 
 std::vector<uint32_t> GameObject::getTransportStopFrames() const
@@ -2120,43 +2112,29 @@ void GameObject_Transport::_internalUpdateOnState(unsigned long timeDiff)
     switch (m_lootState)
     {
         case GO_NOT_READY:
-#if VERSION_STRING >= Mop
         {
-            (void)timeDiff;
-            // Minimal fix: continuously wrap elapsed time into the animation's period so
-            // the transport actually advances along its path. The previous getState() ==
-            // GO_STATE_CLOSED gate checked the wrong state values entirely - the real Mop
-            // client drives legacy transports off dedicated GO_STATE_TRANSPORT_ACTIVE(24)/
-            // GO_STATE_TRANSPORT_STOPPED(25) states that don't exist,
-            // so PathProgress effectively never advanced before this.
-            // This does not yet replicate the real client's pause-time/waypoint-hold
-            // interpolation - transports with scripted stops will just loop continuously
-            // instead of pausing at them.
-            const uint32_t period = getTransportPeriod();
-            if (period == 0)
-                break;
-
-            m_goValue.PathProgress = Util::getMSTime() % period;
-
-            // m_goValue.PathProgress is a plain struct member - changing it alone does not
-            // mark anything dirty, so nearby clients never receive the update after the
-            // initial spawn. Sync it out through the dynamic path-progress field (the real
-            // client's ongoing sync mechanism, per reference so periodic broadcasts
-            // actually go out as this advances.
-#if VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-            // 11.x clients take the progress from the create block and animate it themselves
-            setDynamicPathProgress(static_cast<int16_t>((static_cast<uint64_t>(m_goValue.PathProgress) * 32767) / period));
-#endif
-        }
-#else
-            if (!m_goValue.AnimationInfo)
-                break;
-
-            if (getState() == GO_STATE_CLOSED)
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
             {
-                m_goValue.PathProgress += timeDiff;
+                // the elapsed time wraps into the period of the path, stops on the path are not held yet
+                const uint32_t period = getTransportPeriod();
+                if (period == 0)
+                    break;
+
+                m_goValue.PathProgress = Util::getMSTime() % period;
+
+                // the progress field keeps the clients in step, 11.x clients animate from the create block themselves
+                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TheWarWithin))
+                    setDynamicPathProgress(static_cast<int16_t>((static_cast<uint64_t>(m_goValue.PathProgress) * 32767) / period));
             }
-#endif
+            else
+            {
+                if (!m_goValue.AnimationInfo)
+                    break;
+
+                if (getState() == GO_STATE_CLOSED)
+                    m_goValue.PathProgress += timeDiff;
+            }
+        }
             break;
         default:
             break;
@@ -2654,7 +2632,10 @@ void GameObject_BarberChair::onUse(Player* player)
     if (!isUseable())
         return;
 
-#if VERSION_STRING > TBC
+    // the barber shop starts with 3.x
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     //parameter_0 defines the height!
     player->safeTeleport(player->GetMapId(), player->GetInstanceID(), GetPositionNC());
     player->updateSpeed();
@@ -2664,7 +2645,6 @@ void GameObject_BarberChair::onUse(Player* player)
     player->getSession()->sendManagedPacket(managedPacket);
 
     player->setStandState(STANDSTATE_SIT_HIGH_CHAIR);
-#endif
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -2730,12 +2710,14 @@ void GameObject_Destructible::Damage(uint32_t damage, uint64_t AttackerGUID, uin
     setDestructibleState(newState, false);
 }
 
-void GameObject_Destructible::SendDamagePacket([[maybe_unused]] uint32_t damage, [[maybe_unused]] uint64_t AttackerGUID, [[maybe_unused]] uint64_t ControllerGUID, [[maybe_unused]] uint32_t SpellID)
+void GameObject_Destructible::SendDamagePacket(uint32_t damage, uint64_t AttackerGUID, uint64_t ControllerGUID, uint32_t SpellID)
 {
-#if VERSION_STRING > TBC
+    // destructible buildings start with 3.x
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     SmsgDestructibleBuildingDamage sendPacket(GetNewGUID(), AttackerGUID, ControllerGUID, damage, SpellID);
     PacketBroadcast::sendToSet(*this, sendPacket);
-#endif
 }
 
 void GameObject_Destructible::Rebuild()

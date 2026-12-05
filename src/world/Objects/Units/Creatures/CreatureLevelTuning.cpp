@@ -10,18 +10,14 @@ This file is released under the MIT license. See README-MIT for more information
 #include "CreatureDefines.hpp"
 #include "Objects/Units/Players/Player.hpp"
 #include "Objects/Units/Unit.hpp"
+#include "Server/ClientProtocol.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 bool CreatureLevelTuning::isScaling(CreatureProperties const* properties)
 {
-#if VERSION_STRING >= Legion
-    return properties != nullptr && properties->MinLevel < properties->MaxLevel;
-#else
-    (void)properties;
-    return false;
-#endif
+    return WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion) && properties != nullptr && properties->MinLevel < properties->MaxLevel;
 }
 
 bool CreatureLevelTuning::isScaling(Creature const* creature)

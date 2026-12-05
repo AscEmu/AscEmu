@@ -31,7 +31,12 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            packet << result;
+            // the 3.x client has the exotic pet result one value later
+            if (m_protocol.expansion == WoW::Expansion::_WotLK && result == 11)
+                packet << uint8_t(12);
+            else
+                packet << result;
+
             return true;
         }
 

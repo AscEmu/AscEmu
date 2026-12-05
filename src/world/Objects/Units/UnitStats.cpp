@@ -4,6 +4,7 @@ This file is released under the MIT license. See README-MIT for more information
 */
 
 #include "Unit.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Server/World.h"
 
 //\ brief: This file includes all (rewritten and confirmed) stat calculations for units
@@ -19,13 +20,11 @@ static float_t getConfigRateFor(Unit const* unit, WorldConfigRates rate)
 
 void Unit::updateEnergyRegeneration([[maybe_unused]]bool initialUpdate/* = false*/)
 {
-#if VERSION_STRING >= TBC
     // Patch 2.2.0: "Any effect which triggers a change in your rate of power regeneration (Mana, Rage, Energy, Focus)
     // will now cause an immediate reward of some power at the old rate of increase, and then begin new "ticks" of power at the new rate approximately 2 seconds later.
     // This was done to improve functionality of abilities such as Evocation and Innervate so that they did not have wasted "ticks"."
-    if (!initialUpdate && isAlive())
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && !initialUpdate && isAlive())
         _regeneratePowersAtRegenUpdate(POWER_TYPE_ENERGY);
-#endif
 
     // Base gain is 10 energy per second
     float_t amount = 10.0f;
@@ -44,21 +43,14 @@ void Unit::updateEnergyRegeneration([[maybe_unused]]bool initialUpdate/* = false
 
 void Unit::updateFocusRegeneration([[maybe_unused]]bool initialUpdate/* = false*/)
 {
-#if VERSION_STRING >= TBC
     // Patch 2.2.0: "Any effect which triggers a change in your rate of power regeneration (Mana, Rage, Energy, Focus)
     // will now cause an immediate reward of some power at the old rate of increase, and then begin new "ticks" of power at the new rate approximately 2 seconds later.
     // This was done to improve functionality of abilities such as Evocation and Innervate so that they did not have wasted "ticks"."
-    if (!initialUpdate && isAlive())
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && !initialUpdate && isAlive())
         _regeneratePowersAtRegenUpdate(POWER_TYPE_FOCUS);
-#endif
 
-#if VERSION_STRING < WotLK
-    // Base gain is 6 focus per second
-    const float_t base = 6.0f;
-#else
-    // Base gain is 5 focus per second
-    const float_t base = 5.0f;
-#endif
+    // Base gain is 6 focus per second, 5 from 3.x on
+    const float_t base = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? 5.0f : 6.0f;
     auto amount = base;
     // Flat values are per 5 seconds
     amount += getTotalFloatDamageForAuraEffectByMiscValue(SPELL_AURA_MOD_POWER_REGEN, POWER_TYPE_FOCUS) / 5.0f;

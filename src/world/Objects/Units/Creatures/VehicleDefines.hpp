@@ -19,7 +19,6 @@ enum class VehiclePower : uint32_t
     OOZE                = 121,
     BLOOD               = 141,
     WRATH               = 142,
-#if VERSION_STRING >= Mop
     ARCANE_ENERGY       = 143,
     LIFE_ENERGY         = 144,
     SUN_ENERGY          = 145,
@@ -57,7 +56,6 @@ enum class VehiclePower : uint32_t
     RESONANCE           = 201,
     SHA_ENERGY          = 203,
     FOOD                = 206
-#endif
 };
 
 enum VehicleStatus

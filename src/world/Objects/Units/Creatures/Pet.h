@@ -110,10 +110,8 @@ public:
     PetCommands getPetAction() const;
 
     // Hunter pet related
-#if VERSION_STRING < Cata
     HappinessStates getHappinessState() const;
     float_t getHappinessDamageMod() const;
-#endif
     uint8_t getPetDiet() const;
 
 private:
@@ -135,9 +133,7 @@ private:
     bool m_isScheduledForTemporaryUnsummon = false;
 
     // Hunter pet related
-#if VERSION_STRING < Cata
     uint16_t m_happinessTimer = PET_HAPPINESS_UPDATE_TIMER;
-#endif
     uint8_t m_petDiet = PET_FOOD_NONE;
 
 public:
