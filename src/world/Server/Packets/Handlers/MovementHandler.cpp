@@ -88,9 +88,12 @@ void WorldSession::handleSetActiveMoverOpcode(WorldPacket& recvPacket)
     if (srlPacket.guid == m_MoverWoWGuid.getRawGuid())
         return;
 
-#if VERSION_STRING < Cata
-    #if VERSION_STRING > TBC
-    if (_player->getCharmGuid() != srlPacket.guid.getRawGuid() && _player->getGuid() != srlPacket.guid.getRawGuid())
+    // 4.x and later only confirm the mover the server has set
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        return;
+
+    // 3.x: the mover is the player, its charm or its vehicle
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && _player->getCharmGuid() != srlPacket.guid.getRawGuid() && _player->getGuid() != srlPacket.guid.getRawGuid())
     {
         auto bad_packet = true;
         if (const auto vehicle = _player->getVehicle())
@@ -101,13 +104,11 @@ void WorldSession::handleSetActiveMoverOpcode(WorldPacket& recvPacket)
         if (bad_packet)
             return;
     }
-    #endif
 
     if (srlPacket.guid.getRawGuid() == 0)
         m_MoverWoWGuid.init(_player->getGuid());
     else
         m_MoverWoWGuid = srlPacket.guid;
-#endif
 }
 
 // Client tells us it skipped `timeSkipped` ms of its own movement clock (e.g. after a lag spike),
@@ -280,11 +281,9 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
     sessionMovementInfo = movementInfo;
 
     // Zyres: now we have the data from the movement packet. Check out if we are the mover, otherwise stop processing
-#if VERSION_STRING > TBC
-    // wotlk check
-    if (sessionMovementInfo.guid != mover->getGuid())
+    // the movement packet names its mover from 3.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && sessionMovementInfo.guid != mover->getGuid())
         return;
-#endif
 
     //////////////////////////////////////////////////////////////////////////////////////////
     /// out of bounds check

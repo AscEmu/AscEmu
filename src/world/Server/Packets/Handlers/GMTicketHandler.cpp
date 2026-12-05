@@ -28,9 +28,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/CmsgGmSurveySubmit.h"
 #include "Server/Packets/SmsgGmResponseReceived.h"
 
-#if VERSION_STRING > WotLK
 #include <zlib.h>
-#endif
 
 using namespace AscEmu::Packets;
 
@@ -93,9 +91,8 @@ void WorldSession::handleGMSurveySubmitOpcode(WorldPacket& recvPacket)
         _player->getName(), next_survey_id);
 }
 
-void WorldSession::handleReportLag([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleReportLag(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgGmReportLag srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -107,8 +104,6 @@ void WorldSession::handleReportLag([[maybe_unused]] WorldPacket& recvPacket)
 
         sLogger.debug("Player {} has reported a lagreport with Type: {} on Map: {}", _player->getName(), srlPacket.lagType, srlPacket.mapId);
     }
-
-#endif
 }
 
 void WorldSession::handleGMTicketUpdateOpcode(WorldPacket& recvPacket)
@@ -194,9 +189,7 @@ void WorldSession::handleGMTicketCreateOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING > WotLK
-
-    // chatLog
+    // chatLog, sent by 4.x and later
     std::string chatLog;
     if (srlPacket.ticketCount && srlPacket.decompressedSize && srlPacket.decompressedSize < 0xFFFF)
     {
@@ -218,7 +211,6 @@ void WorldSession::handleGMTicketCreateOpcode(WorldPacket& recvPacket)
 
         recvPacket.rfinish();
     }
-#endif  
 
     // Remove pending tickets
     sTicketMgr.removeGMTicketByPlayer(_player->getGuid());
@@ -268,13 +260,11 @@ void WorldSession::handleGMTicketGetTicketOpcode(WorldPacket& /*recvPacket*/)
             SmsgGmTicketGetTicket managedPacket(GMTCurrentTicketFound, ticket->message, 0, ticket->guid, ticket->timestamp, ticket->comment, oldestAge);
             sendManagedPacket(managedPacket);
         }
-#if VERSION_STRING > WotLK
-        else
+        else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
         {
             SmsgGmResponseReceived managedPacket(uint32_t(ticket->guid), ticket->message, ticket->comment);
             sendManagedPacket(managedPacket);
         }
-#endif
     }
     else
     {

@@ -168,9 +168,8 @@ void WorldSession::handleTaxiQueryAvaibleNodesOpcode(WorldPacket& recvPacket)
     sendTaxiMenu(unit);
 }
 
-void WorldSession::handleEnabletaxiOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleEnabletaxiOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgEnabletaxi srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -191,7 +190,6 @@ void WorldSession::handleEnabletaxiOpcode([[maybe_unused]] WorldPacket& recvPack
 
     // known taxi node case
     sendTaxiMenu(unit);
-#endif
 }
 
 void WorldSession::handleActivateTaxiOpcode(WorldPacket& recvPacket)

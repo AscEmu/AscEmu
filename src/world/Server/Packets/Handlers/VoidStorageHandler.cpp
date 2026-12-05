@@ -24,17 +24,14 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-void WorldSession::sendVoidStorageTransferResult([[maybe_unused]] uint8_t result)
+void WorldSession::sendVoidStorageTransferResult(uint8_t result)
 {
-#if VERSION_STRING >= Cata
     SmsgVoidTransferResult managedPacket{ uint32_t(result) };
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleVoidStorageUnlock([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleVoidStorageUnlock(WorldPacket& recvData)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_VOID_STORAGE_UNLOCK.");
 
     Player* player = GetPlayer();
@@ -67,12 +64,10 @@ void WorldSession::handleVoidStorageUnlock([[maybe_unused]] WorldPacket& recvDat
 
     player->modCoinage(-int64_t(VOID_STORAGE_UNLOCK));
     player->unlockVoidStorage();
-#endif
 }
 
-void WorldSession::handleVoidStorageQuery([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleVoidStorageQuery(WorldPacket& recvData)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_VOID_STORAGE_QUERY.");
     Player* player = GetPlayer();
 
@@ -104,12 +99,10 @@ void WorldSession::handleVoidStorageQuery([[maybe_unused]] WorldPacket& recvData
 
     SmsgVoidStorageContents managedPacket(player);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleVoidStorageTransfer([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleVoidStorageTransfer(WorldPacket& recvData)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_VOID_STORAGE_TRANSFER.");
     Player* player = GetPlayer();
 
@@ -227,12 +220,10 @@ void WorldSession::handleVoidStorageTransfer([[maybe_unused]] WorldPacket& recvD
     sendVoidStorageTransferResult(VOID_TRANSFER_ERROR_NO_ERROR);
 
     player->saveVoidStorage();
-#endif
 }
 
-void WorldSession::handleVoidSwapItem([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleVoidSwapItem(WorldPacket& recvData)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_VOID_SWAP_ITEM.");
 
     Player* player = GetPlayer();
@@ -288,6 +279,5 @@ void WorldSession::handleVoidSwapItem([[maybe_unused]] WorldPacket& recvData)
     sendManagedPacket(managedPacket);
 
     player->saveVoidStorage();
-#endif
 }
 

@@ -1625,7 +1625,6 @@ private:
     //Wallclimb
     //Itemstacking (spell/attack power stacking)
 
-#if VERSION_STRING > WotLK
     /////////////////////////////////////////////////////////////////////////////////////////
     // Void Storage
 public:
@@ -1648,7 +1647,6 @@ public:
 
 private:
     std::array<std::unique_ptr<VoidStorageItem>, VOID_STORAGE_MAX_SLOT> _voidStorageItems;
-#endif
 
 public:
     VoidStorageItem* getVoidStorageItem(uint8_t slot) const;

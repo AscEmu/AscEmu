@@ -329,20 +329,16 @@ void WorldSession::handleAcceptTrade(WorldPacket& /*recvPacket*/)
         {
             tradeItem->setGiftCreatorGuid(_player->getGuid());
             // TODO: what about temp enchantments and refundable items since old owner has pointers to the item
-#if VERSION_STRING >= WotLK
             if (tradeItem->hasFlags(ITEM_FLAG_BOP_TRADEABLE))
                 _player->getItemInterface()->removeTradeableItem(tradeItem);
-#endif
 
             tradeItems[i] = _player->getItemInterface()->SafeRemoveAndRetreiveItemByGuid(tradeItem->getGuid(), true);
         }
         if (auto* const targetTradeItem = targetTradeData->getTradeItem(static_cast<TradeSlots>(i)))
         {
             targetTradeItem->setGiftCreatorGuid(tradeTarget->getGuid());
-#if VERSION_STRING >= WotLK
             if (targetTradeItem->hasFlags(ITEM_FLAG_BOP_TRADEABLE))
                 tradeTarget->getItemInterface()->removeTradeableItem(targetTradeItem);
-#endif
 
             targetTradeItems[i] = tradeTarget->getItemInterface()->SafeRemoveAndRetreiveItemByGuid(targetTradeItem->getGuid(), true);
         }
@@ -354,20 +350,16 @@ void WorldSession::handleAcceptTrade(WorldPacket& /*recvPacket*/)
         if (tradeItems[i] != nullptr)
         {
             tradeItems[i]->setOwner(tradeTarget);
-#if VERSION_STRING >= WotLK
             if (tradeItems[i]->hasFlags(ITEM_FLAG_BOP_TRADEABLE))
                 tradeTarget->getItemInterface()->addTradeableItem(tradeItems[i].get());
-#endif
 
             tradeTarget->getItemInterface()->AddItemToFreeSlot(std::move(tradeItems[i]));
         }
         if (targetTradeItems[i] != nullptr)
         {
             targetTradeItems[i]->setOwner(_player);
-#if VERSION_STRING >= WotLK
             if (targetTradeItems[i]->hasFlags(ITEM_FLAG_BOP_TRADEABLE))
                 _player->getItemInterface()->addTradeableItem(targetTradeItems[i].get());
-#endif
 
             _player->getItemInterface()->AddItemToFreeSlot(std::move(targetTradeItems[i]));
         }

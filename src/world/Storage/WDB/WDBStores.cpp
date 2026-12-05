@@ -2142,12 +2142,10 @@ uint32_t getTalentTabInspectBitSize(uint32_t talentTabId)
     return itr != InspectTalentTabSize.end() ? itr->second : 0;
 }
 
-#if VERSION_STRING >= Mop
 uint32_t const* getClassSpecializations(uint8_t playerClass)
 {
     return ClassSpecializationTabs[playerClass];
 }
-#endif
 
 uint32_t getLiquidFlags(uint32_t liquidType)
 {

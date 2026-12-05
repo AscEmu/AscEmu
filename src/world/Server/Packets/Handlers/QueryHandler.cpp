@@ -173,7 +173,7 @@ void WorldSession::handleQueryTimeOpcode(WorldPacket& /*recvPacket*/)
     sendManagedPacket(responsePacket);
 }
 
-void WorldSession::handleAchievmentQueryOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleAchievmentQueryOpcode(WorldPacket& recvPacket)
 {
     CmsgInspectAchievements srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
@@ -183,11 +183,11 @@ void WorldSession::handleAchievmentQueryOpcode([[maybe_unused]] WorldPacket& rec
     if (player == nullptr)
         return;
 
-#if VERSION_STRING >= Cata
-    player->getAchievementMgr()->sendRespondInspectAchievements(_player);
-#elif VERSION_STRING == WotLK
-    player->getAchievementMgr()->sendAllAchievementData(_player);
-#endif
+    // 3.x gets the whole achievement data as answer
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        player->getAchievementMgr()->sendRespondInspectAchievements(_player);
+    else
+        player->getAchievementMgr()->sendAllAchievementData(_player);
 }
 
 void WorldSession::handleInrangeQuestgiverQuery(WorldPacket& /*recvPacket*/)

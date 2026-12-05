@@ -394,9 +394,7 @@ public:
     uint32_t generateCreatureSpawnId();
     uint32_t generateGameObjectSpawnId();
     uint32_t generateItemPageEntry();
-#if VERSION_STRING > WotLK
     uint64_t generateVoidStorageItemId();
-#endif
 
 private:
     std::unordered_map<uint32_t, std::unique_ptr<std::vector<TrainerSpell>>> m_trainerSpellSet;
@@ -428,9 +426,7 @@ protected:
     std::atomic<unsigned long> m_hiPetGuid = 0;
     std::atomic<unsigned long> m_hiArenaTeamId = 0;
     std::atomic<unsigned long> m_hiPlayerGuid = 1;
-#if VERSION_STRING > WotLK
     std::atomic<unsigned long> m_voidItemId = 1;
-#endif
 };
 
 #define sObjectMgr ObjectMgr::getInstance()

@@ -343,9 +343,7 @@ Player::Player(uint32_t guid) :
     m_explorationTimer = Util::getMSTime();
 
     std::fill(m_questlog.begin(), m_questlog.end(), nullptr);
-#if VERSION_STRING >= Cata
     std::fill(_voidStorageItems.begin(), _voidStorageItems.end(), nullptr);
-#endif
 
     // Override initialization from Unit class
     getThreatManager().initialize();
@@ -6341,7 +6339,6 @@ PlayerTraits& Player::getTraits() { return *m_traits; }
 uint32_t Player::getCurrentSpecId() const { return getField<uint32_t>(PlayerField::CurrentSpecId); }
 void Player::setCurrentSpecId(uint32_t specializationId) { setField<uint32_t>(PlayerField::CurrentSpecId, specializationId); }
 
-#if VERSION_STRING >= Mop
 void Player::setPrimaryTalentSpecialization(uint32_t specializationTabId)
 {
     if (specializationTabId >= 4)
@@ -6363,7 +6360,6 @@ void Player::setPrimaryTalentSpecialization(uint32_t specializationTabId)
     sendTalentsInfo();
     saveToDB(false);
 }
-#endif
 
 void Player::resetTalents()
 {
@@ -10604,7 +10600,6 @@ void Player::handleInitActiveMoverComplete(uint32_t clientTicks)
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Void Storage
-#if VERSION_STRING > WotLK
 void Player::loadVoidStorage()
 {
     auto result = CharacterDatabase.query("SELECT itemid, itemEntry, slot, creatorGuid, randomProperty, suffixFactor FROM character_void_storage WHERE playerGuid = %u", getGuidLow());
@@ -10780,9 +10775,6 @@ VoidStorageItem* Player::getVoidStorageItem(uint64_t id, uint8_t& slot) const
 
     return nullptr;
 }
-#else
-VoidStorageItem* Player::getVoidStorageItem([[maybe_unused]]uint8_t slot) const { return nullptr; }
-#endif
 
 /////////////////////////////////////////////////////////////////////////////////////////
 // Taxi
@@ -15605,9 +15597,9 @@ void Player::loadFromDBProc(QueryResultVector& results)
     m_cufProfiles->loadFromDB(results[PlayerQuery::CufProfiles].result.get());
 #endif
 
-#if VERSION_STRING > WotLK
-    loadVoidStorage();
-#endif
+    // void storage came with 4.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        loadVoidStorage();
 
     m_mailBox->Load(results[PlayerQuery::Mailbox].result.get());
 

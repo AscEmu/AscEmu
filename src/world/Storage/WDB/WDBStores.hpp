@@ -333,9 +333,7 @@ uint32_t const* getTalentTabPages(uint8_t playerClass);
 uint32_t getTalentInspectBitPosInTab(uint32_t talentId);
 uint32_t getTalentTabInspectBitSize(uint32_t talentTabId);
 
-#if VERSION_STRING >= Mop
 uint32_t const* getClassSpecializations(uint8_t playerClass);
-#endif
 
 uint32_t getLiquidFlags(uint32_t liquidId);
 

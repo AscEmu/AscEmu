@@ -35,9 +35,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/CmsgGroupRaidConvert.h"
 #include "Server/PacketBroadcast.hpp"
 
-#if VERSION_STRING >= Cata
 #include "Server/Packets/SmsgGroupList.h"
-#endif
 
 #include "Server/Packets/CmsgMinimapPing.h"
 #include "Server/Packets/SmsgMinimapPing.h"
@@ -55,12 +53,11 @@ This file is released under the MIT license. See README-MIT for more information
 using namespace AscEmu::Packets;
 
 
-void WorldSession::sendEmptyGroupList([[maybe_unused]] Player* player)
+void WorldSession::sendEmptyGroupList(Player* player)
 {
-#if VERSION_STRING >= Cata
+    // 4.x and later, the callers decide
     SmsgGroupList managedPacket;
     player->getSession()->sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleGroupInviteResponseOpcode(WorldPacket& recvPacket)
@@ -68,8 +65,6 @@ void WorldSession::handleGroupInviteResponseOpcode(WorldPacket& recvPacket)
     CmsgGroupInviteResponse srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
-
-#if VERSION_STRING >= Cata
 
     if (srlPacket.isAccepted)
     {
@@ -112,7 +107,6 @@ void WorldSession::handleGroupInviteResponseOpcode(WorldPacket& recvPacket)
         SmsgGroupDecline declinePacket(_player->getName());
         group_inviter->getSession()->sendManagedPacket(declinePacket);
     }
-#endif
 }
 
 void WorldSession::handleGroupSetRolesOpcode(WorldPacket& recvPacket)
@@ -133,19 +127,16 @@ void WorldSession::handleGroupSetRolesOpcode(WorldPacket& recvPacket)
 
 void WorldSession::handleGroupRequestJoinUpdatesOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
     auto group = _player->getGroup();
     if (group != nullptr)
     {
         SmsgRealGroupUpdate managedPacket(uint8_t(group->getGroupType()), uint32_t(group->GetMembersCount()));
         sendManagedPacket(managedPacket);
     }
-#endif
 }
 
-void WorldSession::handleGroupRoleCheckBeginOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleGroupRoleCheckBeginOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
     auto group = _player->getGroup();
     if (!group)
         return;
@@ -160,7 +151,6 @@ void WorldSession::handleGroupRoleCheckBeginOpcode([[maybe_unused]] WorldPacket&
         SmsgRoleCheckBegin managedPacket(guid.getRawGuid());
         PacketBroadcast::sendFromGroup(*group, managedPacket);
     }
-#endif
 }
 
 void WorldSession::handleGroupInviteOpcode(WorldPacket& recvPacket)
@@ -578,10 +568,12 @@ void WorldSession::handlePartyMemberStatsOpcode(WorldPacket& recvPacket)
     const auto requestedPlayer = _player->getWorldMapPlayer(srlPacket.guid.getRawGuid());
     if (_player->getGroup() == nullptr || requestedPlayer == nullptr)
     {
-#if VERSION_STRING < Mop
-        SmsgPartyMemberStatsFull managedPacket(srlPacket.guid, nullptr);
-        sendManagedPacket(managedPacket);
-#endif
+        // 5.x expects no answer for an unknown member
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        {
+            SmsgPartyMemberStatsFull managedPacket(srlPacket.guid, nullptr);
+            sendManagedPacket(managedPacket);
+        }
         return;
     }
 

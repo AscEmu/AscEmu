@@ -2684,13 +2684,13 @@ void ObjectMgr::setHighestGuids()
         m_setGuid = result->fetch()[0].asUint32() + 1;
     }
 
-#if VERSION_STRING > WotLK
-    result = CharacterDatabase.query("SELECT MAX(itemId) FROM character_void_storage");
-    if (result  != nullptr)
+    // void storage came with 4.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-        m_voidItemId = uint64_t(result->fetch()[0].asUint32() + 1);
+        result = CharacterDatabase.query("SELECT MAX(itemId) FROM character_void_storage");
+        if (result != nullptr)
+            m_voidItemId = uint64_t(result->fetch()[0].asUint32() + 1);
     }
-#endif
 
     sLogger.info("ObjectMgr : HighGuid(CORPSE) = {}", m_hiCorpseGuid.load());
     sLogger.info("ObjectMgr : HighGuid(PLAYER) = {}", m_hiPlayerGuid.load());
@@ -2729,6 +2729,4 @@ uint32_t ObjectMgr::generateGuildId() { return ++m_hiGuildId; }
 uint32_t ObjectMgr::generateCreatureSpawnId() { return ++m_hiCreatureSpawnId; }
 uint32_t ObjectMgr::generateGameObjectSpawnId() { return ++m_hiGameObjectSpawnId; }
 uint32_t ObjectMgr::generateItemPageEntry() { return ++m_hiItemPageEntry; }
-#if VERSION_STRING > WotLK
 uint64_t ObjectMgr::generateVoidStorageItemId() { return ++m_voidItemId; }
-#endif

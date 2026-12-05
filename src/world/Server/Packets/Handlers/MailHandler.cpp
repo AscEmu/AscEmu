@@ -180,29 +180,25 @@ void WorldSession::handleItemTextQueryOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING > TBC
-    if (const auto item = _player->getItemInterface()->GetItemByGUID(srlPacket.itemGuid))
+    // 3.x asks with the item, the clients before with the id of the text
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
-        SmsgItemTextQueryResponse managedPacket(0, srlPacket.itemGuid, item->getText());
-        sendManagedPacket(managedPacket);
+        if (const auto item = _player->getItemInterface()->GetItemByGUID(srlPacket.itemGuid))
+        {
+            SmsgItemTextQueryResponse managedPacket(0, srlPacket.itemGuid, item->getText());
+            sendManagedPacket(managedPacket);
+            return;
+        }
     }
-    else
-    {
-        SmsgItemTextQueryResponse managedPacket(1, 0, "");
-        sendManagedPacket(managedPacket);
-    }
-#else
-    if (auto itemPage = sMySQLStore.getItemPage(srlPacket.itemTextId))
+    else if (auto itemPage = sMySQLStore.getItemPage(srlPacket.itemTextId))
     {
         SmsgItemTextQueryResponse managedPacket(0, itemPage->id, itemPage->text);
         sendManagedPacket(managedPacket);
+        return;
     }
-    else
-    {
-        SmsgItemTextQueryResponse managedPacket(1, 0, "");
-        sendManagedPacket(managedPacket);
-    }
-#endif
+
+    SmsgItemTextQueryResponse managedPacket(1, 0, "");
+    sendManagedPacket(managedPacket);
 }
 
 void WorldSession::handleMailTimeOpcode(WorldPacket& /*recvPacket*/)
