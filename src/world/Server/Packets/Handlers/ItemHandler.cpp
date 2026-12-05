@@ -80,11 +80,12 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING >= Legion
-    // the client waits for the cast id of the server before it accepts start, go or failure of its cast
-    SmsgSpellPrepare spellPrepare(srlPacket.clientCastGuid, _player->getGuid(), srlPacket.spellId);
-    sendManagedPacket(spellPrepare);
-#endif
+    // 7.x and later: the client waits for the cast id of the server before it accepts start, go or failure of its cast
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    {
+        SmsgSpellPrepare spellPrepare(srlPacket.clientCastGuid, _player->getGuid(), srlPacket.spellId);
+        sendManagedPacket(spellPrepare);
+    }
 
     Item* tmpItem = _player->getItemInterface()->GetInventoryItem(srlPacket.containerIndex, srlPacket.inventorySlot);
     if (tmpItem == nullptr)
@@ -98,12 +99,11 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
         return;
     }
 
-#if VERSION_STRING >= WoD
     // 6.x and later clients send a container back as item guid, the counter identifies the item
-    if (WoWGuid(tmpItem->getGuid()).getLowGuid() != srlPacket.itemGuid.getLowGuid())
-#else
-    if (tmpItem->getGuid() != srlPacket.itemGuid.getRawGuid())
-#endif
+    const bool isRequestedItem = WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD)
+        ? WoWGuid(tmpItem->getGuid()).getLowGuid() == srlPacket.itemGuid.getLowGuid()
+        : tmpItem->getGuid() == srlPacket.itemGuid.getRawGuid();
+    if (!isRequestedItem)
     {
         _player->getItemInterface()->buildInventoryChangeError(nullptr, nullptr, INV_ERR_ITEM_NOT_FOUND);
         return;
@@ -253,28 +253,32 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
     uint32_t spellId = 0;
     uint8_t spellIndex = 0;
 
-#if VERSION_STRING == TBC
-    spellIndex = srlPacket.spellIndex;
-    if (spellIndex < MAX_ITEM_PROTO_SPELLS)
+    // 2.x names the spell by its index, the other clients by its id
+    if (WoW::isServerExpansion(WoW::Expansion::_TBC))
     {
-        if (itemProto->Spells[spellIndex].Trigger == USE && itemProto->Spells[spellIndex].Id != 0)
+        spellIndex = srlPacket.spellIndex;
+        if (spellIndex < MAX_ITEM_PROTO_SPELLS)
         {
-            found = true;
-            spellId = itemProto->Spells[spellIndex].Id;
+            if (itemProto->Spells[spellIndex].Trigger == USE && itemProto->Spells[spellIndex].Id != 0)
+            {
+                found = true;
+                spellId = itemProto->Spells[spellIndex].Id;
+            }
         }
     }
-#else
-    for (uint8_t i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
+    else
     {
-        if (itemProto->Spells[i].Trigger == USE && itemProto->Spells[i].Id == srlPacket.spellId)
+        for (uint8_t i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
         {
-            found = true;
-            spellId = srlPacket.spellId;
-            spellIndex = i;
-            break;
+            if (itemProto->Spells[i].Trigger == USE && itemProto->Spells[i].Id == srlPacket.spellId)
+            {
+                found = true;
+                spellId = srlPacket.spellId;
+                spellIndex = i;
+                break;
+            }
         }
     }
-#endif
 
     if (tmpItem->hasOnUseSpellIid(spellId))
         found = true;
@@ -319,7 +323,6 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
                 spellToLearn = itemSpell.Id;
     }
 
-#if VERSION_STRING >= Mop
     // the item stays when the journal can not take the pet
     if (const auto* species = sBattlePetMgr.getSpeciesBySpell(spellToLearn))
     {
@@ -330,7 +333,6 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
             return;
         }
     }
-#endif
 
     if (srlPacket.targets.getTargetMask() == TARGET_SELF)
         srlPacket.targets.setUnitTarget(_player->getGuid());
@@ -378,31 +380,32 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
     if (spellToLearn != 0)
         spell->forced_basepoints->set(0, spellToLearn);
 
-#if VERSION_STRING >= WotLK
+    // sent from 3.x on, 0 before
     spell->m_glyphslot = srlPacket.glyphIndex;
 
-#if VERSION_STRING >= Mop
-    // defaults for the missile math, kept out of the target flags of the 6.x and later clients (see SpellHandler.cpp)
-    uint32_t const requestedTargetMask = srlPacket.targets.getTargetMask();
-    if (!srlPacket.hasSrcLocation)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
     {
-        if (_player->getTransGuid())
-            srlPacket.targets.setSource({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
-        else
-            srlPacket.targets.setSource(_player->GetPosition());
-    }
+        // defaults for the missile math, kept out of the target flags of the 6.x and later clients (see SpellHandler.cpp)
+        uint32_t const requestedTargetMask = srlPacket.targets.getTargetMask();
+        if (!srlPacket.hasSrcLocation)
+        {
+            if (_player->getTransGuid())
+                srlPacket.targets.setSource({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
+            else
+                srlPacket.targets.setSource(_player->GetPosition());
+        }
 
-    if (!srlPacket.hasDestLocation)
-    {
-        if (_player->getTransGuid())
-            srlPacket.targets.setDestination({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
-        else
-            srlPacket.targets.setDestination(_player->GetPosition());
-    }
+        if (!srlPacket.hasDestLocation)
+        {
+            if (_player->getTransGuid())
+                srlPacket.targets.setDestination({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
+            else
+                srlPacket.targets.setDestination(_player->GetPosition());
+        }
 
-    if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
-        srlPacket.targets.setTargetMask(requestedTargetMask);
-#endif
+        if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
+            srlPacket.targets.setTargetMask(requestedTargetMask);
+    }
 
     // Some spell cast packets include more data
     if (srlPacket.hasAdditionalData)
@@ -419,17 +422,16 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
             travelTime = static_cast<uint32_t>((sqrtf(deltaX * deltaX + deltaY * deltaY) / (cosf(srlPacket.projectilePitch) * srlPacket.projectileSpeed)) * 1000);
         }
 
-#if VERSION_STRING < Mop
+        // read up to 4.x
         if (srlPacket.hasMovementData)
         {
             recvPacket.setOpcode(recvPacket.read<uint16_t>()); // MSG_MOVE_STOP
             handleMovementOpcodes(recvPacket);
         }
-#endif
+
         spell->m_missilePitch = srlPacket.projectilePitch;
         spell->m_missileTravelTime = travelTime;
     }
-#endif
 
     spell->prepare(&srlPacket.targets);
 
@@ -449,96 +451,50 @@ void WorldSession::handleSwapItemOpcode(WorldPacket& recvPacket)
         srlPacket.destSlot, srlPacket.srcInventorySlot, srlPacket.srcSlot);
 }
 
-void WorldSession::sendRefundInfo([[maybe_unused]] uint64_t GUID)
+void WorldSession::sendRefundInfo(uint64_t GUID)
 {
-#if VERSION_STRING == WotLK
-    if (!_player || !_player->IsInWorld())
-        return;
-
-    auto item = _player->getItemInterface()->GetItemByGUID(GUID);
-    if (item == nullptr)
-        return;
-
-    if (item->isEligibleForRefund())
-    {
-        std::pair<time_t, uint32_t> RefundEntry = _player->getItemInterface()->LookupRefundable(GUID);
-
-        if (RefundEntry.first == 0 || RefundEntry.second == 0)
-            return;
-
-        auto item_extended_cost = sItemExtendedCostStore.lookupEntry(RefundEntry.second);
-        if (item_extended_cost == nullptr)
-            return;
-
-        ItemProperties const* proto = item->getItemProperties();
-
-        item->setFlags(ITEM_FLAG_REFUNDABLE);
-
-        uint32_t* played = _player->getPlayedTime();
-
-        uint32_t extendedCostItem[5];
-        uint32_t extendedCostCount[5];
-        for (uint8_t i = 0; i < 5; ++i)
-        {
-            extendedCostItem[i] = uint32_t(item_extended_cost->item[i]);
-            extendedCostCount[i] = uint32_t(item_extended_cost->count[i]);
-        }
-
-        const uint32_t refundTime = (played[1] > RefundEntry.first + 60 * 60 * 2) ? uint32_t(0) : uint32_t(RefundEntry.first);
-
-        SmsgItemrefundinfo managedPacket(GUID, uint32_t(proto->BuyPrice), uint32_t(item_extended_cost->honorPoints),
-            uint32_t(item_extended_cost->arenaPoints), extendedCostItem, extendedCostCount, refundTime);
-        sendManagedPacket(managedPacket);
-    }
-#elif VERSION_STRING >= Cata
-
     if (!_player || !_player->IsInWorld())
         return;
 
     Item* item = _player->getItemInterface()->GetItemByGUID(GUID);
-    if (item == nullptr)
+    if (item == nullptr || !item->isEligibleForRefund())
         return;
 
-    if (item->isEligibleForRefund())
-    {
-        std::pair<time_t, uint32_t> refundEntryPair = _player->getItemInterface()->LookupRefundable(GUID);
+    const std::pair<time_t, uint32_t> refundEntry = _player->getItemInterface()->LookupRefundable(GUID);
+    if (refundEntry.first == 0 || refundEntry.second == 0)
+        return;
 
-        if (refundEntryPair.first == 0 || refundEntryPair.second == 0)
-            return;
+    const auto itemExtendedCost = sItemExtendedCostStore.lookupEntry(refundEntry.second);
+    if (itemExtendedCost == nullptr)
+        return;
 
-        auto itemExtendedCostEntry = sItemExtendedCostStore.lookupEntry(refundEntryPair.second);
-        if (itemExtendedCostEntry == nullptr)
-            return;
-
-        ItemProperties const* item_properties = item->getItemProperties();
+    // 3.x sets the item flags to the refund flag, later versions add it
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
         item->addFlags(ITEM_FLAG_REFUNDABLE);
+    else
+        item->setFlags(ITEM_FLAG_REFUNDABLE);
 
-        uint32_t* played = _player->getPlayedTime();
+    uint32_t* played = _player->getPlayedTime();
 
-        const uint32_t refundTime = (played[1] > (refundEntryPair.first + 60 * 60 * 2)) ? uint32_t(0) : uint32_t(refundEntryPair.first);
-
-        uint32_t extendedCostItem[5];
-        uint32_t extendedCostCount[5];
-        uint32_t extendedCostReqCurrCount[5];
-        uint32_t extendedCostReqCur[5];
-        for (uint8_t i = 0; i < 5; ++i)
-        {
-            extendedCostItem[i] = uint32_t(itemExtendedCostEntry->item[i]);
-            extendedCostCount[i] = uint32_t(itemExtendedCostEntry->count[i]);
-            extendedCostReqCurrCount[i] = uint32_t(itemExtendedCostEntry->reqCurrCount[i]);
-            extendedCostReqCur[i] = uint32_t(itemExtendedCostEntry->reqCur[i]);
-        }
-
-        SmsgItemrefundinfo managedPacket(item->getGuid(), uint32_t(item_properties->BuyPrice), extendedCostItem, extendedCostCount,
-            extendedCostReqCurrCount, extendedCostReqCur, refundTime);
-        sendManagedPacket(managedPacket);
+    // the packet writes the costs its client layout knows
+    SmsgItemrefundinfo managedPacket;
+    managedPacket.itemGuid = GUID;
+    managedPacket.buyPrice = uint32_t(item->getItemProperties()->BuyPrice);
+    managedPacket.honorPoints = uint32_t(itemExtendedCost->honorPoints);
+    managedPacket.arenaPoints = uint32_t(itemExtendedCost->arenaPoints);
+    for (uint8_t i = 0; i < 5; ++i)
+    {
+        managedPacket.extendedCostItem[i] = uint32_t(itemExtendedCost->item[i]);
+        managedPacket.extendedCostCount[i] = uint32_t(itemExtendedCost->count[i]);
+        managedPacket.extendedCostReqCurrCount[i] = uint32_t(itemExtendedCost->reqCurrCount[i]);
+        managedPacket.extendedCostReqCur[i] = uint32_t(itemExtendedCost->reqCur[i]);
     }
-#endif
+    managedPacket.refundTime = (played[1] > refundEntry.first + 60 * 60 * 2) ? uint32_t(0) : uint32_t(refundEntry.first);
+    sendManagedPacket(managedPacket);
 }
 
-void WorldSession::handleTransmogrifyItems([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleTransmogrifyItems(WorldPacket& recvData)
 {
-#if VERSION_STRING >= Cata
     if (_socket->getClientProtocol().expansion < WoW::Expansion::_Cata)
         return;
 
@@ -642,12 +598,10 @@ void WorldSession::handleTransmogrifyItems([[maybe_unused]] WorldPacket& recvDat
     // ... unless client was modified
     if (cost) // 0 cost if reverting look
         player->modCoinage(-cost);
-#endif
 }
 
-void WorldSession::handleReforgeItemOpcode([[maybe_unused]] WorldPacket& recvData)
+void WorldSession::handleReforgeItemOpcode(WorldPacket& recvData)
 {
-#if VERSION_STRING == Cata
     uint32_t slot, reforgeEntry;
     WoWGuid guid;
     uint32_t bag;
@@ -731,20 +685,16 @@ void WorldSession::handleReforgeItemOpcode([[maybe_unused]] WorldPacket& recvDat
 
     item->addEnchantment(reforgeEntry, REFORGE_ENCHANTMENT_SLOT, 0);
     sendReforgeResult(true);
-#endif
 }
 
-void WorldSession::sendReforgeResult([[maybe_unused]] bool success)
+void WorldSession::sendReforgeResult(bool success)
 {
-#if VERSION_STRING == Cata
     SmsgReforgeResult managedPacket(success);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleItemRefundInfoOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleItemRefundInfoOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= WotLK
     CmsgItemrefundinfo srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -752,12 +702,10 @@ void WorldSession::handleItemRefundInfoOpcode([[maybe_unused]] WorldPacket& recv
     sLogger.debugOpcode("Received CMSG_ITEMREFUNDINFO.");
 
     this->sendRefundInfo(srlPacket.itemGuid);
-#endif
 }
 
-void WorldSession::handleItemRefundRequestOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleItemRefundRequestOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= WotLK
     CmsgItemrefundrequest srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -814,15 +762,14 @@ void WorldSession::handleItemRefundRequestOpcode([[maybe_unused]] WorldPacket& r
             extendedCostCount[i] = uint32_t(itemExtendedCostEntry->count[i]);
         }
 
+        // the currency costs are empty before 4.x
         uint32_t extendedCostReqCurrCount[5] = {};
         uint32_t extendedCostReqCur[5] = {};
-#if VERSION_STRING >= Cata
         for (uint8_t i = 0; i < 5; ++i)
         {
             extendedCostReqCurrCount[i] = uint32_t(itemExtendedCostEntry->reqCurrCount[i]);
             extendedCostReqCur[i] = uint32_t(itemExtendedCostEntry->reqCur[i]);
         }
-#endif
 
         SmsgItemrefundrequest managedPacket(srlPacket.itemGuid, error, uint32_t(itemProperties->BuyPrice),
             uint32_t(itemExtendedCostEntry->honorPoints), uint32_t(itemExtendedCostEntry->arenaPoints),
@@ -836,7 +783,6 @@ void WorldSession::handleItemRefundRequestOpcode([[maybe_unused]] WorldPacket& r
     }
 
     sLogger.debug("Sent SMSG_ITEMREFUNDREQUEST.");
-#endif
 }
 
 bool VerifyBagSlots(int8_t containerSlot, int8_t slot)
@@ -1437,39 +1383,6 @@ void WorldSession::handleAutoEquipItemSlotOpcode(WorldPacket& recvPacket)
 
 void WorldSession::handleItemQuerySingleOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING == TBC
-    CmsgItemQuerySingle srlPacket;
-    if (!parsePacket(recvPacket, srlPacket))
-        return;
-
-    ItemProperties const* itemProto = sMySQLStore.getItemProperties(srlPacket.item_id);
-    if (!itemProto)
-    {
-        sLogger.failure("Unknown item id {}", srlPacket.item_id);
-        return;
-    }
-
-    std::string Name;
-    std::string Description;
-
-    MySQLStructure::LocalesItem const* li = (language > 0) 
-    ? sMySQLStore.getLocalizedItem(srlPacket.item_id, language) : nullptr;
-    if (li != nullptr)
-    {
-        Name = li->name;
-        Description = li->description;
-    }
-    else
-    {
-        Name = itemProto->Name;
-        Description = itemProto->Description;
-    }
-
-    SmsgItemQuerySingleResponse managedPacket(itemProto, Name, Description);
-    sendManagedPacket(managedPacket);
-
-#else
-
     CmsgItemQuerySingle srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -1499,7 +1412,6 @@ void WorldSession::handleItemQuerySingleOpcode(WorldPacket& recvPacket)
 
     SmsgItemQuerySingleResponse managedPacket(itemProperties, Name, Description);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleBuyBackOpcode(WorldPacket& recvPacket)
@@ -1569,13 +1481,9 @@ void WorldSession::handleBuyBackOpcode(WorldPacket& recvPacket)
 
         // Mop no longer sends the item guid with the request, so use the buyback item's own guid instead
         // (works identically to srlPacket.itemGuid for pre-Mop, since it's the same item)
-#if VERSION_STRING < Cata
-        SmsgBuyItem managedPacket(SmsgBuyItem::Variant::BuyBack, it->getGuid(), Util::getMSTime() /*VLack: seen is Aspire code*/,
-            itemid, amount, 0, 0, 0);
-#else
-        SmsgBuyItem managedPacket(SmsgBuyItem::Variant::BuyBack, it->getGuid(), 0, 0, amount,
+        // time and entry go to the clients up to 3.x, slot and amounts to the later ones
+        SmsgBuyItem managedPacket(SmsgBuyItem::Variant::BuyBack, it->getGuid(), Util::getMSTime(), itemid, amount,
             srlPacket.buybackSlot + 1 /*numbered from 1 at client*/, int32_t(amount), amount);
-#endif
         sendManagedPacket(managedPacket);
     }
 }
@@ -1830,13 +1738,9 @@ void WorldSession::handleBuyItemInSlotOpcode(WorldPacket& recvPacket)
         amount * ci.amount, pItem->getEntry(), pItem->getPropertySeed(),
         pItem->getRandomPropertiesId(), _player->getItemInterface()->GetItemCount(pItem->getEntry()), pItem->getGuid());
 
-#if VERSION_STRING < Cata
+    // time and entry go to the clients up to 3.x, slot and amount to the later ones
     SmsgBuyItem managedPacket(SmsgBuyItem::Variant::BuyItemInSlot, srlPacket.srcGuid.getRawGuid(), Util::getMSTime(),
-        srlPacket.itemId, uint32_t(amount), 0, 0, 0);
-#else
-    SmsgBuyItem managedPacket(SmsgBuyItem::Variant::BuyItemInSlot, srlPacket.srcGuid.getRawGuid(), 0, 0, uint32_t(amount),
-        slot + 1 /*numbered from 1 at client*/, int32_t(amount), 0);
-#endif
+        srlPacket.itemId, uint32_t(amount), slot + 1 /*numbered from 1 at client*/, int32_t(amount), 0);
     sendManagedPacket(managedPacket);
 
     sLogger.debug("Sent SMSG_BUY_ITEM");
@@ -2404,9 +2308,8 @@ void WorldSession::handleCancelTemporaryEnchantmentOpcode(WorldPacket& recvPacke
     item->removeAllEnchantments(true);
 }
 
-void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleInsertGemOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > Classic
     CmsgSocketGems srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -2468,12 +2371,8 @@ void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacke
             // Check if item has socket slot in this slot
             if (!TargetProto->Sockets[i].SocketColor)
             {
-#if VERSION_STRING < WotLK
-                // Tried to add gem to a slot that does not exist in item
-                return;
-#else
-                // Check for prismatic slot enchantment
-                if (!TargetItem->getEnchantment(PRISMATIC_ENCHANTMENT_SLOT))
+                // the prismatic socket came with 3.x, before the slot does not exist in the item
+                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) || !TargetItem->getEnchantment(PRISMATIC_ENCHANTMENT_SLOT))
                     return;
 
                 // not first not-colored (not normally used) socket
@@ -2482,7 +2381,6 @@ void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacke
                     return;
 
                 // ok, this is first not colored socket for item with prismatic socket
-#endif
             }
 
             if (apply)
@@ -2507,7 +2405,6 @@ void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacke
                         continue;
                     }
                 }
-#if VERSION_STRING > TBC
                 if (ip->ItemLimitCategory)
                 {
                     auto item_limit_category = sItemLimitCategoryStore.lookupEntry(ip->ItemLimitCategory);
@@ -2518,7 +2415,6 @@ void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacke
                         continue;
                     }
                 }
-#endif
             }
 
             auto itemHolder = itemi->SafeRemoveAndRetreiveItemByGuid(srlPacket.gemGuid[i], true);
@@ -2581,7 +2477,6 @@ void WorldSession::handleInsertGemOpcode([[maybe_unused]] WorldPacket& recvPacke
     }
 
     TargetItem->m_isDirty = true;
-#endif
 }
 
 void WorldSession::handleWrapItemOpcode(WorldPacket& recvPacket)
@@ -2709,9 +2604,8 @@ void WorldSession::handleWrapItemOpcode(WorldPacket& recvPacket)
     dst->saveToDB(srlPacket.destBagSlot, srlPacket.destSlot, false, nullptr);
 }
 
-void WorldSession::handleEquipmentSetUse([[maybe_unused]] WorldPacket& data)
+void WorldSession::handleEquipmentSetUse(WorldPacket& data)
 {
-#if VERSION_STRING > TBC
     sLogger.debugOpcode("Received CMSG_EQUIPMENT_SET_USE.");
 
     CmsgEquipmentSetUse srlPacket;
@@ -2777,12 +2671,10 @@ void WorldSession::handleEquipmentSetUse([[maybe_unused]] WorldPacket& data)
     }
 
     _player->sendEquipmentSetUseResultPacket(result);
-#endif
 }
 
-void WorldSession::handleEquipmentSetSave([[maybe_unused]] WorldPacket& data)
+void WorldSession::handleEquipmentSetSave(WorldPacket& data)
 {
-#if VERSION_STRING > TBC
     sLogger.debugOpcode("Received CMSG_EQUIPMENT_SET_SAVE.");
 
     CmsgEquipmentSetSave srlPacket;
@@ -2815,12 +2707,10 @@ void WorldSession::handleEquipmentSetSave([[maybe_unused]] WorldPacket& data)
     {
         sLogger.debug("Player {} couldn't store equipment set {} at slot {} ", _player->getGuidLow(), setGUID, setId);
     }
-#endif
 }
 
-void WorldSession::handleEquipmentSetDelete([[maybe_unused]] WorldPacket& data)
+void WorldSession::handleEquipmentSetDelete(WorldPacket& data)
 {
-#if VERSION_STRING > TBC
     sLogger.debugOpcode("Received CMSG_EQUIPMENT_SET_DELETE.");
 
     CmsgEquipmentSetDelete srlPacket;
@@ -2831,7 +2721,6 @@ void WorldSession::handleEquipmentSetDelete([[maybe_unused]] WorldPacket& data)
         sLogger.debug("Equipmentset with GUID {} was successfully deleted.", srlPacket.guid.getCounter());
     else
         sLogger.debug("Equipmentset with GUID {} couldn't be deleted.", srlPacket.guid.getCounter());
-#endif
 }
 
 

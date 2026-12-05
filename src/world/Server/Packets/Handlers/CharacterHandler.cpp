@@ -124,9 +124,8 @@ void WorldSession::handleCharDeleteOpcode(WorldPacket& recvPacket)
 
 
 // \todo port player to a main city of his new faction
-void WorldSession::handleCharFactionOrRaceChange([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleCharFactionOrRaceChange(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgCharFactionChange srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -210,7 +209,6 @@ void WorldSession::handleCharFactionOrRaceChange([[maybe_unused]] WorldPacket& r
 
     SmsgCharFactionChange managedPacket(0, srlPacket.guid, srlPacket.charCreate);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handlePlayerLoginOpcode(WorldPacket& recvPacket)
@@ -228,7 +226,6 @@ void WorldSession::handlePlayerLoginOpcode(WorldPacket& recvPacket)
         return;
     }
 
-#if VERSION_STRING >= WoD
     // 6.x and 7.x clients send movement, queries and interaction through a second connection: the login
     // continues once the client opened it
     if (getClientProtocol().expansion >= WoW::Expansion::_WoD && _instanceSocket == nullptr)
@@ -239,7 +236,6 @@ void WorldSession::handlePlayerLoginOpcode(WorldPacket& recvPacket)
         sendConnectToInstance(firstWorldAttempt);
         return;
     }
-#endif
 
     continuePlayerLogin(srlPacket.guid.getLowGuid());
 }
@@ -730,9 +726,8 @@ void WorldSession::handleCharCreateOpcode(WorldPacket& recvPacket)
     sLogonCommHandler.updateAccountCount(GetAccountId(), 1);
 }
 
-void WorldSession::handleCharCustomizeLooksOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleCharCustomizeLooksOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgCharCustomize srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -778,7 +773,6 @@ void WorldSession::handleCharCustomizeLooksOpcode([[maybe_unused]] WorldPacket& 
 
     SmsgCharCustomize managedPacket(E_RESPONSE_SUCCESS, srlPacket.guid, srlPacket.createStruct);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::initGMMyMaster()
@@ -852,9 +846,7 @@ void WorldSession::fullLogin(Player* player)
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // hotfix data for cata
-#if VERSION_STRING >= Cata
     //\todo send Hotfixdata
-#endif
     //////////////////////////////////////////////////////////////////////////////////////////
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -898,17 +890,19 @@ void WorldSession::fullLogin(Player* player)
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // dungeon and raid setup
-#if VERSION_STRING > TBC
-    player->sendDungeonDifficultyPacket();
-    player->sendRaidDifficultyPacket();
-#endif
+    // sent from 3.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
+        player->sendDungeonDifficultyPacket();
+        player->sendRaidDifficultyPacket();
+    }
     //////////////////////////////////////////////////////////////////////////////////////////
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Send Equipment set list - not sure what the intend was here.
-#if VERSION_STRING < Cata
-    player->sendEquipmentSetList();
-#endif
+    // sent here up to 3.x
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        player->sendEquipmentSetList();
     //////////////////////////////////////////////////////////////////////////////////////////
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -930,10 +924,8 @@ void WorldSession::fullLogin(Player* player)
         sendManagedPacket(timeZonePacket);
     }
 
-#if VERSION_STRING >= Mop
     SmsgHotfixNotifyBlob hotfixPacket;
     sendManagedPacket(hotfixPacket);
-#endif
 
     //////////////////////////////////////////////////////////////////////////////////////////
 
@@ -994,9 +986,7 @@ void WorldSession::fullLogin(Player* player)
     }
     //////////////////////////////////////////////////////////////////////////////////////////
 
-#if VERSION_STRING >= Cata
     player->sendSmsgSetupCurrency();
-#endif
 
     sHookInterface.OnFullLogin(player);
 
@@ -1028,9 +1018,7 @@ void WorldSession::characterEnumProc(QueryResult* result)
     sLogger.debug("characterEnumProc called. Result: {}", result ? "Yes" : "No");
     std::vector<CharEnumData> enumData;
 
-#if VERSION_STRING > TBC
     has_dk = false;
-#endif
     _side = 255;
 
     uint8_t charRealCount = 0;
@@ -1079,10 +1067,8 @@ void WorldSession::characterEnumProc(QueryResult* result)
             if (_side == 255)
                 _side = getSideByRace(charEnum.race);
 
-#if VERSION_STRING >= WotLK
             has_level_55_char = has_level_55_char || (charEnum.level >= 55);
             has_dk = has_dk || (charEnum.Class == DEATHKNIGHT);
-#endif
 
             charEnum.char_flags = 0;
 
@@ -1097,7 +1083,7 @@ void WorldSession::characterEnumProc(QueryResult* result)
             if (charEnum.loginFlags == 1)
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_FORCED_RENAME;
 
-#if VERSION_STRING >= WotLK
+            // read by the character lists from 3.x on
             switch (charEnum.loginFlags)
             {
                 case LOGIN_CUSTOMIZE_LOOKS:
@@ -1112,17 +1098,15 @@ void WorldSession::characterEnumProc(QueryResult* result)
                 default:
                     charEnum.customization_flag = CHAR_CUSTOMIZE_FLAG_NONE;
             }
-#endif
 
             charEnum.pet_data.display_id = 0;
             charEnum.pet_data.level = 0;
             charEnum.pet_data.family = 0;
 
-            if (charEnum.Class == WARLOCK || charEnum.Class == HUNTER
-#if VERSION_STRING >= WotLK
-                || charEnum.Class == DEATHKNIGHT || charEnum.Class == MAGE
-#endif
-                )
+            // death knights and mages have pets from 3.x on
+            const bool hasPetClass = charEnum.Class == WARLOCK || charEnum.Class == HUNTER
+                || (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && (charEnum.Class == DEATHKNIGHT || charEnum.Class == MAGE));
+            if (hasPetClass)
             {
                 auto player_pet_db_result = CharacterDatabase.query("SELECT entry, model, level FROM playerpets WHERE ownerguid = %u "
                     "AND active = TRUE AND alive = TRUE LIMIT 1;", WoWGuid::getLowGuidFromRaw(charEnum.guid));
@@ -1186,13 +1170,12 @@ void WorldSession::characterEnumProc(QueryResult* result)
                             {
                                 if (sscanf(enchant.c_str(), "%u,0,%u", &enchant_id, &enchslot) == 2)
                                 {
-#if VERSION_STRING == Cata
-                                    if (enchslot == TRANSMOGRIFY_ENCHANTMENT_SLOT)
+                                    // 4.x shows the transmogrified look
+                                    if (WoW::isServerExpansion(WoW::Expansion::_Cata) && enchslot == TRANSMOGRIFY_ENCHANTMENT_SLOT)
                                     {
                                         if (const auto properties = sMySQLStore.getItemProperties(enchant_id))
                                             charEnum.player_items[item_slot].displayId = properties->DisplayInfoID;
                                     }
-#endif
                                     // Only Display Perm Enchants on Weapons
                                     if ((item_slot == EQUIPMENT_SLOT_MAINHAND || item_slot == EQUIPMENT_SLOT_OFFHAND) && enchslot == PERM_ENCHANTMENT_SLOT)
                                     {

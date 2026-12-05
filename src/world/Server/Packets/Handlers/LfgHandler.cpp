@@ -44,7 +44,12 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-#if VERSION_STRING >= WoD
+// the dungeon finder and its packets came with 3.x
+static bool hasDungeonFinder()
+{
+    return WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+}
+
 // 6.x+ queue ticket: the group when grouped, the player otherwise
 static uint64_t lfgTicketRequester(Player* player)
 {
@@ -82,15 +87,15 @@ static void fillModernLfgStatus(SmsgLfgUpdateStatus& packet, const LfgUpdateData
             break;
     }
 }
-#endif
 
 //not used cata
-void WorldSession::sendLfgUpdateSearch([[maybe_unused]] bool update)
+void WorldSession::sendLfgUpdateSearch(bool update)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     SmsgLfgUpdateSearch managedPacket(update);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 //not used cata
@@ -102,29 +107,32 @@ void WorldSession::sendLfgDisabled()
     sendManagedPacket(managedPacket);
 }
 
-void WorldSession::sendLfgOfferContinue([[maybe_unused]] uint32_t dungeonEntry)
+void WorldSession::sendLfgOfferContinue(uint32_t dungeonEntry)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     SmsgLfgOfferContinue managedPacket(dungeonEntry);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgTeleportError([[maybe_unused]] uint8_t error)
+void WorldSession::sendLfgTeleportError(uint8_t error)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     SmsgLfgTeleportDenied managedPacket(error);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgJoinResult([[maybe_unused]] const LfgJoinResultData& joinData)
+void WorldSession::sendLfgJoinResult(const LfgJoinResultData& joinData)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     sLogger.debugOpcode("SMSG_LFG_JOIN_RESULT {} heckResult: {} checkValue: {}.", _player->getGuid(), joinData.result, joinData.state);
 
     SmsgLfgJoinResult managedPacket(uint32_t(joinData.result), uint32_t(joinData.state), joinData.lockmap, _player->getGuid());
-#if VERSION_STRING >= WoD
     if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
     {
         const uint64_t requester = lfgTicketRequester(_player);
@@ -132,14 +140,14 @@ void WorldSession::sendLfgJoinResult([[maybe_unused]] const LfgJoinResultData& j
         managedPacket.ticketId = uint32_t(requester & 0xFFFFFFFF);
         managedPacket.ticketTime = uint32_t(sLfgMgr.getQueueJoinTime(requester));
     }
-#endif
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgUpdatePlayer([[maybe_unused]] const LfgUpdateData& updateData)
+void WorldSession::sendLfgUpdatePlayer(const LfgUpdateData& updateData)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     bool queued = false;
     bool extrainfo = false;
 
@@ -160,15 +168,12 @@ void WorldSession::sendLfgUpdatePlayer([[maybe_unused]] const LfgUpdateData& upd
 
     sLogger.debugOpcode("SMSG_LFG_UPDATE_PLAYER {} updatetype: {}", _player->getGuid(), updateData.updateType);
 
-#if VERSION_STRING >= Cata
     if (_socket->getClientProtocol().expansion >= WoW::Expansion::_Cata)
     {
         SmsgLfgUpdateStatus managedPacket;
         managedPacket.guid = _player->getGuid();
-#if VERSION_STRING >= WoD
         if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
             managedPacket.guid = lfgTicketRequester(_player);
-#endif
         managedPacket.updateType = uint8_t(updateData.updateType);
         managedPacket.isParty = false;
         managedPacket.joined = extrainfo;
@@ -176,23 +181,21 @@ void WorldSession::sendLfgUpdatePlayer([[maybe_unused]] const LfgUpdateData& upd
         managedPacket.roles = sLfgMgr.GetRoles(_player->getGuid());
         managedPacket.dungeons = updateData.dungeons;
         managedPacket.comment = updateData.comment;
-#if VERSION_STRING >= WoD
         if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
             fillModernLfgStatus(managedPacket, updateData);
-#endif
         sendManagedPacket(managedPacket);
         return;
     }
-#endif
 
     SmsgLfgUpdatePlayer managedPacket(uint8_t(updateData.updateType), uint8_t(extrainfo), uint8_t(queued), updateData.dungeons, updateData.comment);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgUpdateParty([[maybe_unused]] const LfgUpdateData& updateData)
+void WorldSession::sendLfgUpdateParty(const LfgUpdateData& updateData)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     bool isJoining = false;
     bool hasExtraInfo = false;
     bool isQueued = false;
@@ -221,7 +224,6 @@ void WorldSession::sendLfgUpdateParty([[maybe_unused]] const LfgUpdateData& upda
 
     sLogger.debugOpcode("SMSG_LFG_UPDATE_PARTY {} updatetype: {}", _player->getGuid(), updateData.updateType);
 
-#if VERSION_STRING >= Cata
     if (_socket->getClientProtocol().expansion >= WoW::Expansion::_Cata)
     {
         const auto group = _player->getGroup();
@@ -235,33 +237,31 @@ void WorldSession::sendLfgUpdateParty([[maybe_unused]] const LfgUpdateData& upda
         managedPacket.roles = sLfgMgr.GetRoles(_player->getGuid());
         managedPacket.dungeons = updateData.dungeons;
         managedPacket.comment = updateData.comment;
-#if VERSION_STRING >= WoD
         if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
             fillModernLfgStatus(managedPacket, updateData);
-#endif
         sendManagedPacket(managedPacket);
         return;
     }
-#endif
 
     SmsgLfgUpdateParty managedPacket(uint8_t(updateData.updateType), uint8_t(hasExtraInfo), uint8_t(isJoining), uint8_t(isQueued), updateData.dungeons, updateData.comment);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgRoleChosen([[maybe_unused]] uint64_t guid, [[maybe_unused]] uint8_t roles)
+void WorldSession::sendLfgRoleChosen(uint64_t guid, uint8_t roles)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     sLogger.debugOpcode("SMSG_LFG_ROLE_CHOSEN {} guid: {} roles: {}.", _player->getGuid(), guid, roles);
 
     SmsgLfgRoleChosen managedPacket(guid, roles > 0 ? 1 : 0, roles);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgRoleCheckUpdate([[maybe_unused]] const LfgRoleCheck* pRoleCheck)
+void WorldSession::sendLfgRoleCheckUpdate(const LfgRoleCheck* pRoleCheck)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
 
     ASSERT(pRoleCheck);
 
@@ -275,17 +275,17 @@ void WorldSession::sendLfgRoleCheckUpdate([[maybe_unused]] const LfgRoleCheck* p
 
     SmsgLfgRoleCheckUpdate managedPacket(uint32_t(pRoleCheck->state), dungeons, pRoleCheck->roles, pRoleCheck->leader);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgQueueStatus([[maybe_unused]] uint32_t dungeon, [[maybe_unused]] int32_t waitTime, [[maybe_unused]] int32_t avgWaitTime, [[maybe_unused]] int32_t waitTimeTanks, [[maybe_unused]] int32_t waitTimeHealer, [[maybe_unused]] int32_t waitTimeDps, [[maybe_unused]] uint32_t queuedTime, [[maybe_unused]] uint8_t tanks, [[maybe_unused]] uint8_t healers, [[maybe_unused]] uint8_t dps)
+void WorldSession::sendLfgQueueStatus(uint32_t dungeon, int32_t waitTime, int32_t avgWaitTime, int32_t waitTimeTanks, int32_t waitTimeHealer, int32_t waitTimeDps, uint32_t queuedTime, uint8_t tanks, uint8_t healers, uint8_t dps)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     sLogger.debugOpcode("SMSG_LFG_QUEUE_STATUS {} dungeon: {} - waitTime: {} - avgWaitTime: {} - waitTimeTanks: {} - waitTimeHealer: {} - waitTimeDps: {} - queuedTime: {} - tanks: {} - healers: {} - dps: {}.",
         _player->getGuid(), dungeon, waitTime, avgWaitTime, waitTimeTanks, waitTimeHealer, waitTimeDps, queuedTime, tanks, healers, dps);
 
     SmsgLfgQueueStatus managedPacket(dungeon, avgWaitTime, waitTime, waitTimeTanks, waitTimeHealer, waitTimeDps, tanks, healers, dps, queuedTime, _player->getGuid());
-#if VERSION_STRING >= WoD
     if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
     {
         const uint64_t requester = lfgTicketRequester(_player);
@@ -293,14 +293,14 @@ void WorldSession::sendLfgQueueStatus([[maybe_unused]] uint32_t dungeon, [[maybe
         managedPacket.ticketId = uint32_t(requester & 0xFFFFFFFF);
         managedPacket.ticketTime = uint32_t(sLfgMgr.getQueueJoinTime(requester));
     }
-#endif
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgPlayerReward([[maybe_unused]] uint32_t RandomDungeonEntry, [[maybe_unused]] uint32_t DungeonEntry, [[maybe_unused]] uint8_t done, [[maybe_unused]] const LfgReward* reward, [[maybe_unused]] QuestProperties const* qReward)
+void WorldSession::sendLfgPlayerReward(uint32_t RandomDungeonEntry, uint32_t DungeonEntry, uint8_t done, const LfgReward* reward, QuestProperties const* qReward)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     if (!RandomDungeonEntry || !DungeonEntry || !qReward)
         return;
 
@@ -308,12 +308,13 @@ void WorldSession::sendLfgPlayerReward([[maybe_unused]] uint32_t RandomDungeonEn
 
     SmsgLfgPlayerReward managedPacket(RandomDungeonEntry, DungeonEntry, done, reward, qReward);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgBootPlayer([[maybe_unused]] const LfgPlayerBoot* pBoot)
+void WorldSession::sendLfgBootPlayer(const LfgPlayerBoot* pBoot)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     uint64_t guid = _player->getGuid();
     const LfgAnswer playerVote = pBoot->votes.find(guid)->second;
     uint8_t votesNum = 0;
@@ -337,12 +338,13 @@ void WorldSession::sendLfgBootPlayer([[maybe_unused]] const LfgPlayerBoot* pBoot
     SmsgLfgBootProposalUpdate managedPacket(uint8_t(pBoot->inProgress), uint8_t(playerVote != LFG_ANSWER_PENDING), uint8_t(playerVote == LFG_ANSWER_AGREE),
         pBoot->victim, uint32_t(votesNum), uint32_t(agreeNum), secsleft, pBoot->votedNeeded, pBoot->reason);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::sendLfgUpdateProposal([[maybe_unused]] uint32_t proposalId, [[maybe_unused]] const LfgProposal* pProp)
+void WorldSession::sendLfgUpdateProposal(uint32_t proposalId, const LfgProposal* pProp)
 {
-#if VERSION_STRING > TBC
+    if (!hasDungeonFinder())
+        return;
+
     if (!pProp)
         return;
 
@@ -385,8 +387,8 @@ void WorldSession::sendLfgUpdateProposal([[maybe_unused]] uint32_t proposalId, [
             dungeonId = (*playerDungeons.begin());
     }
 
-#if VERSION_STRING < Cata
-    if (WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(dungeonId))
+    // 3.x names the dungeon by its entry and tells the encounters done
+    if (WDB::Structures::LFGDungeonEntry const* dungeon = WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) ? nullptr : sLFGDungeonStore.lookupEntry(dungeonId))
     {
         dungeonId = dungeon->Entry();
 
@@ -405,7 +407,6 @@ void WorldSession::sendLfgUpdateProposal([[maybe_unused]] uint32_t proposalId, [
             }
         }
     }
-#endif
 
     std::vector<SmsgLfgProposalUpdatePlayer> players;
     players.reserve(pProp->players.size());
@@ -433,10 +434,9 @@ void WorldSession::sendLfgUpdateProposal([[maybe_unused]] uint32_t proposalId, [
     }
 
     SmsgLfgProposalUpdate managedPacket(dungeonId, uint8_t(pProp->state), proposalId, completedEncounters, uint8_t(isSameDungeon), players, queueGuid, guid);
-#if VERSION_STRING >= WoD
+    // the ticket is written for 6.x and later
     managedPacket.ticketId = uint32_t(queueGuid & 0xFFFFFFFF);
     managedPacket.ticketTime = uint32_t(sLfgMgr.getQueueJoinTime(queueGuid));
-#endif
     sendManagedPacket(managedPacket);
 #endif
 }
@@ -452,9 +452,8 @@ void WorldSession::handleLfgSetCommentOpcode(WorldPacket& recvPacket)
     sLfgMgr.SetComment(_player->getGuid(), srlPacket.comment);
 }
 
-void WorldSession::handleLfgLockInfoOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgLockInfoOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
     CmsgLfgLockInfoRequest srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -465,12 +464,10 @@ void WorldSession::handleLfgLockInfoOpcode([[maybe_unused]] WorldPacket& recvPac
         handleLfgPlayerLockInfoRequestOpcode(recvPacket);
     else
         handleLfgPartyLockInfoRequestOpcode(recvPacket);
-#endif
 }
 
-void WorldSession::handleLfgGetStatusOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgGetStatusOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= WotLK
     sLogger.debugOpcode("Received CMSG_LFG_GET_STATUS from {}.", _player->getGuid());
 
     const uint64_t guid = _player->getGuid();
@@ -491,12 +488,10 @@ void WorldSession::handleLfgGetStatusOpcode([[maybe_unused]] WorldPacket& recvPa
         updateData.dungeons.clear();
         sendLfgUpdateParty(updateData);
     }
-#endif
 }
 
-void WorldSession::handleLfgJoinOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgJoinOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     sLogger.debug("CMSG_LFG_JOIN");
 
     if (_player->getGroup() && _player->getGroup()->GetLeader()->guid != _player->getGuid()
@@ -520,12 +515,10 @@ void WorldSession::handleLfgJoinOpcode([[maybe_unused]] WorldPacket& recvPacket)
 
     sLogger.debug("CMSG_LFG_JOIN: {}, roles: {}, Dungeons: {}, Comment: {}", _player->getName(), srlPacket.roles, uint8_t(srlPacket.dungeons.size()), srlPacket.comment);
     sLfgMgr.Join(_player, uint8_t(srlPacket.roles), srlPacket.dungeons, srlPacket.comment);
-#endif
 }
 
-void WorldSession::handleLfgLeaveOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgLeaveOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgLfgLeave srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -537,34 +530,28 @@ void WorldSession::handleLfgLeaveOpcode([[maybe_unused]] WorldPacket& recvPacket
     // Check cheating - only leader can leave the queue
     if (!group || group->GetLeader()->guid == _player->getGuid())
         sLfgMgr.Leave(_player, group);
-#endif
 }
 
-void WorldSession::handleLfgSearchOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgSearchOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgSearchLfgJoin srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
     sLogger.debugOpcode("Received CMSG_SEARCH_LFG_JOIN for guid {} dungeon entry: {}.", _player->getGuid(), srlPacket.entry);
-#endif
 }
 
-void WorldSession::handleLfgSearchLeaveOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgSearchLeaveOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgSearchLfgLeave srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
     sLogger.debugOpcode("Received CMSG_SEARCH_LFG_LEAVE for guid {} dungeonId: {}.", _player->getGuid(), srlPacket.entry);
-#endif
 }
 
-void WorldSession::handleLfgProposalResultOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgProposalResultOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgLfgProposalResult srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -573,12 +560,10 @@ void WorldSession::handleLfgProposalResultOpcode([[maybe_unused]] WorldPacket& r
                       _player->getGuid(), srlPacket.lfgGroupId, srlPacket.accept ? 1 : 0);
 
     sLfgMgr.UpdateProposal(srlPacket.lfgGroupId, _player->getGuid(), srlPacket.accept);
-#endif
 }
 
-void WorldSession::handleLfgSetRolesOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgSetRolesOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgLfgSetRoles srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -590,12 +575,10 @@ void WorldSession::handleLfgSetRolesOpcode([[maybe_unused]] WorldPacket& recvPac
 
         sLfgMgr.UpdateRoleCheck(grp->GetGUID(), _player->getGuid(), static_cast<uint8_t>(srlPacket.roles));
     }
-#endif
 }
 
-void WorldSession::handleLfgSetBootVoteOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgSetBootVoteOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgLfgSetBootVote srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -603,12 +586,10 @@ void WorldSession::handleLfgSetBootVoteOpcode([[maybe_unused]] WorldPacket& recv
     sLogger.debugOpcode("Received CMSG_LFG_SET_BOOT_VOTE {} agree: {}.", _player->getGuid(), srlPacket.voteFor ? 1 : 0);
 
     sLfgMgr.UpdateBoot(_player, srlPacket.voteFor);
-#endif
 }
 
 void WorldSession::handleLfgPlayerLockInfoRequestOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING > TBC
     uint64_t guid = _player->getGuid();
 
     sLogger.debugOpcode("Received CMSG_LFD_PLAYER_LOCK_INFO_REQUEST {}.", guid);
@@ -633,24 +614,20 @@ void WorldSession::handleLfgPlayerLockInfoRequestOpcode(WorldPacket& /*recvPacke
 
     SmsgLfgPlayerInfo managedPacket(randomDungeons, lock, level, _player);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleLfgTeleportOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleLfgTeleportOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgLfgTeleport srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
     sLogger.debugOpcode("Received CMSG_LFG_TELEPORT guid {} out: {}.", _player->getGuid(), srlPacket.teleportOut ? 1 : 0);
     sLfgMgr.TeleportPlayer(_player, srlPacket.teleportOut, true);
-#endif
 }
 
 void WorldSession::handleLfgPartyLockInfoRequestOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING > TBC
     uint64_t guid = _player->getGuid();
 
     sLogger.debugOpcode("Received CMSG_LFD_PARTY_LOCK_INFO_REQUEST guid {}.", guid);
@@ -678,5 +655,4 @@ void WorldSession::handleLfgPartyLockInfoRequestOpcode(WorldPacket& /*recvPacket
 
     SmsgLfgPartyInfo managedPacket(lockMap);
     sendManagedPacket(managedPacket);
-#endif
 }
