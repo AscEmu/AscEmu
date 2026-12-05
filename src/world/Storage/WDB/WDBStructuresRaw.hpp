@@ -1689,5 +1689,275 @@ namespace WDB::Structures::Raw
         uint32_t zoneId;
         int32_t continentMapId;
     };
+
+    //////////////////////////////////////////////////////////////////////////////////////////
+    // layouts of the id indexed containers
+
+    struct DungeonEncounterEntryWotlk
+    {
+        uint32_t id;
+        uint32_t mapId;
+        uint32_t difficulty;
+        uint32_t encounterIndex;
+        char* encounterName[namePatternTbcWotlk];
+    };
+
+    struct DungeonEncounterEntryCataMop
+    {
+        uint32_t id;
+        uint32_t mapId;
+        uint32_t difficulty;
+        uint32_t encounterIndex;
+        char* encounterName;
+    };
+
+    struct ItemRandomPropertiesEntryClassic
+    {
+        uint32_t id;
+        uint32_t spells[3];
+        char* nameSuffix[namePatternClassic];
+    };
+
+    struct ItemRandomPropertiesEntryTbcWotlk
+    {
+        uint32_t id;
+        uint32_t spells[3];
+        char* nameSuffix[namePatternTbcWotlk];
+    };
+
+    struct ItemRandomPropertiesEntryCataMop
+    {
+        uint32_t id;
+        uint32_t spells[3];
+        char* nameSuffix;
+    };
+
+    struct LfgDungeonEntryClassic
+    {
+        uint32_t id;
+        char* name[namePatternClassic];
+        uint32_t minLevel;
+        uint32_t maxLevel;
+        uint32_t recommendedLevel;
+        uint32_t recommendedMinLevel;
+        uint32_t recommendedMaxLevel;
+        int32_t mapId;
+        uint32_t difficulty;
+        uint32_t flags;
+        uint32_t type;
+        uint32_t expansion;
+        uint32_t groupType;
+    };
+
+    struct LfgDungeonEntryTbcWotlk
+    {
+        uint32_t id;
+        char* name[namePatternTbcWotlk];
+        uint32_t minLevel;
+        uint32_t maxLevel;
+        uint32_t recommendedLevel;
+        uint32_t recommendedMinLevel;
+        uint32_t recommendedMaxLevel;
+        int32_t mapId;
+        uint32_t difficulty;
+        uint32_t flags;
+        uint32_t type;
+        uint32_t expansion;
+        uint32_t groupType;
+    };
+
+    struct LfgDungeonEntryCataMop
+    {
+        uint32_t id;
+        char* name;
+        uint32_t minLevel;
+        uint32_t maxLevel;
+        uint32_t recommendedLevel;
+        uint32_t recommendedMinLevel;
+        uint32_t recommendedMaxLevel;
+        int32_t mapId;
+        uint32_t difficulty;
+        uint32_t flags;
+        uint32_t type;
+        uint32_t expansion;
+        uint32_t groupType;
+    };
+
+    struct ScalingStatValuesEntryWotlk
+    {
+        uint32_t id;
+        uint32_t level;
+        uint32_t shoulderBudget;
+        uint32_t trinketBudget;
+        uint32_t weaponBudget1H;
+        uint32_t rangedBudget;
+        uint32_t clothShoulderArmor;
+        uint32_t leatherShoulderArmor;
+        uint32_t mailShoulderArmor;
+        uint32_t plateShoulderArmor;
+        uint32_t weaponDPS1H;
+        uint32_t weaponDPS2H;
+        uint32_t spellcasterDPS1H;
+        uint32_t spellcasterDPS2H;
+        uint32_t rangedDPS;
+        uint32_t wandDPS;
+        uint32_t spellPower;
+        uint32_t primaryBudget;
+        uint32_t tertiaryBudget;
+        uint32_t clothCloakArmor;
+        uint32_t clothChestArmor;
+        uint32_t leatherChestArmor;
+        uint32_t mailChestArmor;
+        uint32_t plateChestArmor;
+    };
+
+    struct ScalingStatValuesEntryCata
+    {
+        uint32_t id;
+        uint32_t level;
+        uint32_t multiplier[20];
+    };
+
+    struct ScalingStatValuesEntryMop
+    {
+        uint32_t id;
+        uint32_t level;
+        uint32_t multiplier[47];
+    };
+
+    struct SpellEffectEntryCata
+    {
+        uint32_t id;
+        uint32_t effect;
+        float effectMultipleValue;
+        uint32_t effectApplyAuraName;
+        uint32_t effectAmplitude;
+        int32_t effectBasePoints;
+        float effectSpellPowerCoefficient;
+        float effectDamageMultiplier;
+        uint32_t effectChainTarget;
+        int32_t effectDieSides;
+        uint32_t effectItemType;
+        uint32_t effectMechanic;
+        int32_t effectMiscValue;
+        int32_t effectMiscValueB;
+        float effectPointsPerComboPoint;
+        uint32_t effectRadiusIndex;
+        uint32_t effectRadiusMaxIndex;
+        float effectRealPointsPerLevel;
+        uint32_t effectSpellClassMask[3];
+        uint32_t effectTriggerSpell;
+        uint32_t effectImplicitTargetA;
+        uint32_t effectImplicitTargetB;
+        uint32_t effectSpellId;
+        uint32_t effectIndex;
+    };
+
+    struct SpellEffectEntryMop
+    {
+        uint32_t id;
+        uint32_t effect;
+        float effectMultipleValue;
+        uint32_t effectApplyAuraName;
+        uint32_t effectAmplitude;
+        int32_t effectBasePoints;
+        float effectSpellPowerCoefficient;
+        float effectDamageMultiplier;
+        uint32_t effectChainTarget;
+        int32_t effectDieSides;
+        uint32_t effectItemType;
+        uint32_t effectMechanic;
+        int32_t effectMiscValue;
+        int32_t effectMiscValueB;
+        float effectPointsPerComboPoint;
+        uint32_t effectRadiusIndex;
+        uint32_t effectRadiusMaxIndex;
+        float effectRealPointsPerLevel;
+        uint32_t effectSpellClassMask[4];
+        uint32_t effectTriggerSpell;
+        uint32_t effectImplicitTargetA;
+        uint32_t effectImplicitTargetB;
+        uint32_t effectSpellId;
+        uint32_t effectIndex;
+    };
+
+    struct SpellReagentsEntryCata
+    {
+        int32_t reagent[8];
+        uint32_t reagentCount[8];
+    };
+
+    struct SpellReagentsEntryMop
+    {
+        int32_t reagent[8];
+        uint32_t reagentCount[10];
+    };
+
+    struct SpellRuneCostEntryWotlkCata
+    {
+        uint32_t id;
+        uint32_t bloodRuneCost;
+        uint32_t frostRuneCost;
+        uint32_t unholyRuneCost;
+        uint32_t runePowerGain;
+    };
+
+    struct SpellRuneCostEntryMop
+    {
+        uint32_t id;
+        uint32_t bloodRuneCost;
+        uint32_t frostRuneCost;
+        uint32_t unholyRuneCost;
+        uint32_t deathRuneCost;
+        uint32_t runePowerGain;
+    };
+
+    struct SpellScalingEntryCata
+    {
+        uint32_t castTimeMin;
+        uint32_t castTimeMax;
+        uint32_t castScalingMaxLevel;
+        uint32_t playerClass;
+        float coeff1[3];
+        float coeff2[3];
+        float coeff3[3];
+        float coefBase;
+        int32_t coefLevelBase;
+    };
+
+    struct SpellScalingEntryMop
+    {
+        uint32_t castTimeMin;
+        uint32_t castTimeMax;
+        uint32_t castScalingMaxLevel;
+        uint32_t playerClass;
+        float coefBase;
+        int32_t coefLevelBase;
+    };
+
+    struct TalentTabEntryClassicTbc
+    {
+        uint32_t id;
+        uint32_t classMask;
+        uint32_t tabPage;
+    };
+
+    struct TalentTabEntryWotlk
+    {
+        uint32_t id;
+        uint32_t classMask;
+        uint32_t petTalentMask;
+        uint32_t tabPage;
+    };
+
+    struct TalentTabEntryCata
+    {
+        uint32_t id;
+        uint32_t classMask;
+        uint32_t petTalentMask;
+        uint32_t tabPage;
+        uint32_t rolesMask;
+        uint32_t masterySpells[2];
+    };
 #pragma pack(pop)
 }

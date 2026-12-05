@@ -330,4 +330,68 @@ namespace WDB
                 break;
         }
     }
+
+    // Loads a file with the layout of the game data and maps its rows to the entries of an id indexed container.
+    template <typename RuntimeEntry, typename MapperF>
+    void loadUnifiedWDBContainer(StoreProblemList& errors,
+                                 WDBContainer<RuntimeEntry>& storage,
+                                 const std::string& dbcPath,
+                                 MapperF&& mapFields)
+    {
+        using Traits = DbcTraits<RuntimeEntry>;
+
+        const WoW::Expansion activeExpansion = WoW::getServerDataExpansion();
+        const std::string filename(Traits::getFilename(activeExpansion));
+
+        auto loadRows = [&]<typename T0>(T0/*identity*/)
+        {
+            using RawT = typename T0::type;
+            if constexpr (!std::is_same_v<RawT, UnsupportedVersion>)
+            {
+                uint32_t availableLocales = 0xFFFFFFFF;
+                WDBContainer<RawT> rawStore;
+                loadWDBFile(availableLocales, errors, rawStore, dbcPath, filename);
+
+                uint32_t const numRows = rawStore.getNumRows();
+                uint32_t usedRows = 0;
+                for (uint32_t i = 0; i < numRows; ++i)
+                {
+                    if (rawStore.lookupEntry(i) != nullptr)
+                        ++usedRows;
+                }
+
+                if (usedRows == 0)
+                    return;
+
+                storage.reserveManualEntries(numRows - 1, usedRows);
+                for (uint32_t i = 0; i < numRows; ++i)
+                {
+                    if (auto const* raw = rawStore.lookupEntry(i))
+                    {
+                        if (RuntimeEntry* entry = storage.addManualEntry(i))
+                            mapFields(*raw, *entry);
+                    }
+                }
+
+                // the texts of the entries point into the strings of the file
+                storage.keepStringsOf(rawStore);
+            }
+            else
+            {
+                sLogger.debug("WDBStore: File {} is not supported on expansion {}.", filename, WoW::getExpansionName(activeExpansion));
+            }
+        };
+
+        switch (activeExpansion)
+        {
+            case WoW::Expansion::_Vanilla: loadRows(std::type_identity<typename Traits::classic>{}); break;
+            case WoW::Expansion::_TBC: loadRows(std::type_identity<typename Traits::tbc>{}); break;
+            case WoW::Expansion::_WotLK: loadRows(std::type_identity<typename Traits::wotlk>{}); break;
+            case WoW::Expansion::_Cata: loadRows(std::type_identity<typename Traits::cata>{}); break;
+            case WoW::Expansion::_Mop: loadRows(std::type_identity<typename Traits::mop>{}); break;
+            default:
+                errors.push_back("WDBStore: Attempted to load DBC for an unknown or unsupported expansion.");
+                break;
+        }
+    }
 }

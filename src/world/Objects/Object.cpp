@@ -2270,44 +2270,45 @@ void Object::_Create(uint32_t mapid, float x, float y, float z, float ang)
     m_lastMapUpdatePosition.changeCoords({ x, y, z, ang });
 }
 
-void Object::BuildFieldUpdatePacket(Player* Target, uint32_t Index, uint32_t Value)
+// guid, mask and value of one field, the tail of a values update block
+void Object::writeFieldUpdate(ByteBuffer& buf, uint32_t index, uint32_t value, Player* target, uint32_t mapId)
 {
-    ByteBuffer buf(500);
-    buf << uint8_t(UPDATETYPE_VALUES);
-#if VERSION_STRING >= WoD
-    buf << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), Target->GetMapId());
-#else
-    buf << GetNewGUID();
-#endif
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+        buf << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), mapId);
+    else
+        buf << GetNewGUID();
 
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    // 8.x: the structure that holds the value
-    (void)Value;
-    UpdateMask fieldMask;
-    fieldMask.SetCount(m_valuesCount);
-    fieldMask.SetBit(Index);
-    ObjectUpdateUF::writeUpdateValues(this, Target, fieldMask, buf);
-#else
-    uint32_t mBlocks = Index / 32 + 1;
+    // 8.x+: the structure that holds the value
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA))
+    {
+        UpdateMask fieldMask;
+        fieldMask.SetCount(m_valuesCount);
+        fieldMask.SetBit(index);
+        ObjectUpdateUF::writeUpdateValues(this, target, fieldMask, buf);
+        return;
+    }
+
+    uint32_t mBlocks = index / 32 + 1;
     buf << uint8_t(mBlocks);
 
     for (uint32_t dword_n = mBlocks - 1; dword_n; dword_n--)
         buf << uint32_t(0);
 
-    buf << (((uint32_t)(1)) << (Index % 32));
-    buf << Value;
-#endif
+    buf << (((uint32_t)(1)) << (index % 32));
+    buf << value;
 
-#if VERSION_STRING >= WoD && VERSION_STRING != BfA && VERSION_STRING != Shadowlands && VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    writeEmptyDynamicValues(buf, m_objectTypeId);
-#elif VERSION_STRING == Mop
-    // Mop closes every values-update block with a dynamic-values section; for anything
-    // that isn't an item or a player this is a single zero byte meaning "no dynamic
-    // fields". buildValuesUpdate() already writes this trailer for the normal per-tick update path;
-    // without it here the block is one byte short, which desyncs the client's parse of every
-    // block that follows it in the same SMSG_UPDATE_OBJECT packet.
-    buf << static_cast<uint8_t>(0);
-#endif
+    // 5.x to 7.x close the block with the dynamic values, a single 0 in 5.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+        writeEmptyDynamicValues(buf, m_objectTypeId);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        buf << static_cast<uint8_t>(0);
+}
+
+void Object::BuildFieldUpdatePacket(Player* Target, uint32_t Index, uint32_t Value)
+{
+    ByteBuffer buf(500);
+    buf << uint8_t(UPDATETYPE_VALUES);
+    writeFieldUpdate(buf, Index, Value, Target, Target->GetMapId());
 
     Target->getUpdateMgr().pushUpdateData(&buf, 1);
 }
@@ -2315,35 +2316,7 @@ void Object::BuildFieldUpdatePacket(Player* Target, uint32_t Index, uint32_t Val
 void Object::BuildFieldUpdatePacket(ByteBuffer* buf, uint32_t Index, uint32_t Value)
 {
     *buf << uint8_t(UPDATETYPE_VALUES);
-#if VERSION_STRING >= WoD
-    *buf << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), GetMapId());
-#else
-    *buf << GetNewGUID();
-#endif
-
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    (void)Value;
-    UpdateMask fieldMask;
-    fieldMask.SetCount(m_valuesCount);
-    fieldMask.SetBit(Index);
-    ObjectUpdateUF::writeUpdateValues(this, nullptr, fieldMask, *buf);
-#else
-    uint32_t mBlocks = Index / 32 + 1;
-    *buf << uint8_t(mBlocks);
-
-    for (uint32_t dword_n = mBlocks - 1; dword_n; dword_n--)
-        *buf << uint32_t(0);
-
-    *buf << (((uint32_t)(1)) << (Index % 32));
-    *buf << Value;
-#endif
-
-#if VERSION_STRING >= WoD && VERSION_STRING != BfA && VERSION_STRING != Shadowlands && VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    writeEmptyDynamicValues(*buf, m_objectTypeId);
-#elif VERSION_STRING == Mop
-    // See the other BuildFieldUpdatePacket() overload above for why this is required.
-    *buf << static_cast<uint8_t>(0);
-#endif
+    writeFieldUpdate(*buf, Index, Value, nullptr, GetMapId());
 }
 
 uint32_t Object::BuildValuesUpdateBlockForPlayer(ByteBuffer* data, Player* target)
@@ -2358,17 +2331,15 @@ uint32_t Object::BuildValuesUpdateBlockForPlayer(ByteBuffer* data, Player* targe
             if (m_wowGuid.getNewGuidLen() > 0)
             {
                 *data << uint8_t(UPDATETYPE_VALUES);              // update type == update
-#if VERSION_STRING >= WoD
-                *data << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), target != nullptr ? target->GetMapId() : GetMapId());
-#else
-                *data << m_wowGuid;
-#endif
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+                    *data << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), target != nullptr ? target->GetMapId() : GetMapId());
+                else
+                    *data << m_wowGuid;
 
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-                ObjectUpdateUF::writeUpdateValues(this, target, updateMask, *data);
-#else
-                buildValuesUpdate(UPDATETYPE_VALUES, data, &updateMask, target);
-#endif
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA))
+                    ObjectUpdateUF::writeUpdateValues(this, target, updateMask, *data);
+                else
+                    buildValuesUpdate(UPDATETYPE_VALUES, data, &updateMask, target);
 
                 return 1;
             }
@@ -2388,17 +2359,15 @@ uint32_t Object::BuildValuesUpdateBlockForPlayer(ByteBuffer* buf, UpdateMask* ma
     if (m_wowGuid.getNewGuidLen() > 0)
     {
         *buf << uint8_t(UPDATETYPE_VALUES);
-#if VERSION_STRING >= WoD
-        *buf << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), GetMapId());
-#else
-        *buf << m_wowGuid;
-#endif
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+            *buf << m_wowGuid.toGuid128(worldConfig.getGuidRealmId(), GetMapId());
+        else
+            *buf << m_wowGuid;
 
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        ObjectUpdateUF::writeUpdateValues(this, nullptr, *mask, *buf);
-#else
-        buildValuesUpdate(UPDATETYPE_VALUES, buf, mask, nullptr);
-#endif
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA))
+            ObjectUpdateUF::writeUpdateValues(this, nullptr, *mask, *buf);
+        else
+            buildValuesUpdate(UPDATETYPE_VALUES, buf, mask, nullptr);
 
         // 1 update.
         return 1;
@@ -2414,8 +2383,24 @@ uint32_t Object::BuildValuesUpdateBlockForPlayer(ByteBuffer* buf, UpdateMask* ma
 
 
 // MIT Start
-#if VERSION_STRING == Classic
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe_unused]] Player* target)
+void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* target)
+{
+    // every client generation has its own block
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+        buildMovementUpdateModern(data, updateFlags, target);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        buildMovementUpdateMop(data, updateFlags, target);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        buildMovementUpdateCata(data, updateFlags, target);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        buildMovementUpdateWotLK(data, updateFlags, target);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        buildMovementUpdateTBC(data, updateFlags, target);
+    else
+        buildMovementUpdateClassic(data, updateFlags, target);
+}
+
+void Object::buildMovementUpdateClassic(ByteBuffer* data, uint16_t updateFlags, [[maybe_unused]] Player* target)
 {
     *data << static_cast<uint8_t>(clientUpdateFlags(updateFlags, WoW::Expansion::_Vanilla));
 
@@ -2505,10 +2490,8 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe
             *data << Util::getMSTime();
     }
 }
-#endif
 
-#if VERSION_STRING == TBC
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe_unused]] Player* target)
+void Object::buildMovementUpdateTBC(ByteBuffer* data, uint16_t updateFlags, [[maybe_unused]] Player* target)
 {
     *data << static_cast<uint8_t>(clientUpdateFlags(updateFlags, WoW::Expansion::_TBC));
 
@@ -2666,10 +2649,8 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe
             *data << Util::getMSTime();
     }
 }
-#endif
 
-#if VERSION_STRING == WotLK
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
+void Object::buildMovementUpdateWotLK(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
 {
     *data << clientUpdateFlags(updateFlags, WoW::Expansion::_WotLK);
 
@@ -2859,10 +2840,8 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
             *data << static_cast<GameObject*>(this)->getPackedLocalRotation();
     }
 }
-#endif
 
-#if VERSION_STRING == Cata
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
+void Object::buildMovementUpdateCata(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
 {
     WoWGuid Guid = getGuid();
     uint32_t movementFlags = 0;
@@ -3237,11 +3216,17 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
             *data << uint32_t(Util::getMSTime());
     }
 }
-#endif
 
-#if VERSION_STRING >= WoD
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* target)
+void Object::buildMovementUpdateModern(ByteBuffer* data, uint16_t updateFlags, Player* target)
 {
+    // the block grew with every client from 6.x on
+    const bool isWod = WoW::isServerExpansion(WoW::Expansion::_WoD);
+    const bool atLeastBfA = WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA);
+    const bool atLeastShadowlands = WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands);
+    const bool atLeastDragonflight = WoW::isServerExpansionAtLeast(WoW::Expansion::_Dragonflight);
+    const bool atLeastTheWarWithin = WoW::isServerExpansionAtLeast(WoW::Expansion::_TheWarWithin);
+    const bool atLeastMidnight = WoW::isServerExpansionAtLeast(WoW::Expansion::_Midnight);
+
     const uint32_t realmId = worldConfig.getGuidRealmId();
     const uint32_t mapId = target != nullptr ? target->GetMapId() : GetMapId();
 
@@ -3252,27 +3237,23 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
     const bool serverTime = (updateFlags & UPDATEFLAG_TRANSPORT) != 0;
     const bool vehicle = (updateFlags & UPDATEFLAG_VEHICLE) != 0;
     const bool rotation = (updateFlags & UPDATEFLAG_ROTATION) != 0 && isGameObject();
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
+
     // 11.x: elevators and moving transports carry their progress in the game object block
-    const GameObject* transportObject = isGameObject() ? static_cast<GameObject*>(this) : nullptr;
+    const GameObject* transportObject = atLeastTheWarWithin && isGameObject() ? static_cast<GameObject*>(this) : nullptr;
     const bool movingTransport = transportObject != nullptr && transportObject->getGoType() == GAMEOBJECT_TYPE_MO_TRANSPORT;
     const bool elevator = transportObject != nullptr && transportObject->getGoType() == GAMEOBJECT_TYPE_TRANSPORT;
     const bool gameObjectBlock = movingTransport || elevator;
     const std::vector<uint32_t> pauseTimes = elevator ? transportObject->getTransportStopFrames() : std::vector<uint32_t>();
-#endif
 
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data->writeBit(!IsType(TYPE_ITEM));                 // 11.x: the object has a position in the world
-#endif
+    if (atLeastTheWarWithin)
+        data->writeBit(!IsType(TYPE_ITEM));             // 11.x: the object has a position in the world
     data->writeBit(false);                              // no birth animation
     data->writeBit(false);                              // enable portals
     data->writeBit(false);                              // play hover animation
-#if VERSION_STRING == WoD
-    data->writeBit(false);                              // suppresses greetings
-#endif
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data->writeBit(updateFlags & UPDATEFLAG_SELF);      // 11.x: this is you, in front of the movement update
-#endif
+    if (isWod)
+        data->writeBit(false);                          // suppresses greetings
+    if (atLeastTheWarWithin)
+        data->writeBit(updateFlags & UPDATEFLAG_SELF);  // 11.x: this is you, in front of the movement update
     data->writeBit(living);
     data->writeBit(transportPosition);
     data->writeBit(stationary);
@@ -3281,42 +3262,52 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
     data->writeBit(vehicle);
     data->writeBit(false);                              // anim kits
     data->writeBit(rotation);
-#if VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    data->writeBit(false);                              // area trigger shape
-    data->writeBit(false);                              // world effect of a gameobject
-#else
-    data->writeBit(gameObjectBlock);                    // game object block: world effect, transport progress
-#endif
-#if VERSION_STRING == WoD
-    data->writeBit(updateFlags & UPDATEFLAG_SELF);
-    data->writeBit(false);                              // replace active
-    data->writeBit(false);                              // scene object
-    data->writeBit(false);                              // pending scene instances
-    data->flushBits();
+    if (!atLeastTheWarWithin)
+    {
+        data->writeBit(false);                          // area trigger shape
+        data->writeBit(false);                          // world effect of a gameobject
+    }
+    else
+    {
+        data->writeBit(gameObjectBlock);                // game object block: world effect, transport progress
+    }
 
-    *data << uint32_t(0);                               // pause times of a transport
-#else
-    data->writeBit(false);                              // smooth phasing
-#if VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    data->writeBit(updateFlags & UPDATEFLAG_SELF);
-#endif
-    data->writeBit(false);                              // scene object
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data->writeBit(updateFlags & UPDATEFLAG_SELF);      // active player
-    data->writeBit(false);                              // conversation
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data->writeBit(false);                              // 11.x: housing room
-    data->writeBit(false);                              // housing decor
-    data->writeBit(false);                              // mesh object
-#endif
-#else
-    data->writeBit(false);                              // rune state of the player
-#endif
-    data->flushBits();
-#endif
-#if VERSION_STRING >= Midnight
-    *data << uint32_t(pauseTimes.size());               // 12.x: pause times of an elevator, the list closes the block
-#endif
+    if (isWod)
+    {
+        data->writeBit(updateFlags & UPDATEFLAG_SELF);
+        data->writeBit(false);                          // replace active
+        data->writeBit(false);                          // scene object
+        data->writeBit(false);                          // pending scene instances
+        data->flushBits();
+
+        *data << uint32_t(0);                           // pause times of a transport
+    }
+    else
+    {
+        data->writeBit(false);                          // smooth phasing
+        if (!atLeastTheWarWithin)
+            data->writeBit(updateFlags & UPDATEFLAG_SELF);
+        data->writeBit(false);                          // scene object
+        if (atLeastBfA)
+        {
+            data->writeBit(updateFlags & UPDATEFLAG_SELF);  // active player
+            data->writeBit(false);                      // conversation
+            if (atLeastTheWarWithin)
+            {
+                data->writeBit(false);                  // 11.x: housing room
+                data->writeBit(false);                  // housing decor
+                data->writeBit(false);                  // mesh object
+            }
+        }
+        else
+        {
+            data->writeBit(false);                      // rune state of the player
+        }
+        data->flushBits();
+    }
+
+    if (atLeastMidnight)
+        *data << uint32_t(pauseTimes.size());           // 12.x: pause times of an elevator, the list closes the block
 
     if (living)
     {
@@ -3329,15 +3320,18 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
         const bool hasFall = hasFallDirection;
 
         *data << m_wowGuid.toGuid128(realmId, mapId);
-#if VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin
-        // 9.x: the flags are plain fields behind the guid, the inertia bit closes the bit field
-        *data << uint32_t(movementFlags);
-        *data << uint32_t(movementFlags2);
-        *data << uint32_t(0);                           // flags 3
-#elif VERSION_STRING >= Midnight
-        // 12.x: one 64 bit flag field
-        *data << movementFlags64(movementFlags, static_cast<uint16_t>(movementFlags2));
-#endif
+        if (atLeastMidnight)
+        {
+            // 12.x: one 64 bit flag field
+            *data << movementFlags64(movementFlags, static_cast<uint16_t>(movementFlags2));
+        }
+        else if (atLeastShadowlands)
+        {
+            // 9.x: the flags are plain fields behind the guid, the inertia bit closes the bit field
+            *data << uint32_t(movementFlags);
+            *data << uint32_t(movementFlags2);
+            *data << uint32_t(0);                       // flags 3
+        }
         *data << uint32_t(Util::getMSTime());
         *data << float(GetPositionX());
         *data << float(GetPositionY());
@@ -3347,35 +3341,27 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
         *data << float(obj_movement_info.getSplineElevation());
         *data << uint32_t(0);                           // removed movement forces
         *data << uint32_t(0);                           // move index
-#if VERSION_STRING >= Midnight
-        *data << float(1.0f);                           // 12.x: gravity modifier
-#endif
+        if (atLeastMidnight)
+            *data << float(1.0f);                       // 12.x: gravity modifier
 
-#if VERSION_STRING != Shadowlands && VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-        data->writeBits(movementFlags, 30);
-#if VERSION_STRING == WoD
-        data->writeBits(movementFlags2, 16);
-#else
-        data->writeBits(movementFlags2, 18);
-#endif
-#endif
-#if VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        data->writeBit(false);                          // standing on a game object
-#endif
+        if (!atLeastShadowlands)
+        {
+            data->writeBits(movementFlags, 30);
+            data->writeBits(movementFlags2, isWod ? 16 : 18);
+        }
+        if (atLeastDragonflight)
+            data->writeBit(false);                      // standing on a game object
         data->writeBit(hasTransport);
         data->writeBit(hasFall);
         data->writeBit(false);                          // spline
         data->writeBit(false);                          // height change failed
         data->writeBit(false);                          // remote time valid
-#if VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        data->writeBit(false);                          // inertia
-#endif
-#if VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        data->writeBit(false);                          // advanced flying
-#endif
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        data->writeBit(false);                          // 11.x: drive status
-#endif
+        if (atLeastShadowlands)
+            data->writeBit(false);                      // inertia
+        if (atLeastDragonflight)
+            data->writeBit(false);                      // advanced flying
+        if (atLeastTheWarWithin)
+            data->writeBit(false);                      // 11.x: drive status
         data->flushBits();
 
         if (hasTransport)
@@ -3407,29 +3393,29 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
         *data << float(unit->getSpeedRate(TYPE_PITCH_RATE, true));
 
         *data << uint32_t(0);                           // movement forces
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        *data << float(1.0f);                           // magnitude modifier of the movement forces
-#endif
-#if VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        // 10.x: the advanced flying parameters of the mover
-        *data << float(2.0f);                           // air friction
-        *data << float(65.0f);                          // maximum velocity
-        *data << float(1.0f);                           // lift coefficient
-        *data << float(3.0f);                           // double jump velocity modifier
-        *data << float(10.0f);                          // glide start minimum height
-        *data << float(100.0f);                         // add impulse maximum speed
-        *data << float(90.0f);                          // minimum banking rate
-        *data << float(140.0f);                         // maximum banking rate
-        *data << float(180.0f);                         // minimum pitching rate down
-        *data << float(360.0f);                         // maximum pitching rate down
-        *data << float(90.0f);                          // minimum pitching rate up
-        *data << float(270.0f);                         // maximum pitching rate up
-        *data << float(30.0f);                          // minimum turn velocity threshold
-        *data << float(80.0f);                          // maximum turn velocity threshold
-        *data << float(2.75f);                          // surface friction
-        *data << float(7.0f);                           // over maximum deceleration
-        *data << float(0.4f);                           // launch speed coefficient
-#endif
+        if (atLeastBfA)
+            *data << float(1.0f);                       // magnitude modifier of the movement forces
+        if (atLeastDragonflight)
+        {
+            // 10.x: the advanced flying parameters of the mover
+            *data << float(2.0f);                       // air friction
+            *data << float(65.0f);                      // maximum velocity
+            *data << float(1.0f);                       // lift coefficient
+            *data << float(3.0f);                       // double jump velocity modifier
+            *data << float(10.0f);                      // glide start minimum height
+            *data << float(100.0f);                     // add impulse maximum speed
+            *data << float(90.0f);                      // minimum banking rate
+            *data << float(140.0f);                     // maximum banking rate
+            *data << float(180.0f);                     // minimum pitching rate down
+            *data << float(360.0f);                     // maximum pitching rate down
+            *data << float(90.0f);                      // minimum pitching rate up
+            *data << float(270.0f);                     // maximum pitching rate up
+            *data << float(30.0f);                      // minimum turn velocity threshold
+            *data << float(80.0f);                      // maximum turn velocity threshold
+            *data << float(2.75f);                      // surface friction
+            *data << float(7.0f);                       // over maximum deceleration
+            *data << float(0.4f);                       // launch speed coefficient
+        }
         // a unit on its way carries the spline, so the client keeps its pace and animation
         const bool hasSpline = unit->movespline->Initialized() && !unit->movespline->Finalized();
         data->writeBit(hasSpline);
@@ -3438,19 +3424,20 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
             MovementMgr::PacketBuilder::WriteCreateLegion(*unit->movespline, *data, unit, realmId);
     }
 
-#if VERSION_STRING == WoD
-    // 6.x: the position on the transport follows the living block, 7.x sends it last
-    if (transportPosition)
-        writeTransportInfo(*data, obj_movement_info, realmId, mapId);
-#elif VERSION_STRING == TheWarWithin
-    *data << uint32_t(pauseTimes.size());               // pause times of an elevator, the list follows the rotation
-#elif VERSION_STRING >= Midnight
-    // 12.x: the position on the transport follows the living block
-    if (transportPosition)
-        writeTransportInfo(*data, obj_movement_info, realmId, mapId);
-#else
-    *data << uint32_t(0);                               // pause times of a transport
-#endif
+    if (isWod || atLeastMidnight)
+    {
+        // 6.x and 12.x: the position on the transport follows the living block, 7.x to 11.x send it last
+        if (transportPosition)
+            writeTransportInfo(*data, obj_movement_info, realmId, mapId);
+    }
+    else if (atLeastTheWarWithin)
+    {
+        *data << uint32_t(pauseTimes.size());           // pause times of an elevator, the list follows the rotation
+    }
+    else
+    {
+        *data << uint32_t(0);                           // pause times of a transport
+    }
 
     if (stationary)
     {
@@ -3465,16 +3452,12 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
 
     if (serverTime)
     {
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-        // 11.x: the server time, the transport progress goes through the game object block
-        *data << uint32_t(Util::getMSTime());
-#else
-        GameObject const* go = isGameObject() ? static_cast<GameObject*>(this) : nullptr;
+        // 11.x: always the server time, the transport progress goes through the game object block
+        GameObject const* go = !atLeastTheWarWithin && isGameObject() ? static_cast<GameObject*>(this) : nullptr;
         if (go && go->ToTransport())
             *data << uint32_t(go->getGOValue()->PathProgress);
         else
             *data << uint32_t(Util::getMSTime());
-#endif
     }
 
     if (vehicle)
@@ -3492,17 +3475,18 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
     if (rotation)
         *data << uint64_t(static_cast<GameObject*>(this)->getPackedLocalRotation());
 
-#if VERSION_STRING == TheWarWithin
-    for (const uint32_t pauseTime : pauseTimes)
-        *data << pauseTime;
-#endif
+    if (atLeastTheWarWithin && !atLeastMidnight)
+    {
+        for (const uint32_t pauseTime : pauseTimes)
+            *data << pauseTime;
+    }
 
-#if VERSION_STRING != WoD && VERSION_STRING < Midnight
-    if (transportPosition)
-        writeTransportInfo(*data, obj_movement_info, realmId, mapId);
-#endif
+    if (!isWod && !atLeastMidnight)
+    {
+        if (transportPosition)
+            writeTransportInfo(*data, obj_movement_info, realmId, mapId);
+    }
 
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
     // 11.x: world effect, then the time offset of a moving transport or the path progress of an elevator
     if (gameObjectBlock)
     {
@@ -3535,11 +3519,9 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
             *data << float(period != 0 ? float(transportObject->getGOValue()->PathProgress) / float(period) : 0.0f);
         }
     }
-#endif
 
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    // the active player block announced in the header: scene instances and the rune state of death knights
-    if (updateFlags & UPDATEFLAG_SELF)
+    // 8.x+: the active player block announced in the header: scene instances and the rune state of death knights
+    if (atLeastBfA && (updateFlags & UPDATEFLAG_SELF))
     {
         constexpr uint32_t maxRunes = 6;
         const bool hasRuneState = isPlayer() && static_cast<Player*>(this)->getClass() == DEATHKNIGHT;
@@ -3557,14 +3539,15 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
                 *data << uint8_t(255);                   // remaining cooldown, 255 = ready
         }
     }
-#endif
-#if VERSION_STRING >= Midnight
-    for (const uint32_t pauseTime : pauseTimes)
-        *data << pauseTime;
-#endif
+
+    if (atLeastMidnight)
+    {
+        for (const uint32_t pauseTime : pauseTimes)
+            *data << pauseTime;
+    }
 }
-#elif VERSION_STRING >= Mop
-void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
+
+void Object::buildMovementUpdateMop(ByteBuffer* data, uint16_t updateFlags, Player* /*target*/)
 {
     WoWGuid Guid = getGuid();
 
@@ -3906,7 +3889,6 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
             *data << uint64_t(static_cast<GameObject*>(this)->getPackedLocalRotation());
     }
 }
-#endif
 
 void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask* updateMask, Player* target)
 {
@@ -3939,9 +3921,9 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
         return;
     }
 
-#if VERSION_STRING >= WoD
-    // guid fields: the 64 bit guid of the server becomes the 128 bit guid of the client, four values per field
+    // 6.x+ guid fields: the 64 bit guid of the server becomes the 128 bit guid of the client, four values per field
     std::unordered_map<uint32_t, uint32_t> guidValues;
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
     {
         const uint32_t realmId = worldConfig.getGuidRealmId();
         const uint32_t mapId = target != nullptr ? target->GetMapId() : GetMapId();
@@ -3976,7 +3958,6 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
             }
         }
     }
-#endif
 
     uint32_t block_count = 0;
     uint32_t values_count = 0;
@@ -4015,10 +3996,8 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
         // Some data must be altered because it has to be different to each player
         auto bitValue = m_uint32Values[idx];
 
-#if VERSION_STRING >= WoD
         if (const auto guidValue = guidValues.find(idx); guidValue != guidValues.end())
             bitValue = guidValue->second;
-#endif
 
         if (creature != nullptr)
         {
@@ -4211,11 +4190,11 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
         *data << bitValue;
     }
 
-#if VERSION_STRING >= WoD
-    writeEmptyDynamicValues(*data, m_objectTypeId);
-#elif VERSION_STRING >= Mop
-    *data << static_cast<uint8_t>(0);
-#endif
+    // 5.x to 7.x close the block with the dynamic values, a single 0 in 5.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+        writeEmptyDynamicValues(*data, m_objectTypeId);
+    else if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        *data << static_cast<uint8_t>(0);
 }
 
 // MIT End
@@ -4839,13 +4818,11 @@ bool Object::isInSamePhase(Object const* other) const
     if (other == nullptr)
         return false;
 
-#if VERSION_STRING >= Mop
-    if (m_WorldMap != nullptr && m_WorldMap == other->m_WorldMap)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) && m_WorldMap != nullptr && m_WorldMap == other->m_WorldMap)
     {
         if (InstanceScript const* script = m_WorldMap->getScript())
             return script->arePhasesLinked(this, other);
     }
-#endif
 
     return (m_phase & other->m_phase) != 0;
 }
@@ -5020,17 +4997,20 @@ void Object::SendAIReaction(uint32_t reaction)
 
 void Object::SendDestroyObject()
 {
-#if VERSION_STRING >= WoD
-    // 6.x and 7.x have no destroy packet, the object leaves the range of every player with the next object update
-    for (Object* inRangePlayer : getInRangePlayersSet())
+    // 6.x+ has no destroy packet, the object leaves the range of every player with the next object update
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
     {
-        if (auto* const player = dynamic_cast<Player*>(inRangePlayer))
-            player->getUpdateMgr().pushOutOfRangeGuid(m_wowGuid);
+        for (Object* inRangePlayer : getInRangePlayersSet())
+        {
+            if (auto* const player = dynamic_cast<Player*>(inRangePlayer))
+                player->getUpdateMgr().pushOutOfRangeGuid(m_wowGuid);
+        }
+
+        return;
     }
-#else
+
     SmsgDestroyObject sendPacket(getGuid());
     PacketBroadcast::sendToSet(*this, sendPacket);
-#endif
 }
 
 bool Object::GetPoint(float angle, float rad, float& outx, float& outy, float& outz, bool sloppypath)
@@ -5125,7 +5105,6 @@ void Object::getNearPoint2D(Object* searcher, float& x, float& y, float distance
     {
         effectiveReach += searcher->getCombatReach();
 
-#if VERSION_STRING >= WotLK
         if (this != searcher)
         {
             float myHover = 0.0f, searcherHover = 0.0f;
@@ -5138,7 +5117,6 @@ void Object::getNearPoint2D(Object* searcher, float& x, float& y, float distance
             if (hoverDelta != 0.0f)
                 effectiveReach = std::sqrt(std::max(effectiveReach * effectiveReach - hoverDelta * hoverDelta, 0.0f));
         }
-#endif
     }
 
     x = GetPositionX() + (effectiveReach + distance2d) * std::cos(absAngle);
@@ -5219,11 +5197,7 @@ void Object::updateGroundPositionZ(float x, float y, float& z)
 {
     float new_z = getMapHeight(LocationVector(x, y, z));
     if (new_z > INVALID_HEIGHT)
-#if VERSION_STRING > TBC
         z = new_z + (ToUnit() ? ToUnit()->getHoverHeight() : 0.0f);
-#else
-        z = new_z;
-#endif
 }
 
 void Object::updateAllowedPositionZ(float x, float y, float& z, float* groundZ)
@@ -5251,12 +5225,10 @@ void Object::updateAllowedPositionZ(float x, float y, float& z, float* groundZ)
 
             if (max_z > INVALID_HEIGHT)
             {
-#if VERSION_STRING >= WotLK
                 // hovering units cannot go below their hover height
                 float hoverOffset = unit->getHoverHeight();
                 max_z += hoverOffset;
                 ground_z += hoverOffset;
-#endif
 
                 if (z > max_z)
                     z = max_z;
@@ -5270,9 +5242,7 @@ void Object::updateAllowedPositionZ(float x, float y, float& z, float* groundZ)
         else
         {
             float ground_z = getMapHeight(LocationVector(x, y, z));
-#if VERSION_STRING >= WotLK
             ground_z += unit->getHoverHeight();
-#endif
 
             if (z < ground_z)
                 z = ground_z;
@@ -5383,9 +5353,7 @@ void Object::movePositionToFirstCollision(LocationVector& pos, float dist, float
             if (gridHeight > INVALID_HEIGHT)
             {
                 pos.z = gridHeight;
-#if VERSION_STRING >= WotLK
                 pos.z += unit->getHoverHeight();
-#endif
             }
         }
     }

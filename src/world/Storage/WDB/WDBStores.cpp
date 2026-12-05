@@ -15,10 +15,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Spell/Definitions/PowerType.hpp"
 #include "Utilities/Narrow.hpp"
 #include "Utilities/Random.hpp"
-#if VERSION_STRING >= Cata
-    #include "Objects/Units/Players/PlayerDefines.hpp"
-    #include "Spell/SpellAura.hpp"
-#endif
+#include "Objects/Units/Players/PlayerDefines.hpp"
+#include "Spell/SpellAura.hpp"
 
 #include <algorithm>
 #include <concepts>
@@ -93,10 +91,8 @@ SERVER_DECL WDB::WDBContainer<WDB::Structures::SummonPropertiesEntry> sSummonPro
 SERVER_DECL WDB::WDBContainer<WDB::Structures::VehicleEntry> sVehicleStore; // todo: available for versions > WotLK
 SERVER_DECL WDB::WDBContainer<WDB::Structures::VehicleSeatEntry> sVehicleSeatStore; // todo: available for versions > WotLK
 
-#if VERSION_STRING < Cata
-SERVER_DECL WDB::WDBContainer<WDB::Structures::GtOCTRegenHPEntry> sGtOCTRegenHPStore; // todo: available for versions > Classic
-SERVER_DECL WDB::WDBContainer<WDB::Structures::GtRegenHPPerSptEntry> sGtRegenHPPerSptStore; // todo: available for versions > Classic
-#endif
+SERVER_DECL WDB::WDBContainer<WDB::Structures::GtOCTRegenHPEntry> sGtOCTRegenHPStore; // 2.x and 3.x
+SERVER_DECL WDB::WDBContainer<WDB::Structures::GtRegenHPPerSptEntry> sGtRegenHPPerSptStore; // 2.x and 3.x
 
 SERVER_DECL WDB::WDBContainer<WDB::Structures::ChrSpecializationEntry> sChrSpecializationStore;
 
@@ -410,6 +406,31 @@ namespace
         {
             return text != nullptr ? text : "";
         }
+    }
+
+    // the same text as it lies in the strings of the file
+    template <typename Text>
+    char* localizedTextPointer(Text const& text)
+    {
+        if constexpr (std::is_array_v<Text>)
+        {
+            const uint32_t locale = sWorld.getDbcLocaleLanguageId();
+            return text[locale < std::size(text) ? locale : 0];
+        }
+        else
+        {
+            return text;
+        }
+    }
+
+    // copies the fields of a file, the entry may have room for more
+    template <typename Source, typename Target>
+    void copyFields(Source const& source, Target& target)
+    {
+        static_assert(std::extent_v<Source> <= std::extent_v<Target>, "the entry is too small for the fields of the file");
+
+        for (size_t i = 0; i < std::extent_v<Source>; ++i)
+            target[i] = source[i];
     }
 }
 
@@ -1042,9 +1063,33 @@ bool loadDBCs()
         }
     );
 
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sItemRandomPropertiesStore, dbc_path, "ItemRandomProperties.dbc");
+    WDB::loadUnifiedWDBContainer<WDB::Structures::ItemRandomPropertiesEntry>(
+        bad_dbc_files, sItemRandomPropertiesStore, dbc_path,
+        []<typename RawType>(RawType const& raw, WDB::Structures::ItemRandomPropertiesEntry& entry)
+        {
+            entry.ID = raw.id;
+            copyFields(raw.spells, entry.spells);
+            entry.name_suffix = localizedTextPointer(raw.nameSuffix);
+        });
 
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sLFGDungeonStore, dbc_path, "LFGDungeons.dbc");
+    WDB::loadUnifiedWDBContainer<WDB::Structures::LFGDungeonEntry>(
+        bad_dbc_files, sLFGDungeonStore, dbc_path,
+        []<typename RawType>(RawType const& raw, WDB::Structures::LFGDungeonEntry& entry)
+        {
+            entry.ID = raw.id;
+            entry.name = localizedTextPointer(raw.name);
+            entry.minlevel = raw.minLevel;
+            entry.maxlevel = raw.maxLevel;
+            entry.reclevel = raw.recommendedLevel;
+            entry.recminlevel = raw.recommendedMinLevel;
+            entry.recmaxlevel = raw.recommendedMaxLevel;
+            entry.map = raw.mapId;
+            entry.difficulty = raw.difficulty;
+            entry.flags = raw.flags;
+            entry.type = raw.type;
+            entry.expansion = raw.expansion;
+            entry.grouptype = raw.groupType;
+        });
     WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sLiquidTypeStore, dbc_path, "LiquidType.dbc");
     WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sLockStore, dbc_path, "Lock.dbc");
 
@@ -1495,10 +1540,27 @@ bool loadDBCs()
         }
     );
 
-#if VERSION_STRING < Mop
-    // note: This is not valid for Mop
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sTalentTabStore, dbc_path, "TalentTab.dbc");
+    // the talent tabs and their inspect tables, gone with 5.x
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
     {
+        WDB::loadUnifiedWDBContainer<WDB::Structures::TalentTabEntry>(
+            bad_dbc_files, sTalentTabStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::TalentTabEntry& entry)
+            {
+                entry.TalentTabID = raw.id;
+                entry.ClassMask = raw.classMask;
+                entry.TabPage = raw.tabPage;
+
+                if constexpr (requires { raw.petTalentMask; })
+                    entry.PetTalentMask = raw.petTalentMask;
+
+                if constexpr (requires { raw.rolesMask; })
+                {
+                    entry.rolesMask = raw.rolesMask;
+                    copyFields(raw.masterySpells, entry.masterySpells);
+                }
+            });
+
         std::map<uint32_t, uint32_t> InspectTalentTabBit;
 
         uint32_t talent_max_rank;
@@ -1566,7 +1628,6 @@ bool loadDBCs()
             }
         }
     }
-#endif
 
     WDB::loadUnifiedWDBStore<WDB::Structures::TaxiNodesEntry>(
         bad_dbc_files, sTaxiNodesStore, dbc_path,
@@ -1681,16 +1742,18 @@ bool loadDBCs()
         }
     );
 
-#if VERSION_STRING >= Mop
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sChrSpecializationStore, dbc_path, "ChrSpecialization.dbc");
-    buildClassSpecializationTabs();
+    // specializations and battle pets of 5.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sChrSpecializationStore, dbc_path, "ChrSpecialization.dbc");
+        buildClassSpecializationTabs();
 
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetSpeciesStore, dbc_path, "BattlePetSpecies.db2");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetBreedStateStore, dbc_path, "BattlePetBreedState.db2");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetSpeciesStateStore, dbc_path, "BattlePetSpeciesState.db2");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetBreedQualityStore, dbc_path, "BattlePetBreedQuality.db2");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sItemToBattlePetStore, dbc_path, "ItemToBattlePet.db2");
-#endif
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetSpeciesStore, dbc_path, "BattlePetSpecies.db2");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetBreedStateStore, dbc_path, "BattlePetBreedState.db2");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetSpeciesStateStore, dbc_path, "BattlePetSpeciesState.db2");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBattlePetBreedQualityStore, dbc_path, "BattlePetBreedQuality.db2");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sItemToBattlePetStore, dbc_path, "ItemToBattlePet.db2");
+    }
 
     /////////////////////////////////////////////////////////////////////////////////////////
     // Load multi version specific dbcs - WotLK, TBC and/or Classic
@@ -1791,26 +1854,27 @@ bool loadDBCs()
         }
     );
 
-#if VERSION_STRING >= TBC
+    // the game tables from 2.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    {
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToMeleeCritStore, dbc_path, "gtChanceToMeleeCrit.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToMeleeCritBaseStore, dbc_path, "gtChanceToMeleeCritBase.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToSpellCritStore, dbc_path, "gtChanceToSpellCrit.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToSpellCritBaseStore, dbc_path, "gtChanceToSpellCritBase.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtCombatRatingsStore, dbc_path, "gtCombatRatings.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtRegenMPPerSptStore, dbc_path, "gtRegenMPPerSpt.dbc"); // loaded but not used
 
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToMeleeCritStore, dbc_path, "gtChanceToMeleeCrit.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToMeleeCritBaseStore, dbc_path, "gtChanceToMeleeCritBase.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToSpellCritStore, dbc_path, "gtChanceToSpellCrit.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtChanceToSpellCritBaseStore, dbc_path, "gtChanceToSpellCritBase.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtCombatRatingsStore, dbc_path, "gtCombatRatings.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtRegenMPPerSptStore, dbc_path, "gtRegenMPPerSpt.dbc"); // loaded but not used
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSummonPropertiesStore, dbc_path, "SummonProperties.dbc");
 
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSummonPropertiesStore, dbc_path, "SummonProperties.dbc");
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        {
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTRegenHPStore, dbc_path, "gtOCTRegenHP.dbc");
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtRegenHPPerSptStore, dbc_path, "gtRegenHPPerSpt.dbc");
+        }
 
-#if VERSION_STRING < Cata
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTRegenHPStore, dbc_path, "gtOCTRegenHP.dbc");
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtRegenHPPerSptStore, dbc_path, "gtRegenHPPerSpt.dbc");
-#endif
-
-    #if VERSION_STRING < Mop
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTRegenMPStore, dbc_path, "gtOCTRegenMP.dbc");
-    #endif
-#endif
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTRegenMPStore, dbc_path, "gtOCTRegenMP.dbc");
+    }
 
     WDB::loadUnifiedWDBStore<WDB::Structures::ItemExtendedCostEntry>(
         bad_dbc_files, sItemExtendedCostStore, dbc_path,
@@ -1886,24 +1950,87 @@ bool loadDBCs()
         }
     );
 
-#if VERSION_STRING >= WotLK
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sDungeonEncounterStore, dbc_path, "DungeonEncounter.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sTransportRotationStore, dbc_path, "TransportRotation.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGlyphPropertiesStore, dbc_path, "GlyphProperties.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGlyphSlotStore, dbc_path, "GlyphSlot.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBarberShopCostBaseStore, dbc_path, "gtBarberShopCostBase.dbc");
-    
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sQuestXPStore, dbc_path, "QuestXP.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sScalingStatDistributionStore, dbc_path, "ScalingStatDistribution.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sScalingStatValuesStore, dbc_path, "ScalingStatValues.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellRuneCostStore, dbc_path, "SpellRuneCost.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sVehicleStore, dbc_path, "Vehicle.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sVehicleSeatStore, dbc_path, "VehicleSeat.dbc");
+    // the stores from 3.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
+        WDB::loadUnifiedWDBContainer<WDB::Structures::DungeonEncounterEntry>(
+            bad_dbc_files, sDungeonEncounterStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::DungeonEncounterEntry& entry)
+            {
+                entry.id = raw.id;
+                entry.mapId = raw.mapId;
+                entry.difficulty = raw.difficulty;
+                entry.encounterIndex = raw.encounterIndex;
+                entry.encounterName = localizedTextPointer(raw.encounterName);
+            });
 
-    #if VERSION_STRING < Mop
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellDifficultyStore, dbc_path, "SpellDifficulty.dbc");
-    #endif
-#endif
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sTransportRotationStore, dbc_path, "TransportRotation.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGlyphPropertiesStore, dbc_path, "GlyphProperties.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGlyphSlotStore, dbc_path, "GlyphSlot.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sBarberShopCostBaseStore, dbc_path, "gtBarberShopCostBase.dbc");
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sQuestXPStore, dbc_path, "QuestXP.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sScalingStatDistributionStore, dbc_path, "ScalingStatDistribution.dbc");
+
+        // named budgets in 3.x, a list of values from 4.x on
+        WDB::loadUnifiedWDBContainer<WDB::Structures::ScalingStatValuesEntry>(
+            bad_dbc_files, sScalingStatValuesStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::ScalingStatValuesEntry& entry)
+            {
+                entry.id = raw.id;
+                entry.level = raw.level;
+
+                if constexpr (requires { raw.shoulderBudget; })
+                {
+                    entry.shoulderBudget = raw.shoulderBudget;
+                    entry.trinketBudget = raw.trinketBudget;
+                    entry.weaponBudget1H = raw.weaponBudget1H;
+                    entry.rangedBudget = raw.rangedBudget;
+                    entry.clothShoulderArmor = raw.clothShoulderArmor;
+                    entry.leatherShoulderArmor = raw.leatherShoulderArmor;
+                    entry.mailShoulderArmor = raw.mailShoulderArmor;
+                    entry.plateShoulderArmor = raw.plateShoulderArmor;
+                    entry.weaponDPS1H = raw.weaponDPS1H;
+                    entry.weaponDPS2H = raw.weaponDPS2H;
+                    entry.spellcasterDPS1H = raw.spellcasterDPS1H;
+                    entry.spellcasterDPS2H = raw.spellcasterDPS2H;
+                    entry.rangedDPS = raw.rangedDPS;
+                    entry.wandDPS = raw.wandDPS;
+                    entry.spellPower = raw.spellPower;
+                    entry.primaryBudget = raw.primaryBudget;
+                    entry.tertiaryBudget = raw.tertiaryBudget;
+                    entry.clothCloakArmor = raw.clothCloakArmor;
+                    entry.clothChestArmor = raw.clothChestArmor;
+                    entry.leatherChestArmor = raw.leatherChestArmor;
+                    entry.mailChestArmor = raw.mailChestArmor;
+                    entry.plateChestArmor = raw.plateChestArmor;
+                }
+                else
+                {
+                    copyFields(raw.multiplier, entry.multiplier);
+                }
+            });
+
+        WDB::loadUnifiedWDBContainer<WDB::Structures::SpellRuneCostEntry>(
+            bad_dbc_files, sSpellRuneCostStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::SpellRuneCostEntry& entry)
+            {
+                entry.ID = raw.id;
+                entry.bloodRuneCost = raw.bloodRuneCost;
+                entry.frostRuneCost = raw.frostRuneCost;
+                entry.unholyRuneCost = raw.unholyRuneCost;
+                entry.runePowerGain = raw.runePowerGain;
+
+                if constexpr (requires { raw.deathRuneCost; })
+                    entry.deathRuneCost = raw.deathRuneCost;
+            });
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sVehicleStore, dbc_path, "Vehicle.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sVehicleSeatStore, dbc_path, "VehicleSeat.dbc");
+
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellDifficultyStore, dbc_path, "SpellDifficulty.dbc");
+    }
 
     WDB::loadUnifiedWDBStore<WDB::Structures::ItemLimitCategoryEntry>(
         bad_dbc_files, sItemLimitCategoryStore, dbc_path,
@@ -1961,59 +2088,113 @@ bool loadDBCs()
         entry.procFlags = raw.procFlags;
     });
 
-#if VERSION_STRING >= Cata
-    WDB::loadUnifiedWDBStore<WDB::Structures::ChrPowerTypesEntry>(
-        bad_dbc_files, sChrPowerTypesStore, dbc_path,
-        []<typename RawType>(RawType const& raw, WDB::Structures::ChrPowerTypesEntry& entry)
-        {
-            entry.entry = raw.entry;
-            entry.classId = raw.classId;
-            entry.power = raw.power;
-        });
-
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTBaseHPByClassStore, dbc_path, "gtOCTBaseHPByClass.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTBaseMPByClassStore, dbc_path, "gtOCTBaseMPByClass.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTClassCombatRatingScalarStore, dbc_path, "gtOCTClassCombatRatingScalar.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGuildPerkSpellsStore, dbc_path, "GuildPerkSpells.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sEmotesStore, dbc_path, "Emotes.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sItemCurrencyCostStore, dbc_path, "ItemCurrencyCost.db2");
+    // the stores from 4.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-        sLogger.debug("Loaded {} rows from ItemCurrencyCost.db2", sItemCurrencyCostStore.getNumRows());
+        WDB::loadUnifiedWDBStore<WDB::Structures::ChrPowerTypesEntry>(
+            bad_dbc_files, sChrPowerTypesStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::ChrPowerTypesEntry& entry)
+            {
+                entry.entry = raw.entry;
+                entry.classId = raw.classId;
+                entry.power = raw.power;
+            });
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTBaseHPByClassStore, dbc_path, "gtOCTBaseHPByClass.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTBaseMPByClassStore, dbc_path, "gtOCTBaseMPByClass.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGtOCTClassCombatRatingScalarStore, dbc_path, "gtOCTClassCombatRatingScalar.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sGuildPerkSpellsStore, dbc_path, "GuildPerkSpells.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sEmotesStore, dbc_path, "Emotes.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sItemCurrencyCostStore, dbc_path, "ItemCurrencyCost.db2");
+        {
+            sLogger.debug("Loaded {} rows from ItemCurrencyCost.db2", sItemCurrencyCostStore.getNumRows());
+        }
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sMountCapabilityStore, dbc_path, "MountCapability.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sMountTypeStore, dbc_path, "MountType.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sPhaseStore, dbc_path, "Phase.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sQuestSortStore, dbc_path, "QuestSort.dbc");
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellAuraRestrictionsStore, dbc_path, "SpellAuraRestrictions.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCastingRequirementsStore, dbc_path, "SpellCastingRequirements.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCategoriesStore, dbc_path, "SpellCategories.dbc");
+        // note: generate spell categories and insert to helper storage
+        buildSpellCategoryStore();
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellClassOptionsStore, dbc_path, "SpellClassOptions.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCooldownsStore, dbc_path, "SpellCooldowns.dbc");
+        WDB::loadUnifiedWDBContainer<WDB::Structures::SpellEffectEntry>(
+            bad_dbc_files, sSpellEffectStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::SpellEffectEntry& entry)
+            {
+                entry.id = raw.id;
+                entry.Effect = raw.effect;
+                entry.EffectMultipleValue = raw.effectMultipleValue;
+                entry.EffectApplyAuraName = raw.effectApplyAuraName;
+                entry.EffectAmplitude = raw.effectAmplitude;
+                entry.EffectBasePoints = raw.effectBasePoints;
+                entry.EffectSpellPowerCoefficient = raw.effectSpellPowerCoefficient;
+                entry.EffectDamageMultiplier = raw.effectDamageMultiplier;
+                entry.EffectChainTarget = raw.effectChainTarget;
+                entry.EffectDieSides = raw.effectDieSides;
+                entry.EffectItemType = raw.effectItemType;
+                entry.EffectMechanic = raw.effectMechanic;
+                entry.EffectMiscValue = raw.effectMiscValue;
+                entry.EffectMiscValueB = raw.effectMiscValueB;
+                entry.EffectPointsPerComboPoint = raw.effectPointsPerComboPoint;
+                entry.EffectRadiusIndex = raw.effectRadiusIndex;
+                entry.EffectRadiusMaxIndex = raw.effectRadiusMaxIndex;
+                entry.EffectRealPointsPerLevel = raw.effectRealPointsPerLevel;
+                copyFields(raw.effectSpellClassMask, entry.EffectSpellClassMask);
+                entry.EffectTriggerSpell = raw.effectTriggerSpell;
+                entry.EffectImplicitTargetA = raw.effectImplicitTargetA;
+                entry.EffectImplicitTargetB = raw.effectImplicitTargetB;
+                entry.EffectSpellId = raw.effectSpellId;
+                entry.EffectIndex = raw.effectIndex;
+            });
+        // note: generate spell effects and add to helper map
+        buildSpellEffectMap();
+
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellEquippedItemsStore, dbc_path, "SpellEquippedItems.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellInterruptsStore, dbc_path, "SpellInterrupts.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellLevelsStore, dbc_path, "SpellLevels.dbc");
+
+        WDB::loadUnifiedWDBContainer<WDB::Structures::SpellScalingEntry>(
+            bad_dbc_files, sSpellScalingStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::SpellScalingEntry& entry)
+            {
+                entry.castTimeMin = raw.castTimeMin;
+                entry.castTimeMax = raw.castTimeMax;
+                entry.castScalingMaxLevel = raw.castScalingMaxLevel;
+                entry.playerClass = raw.playerClass;
+                entry.coefBase = raw.coefBase;
+                entry.coefLevelBase = raw.coefLevelBase;
+
+                if constexpr (requires { raw.coeff1; })
+                {
+                    copyFields(raw.coeff1, entry.coeff1);
+                    copyFields(raw.coeff2, entry.coeff2);
+                    copyFields(raw.coeff3, entry.coeff3);
+                }
+            });
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellShapeshiftStore, dbc_path, "SpellShapeshift.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellTargetRestrictionsStore, dbc_path, "SpellTargetRestrictions.dbc");
+        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellTotemsStore, dbc_path, "SpellTotems.dbc");
+
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        {
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sNumTalentsAtLevel, dbc_path, "NumTalentsAtLevel.dbc");
+            WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sTalentTreePrimarySpellsStore, dbc_path, "TalentTreePrimarySpells.dbc");
+        }
+
+        // a dbc file in 4.x, a db2 file with ten counts in 5.x
+        WDB::loadUnifiedWDBContainer<WDB::Structures::SpellReagentsEntry>(
+            bad_dbc_files, sSpellReagentsStore, dbc_path,
+            []<typename RawType>(RawType const& raw, WDB::Structures::SpellReagentsEntry& entry)
+            {
+                copyFields(raw.reagent, entry.Reagent);
+                copyFields(raw.reagentCount, entry.ReagentCount);
+            });
     }
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sMountCapabilityStore, dbc_path, "MountCapability.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sMountTypeStore, dbc_path, "MountType.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sPhaseStore, dbc_path, "Phase.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sQuestSortStore, dbc_path, "QuestSort.dbc");
-
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellAuraRestrictionsStore, dbc_path, "SpellAuraRestrictions.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCastingRequirementsStore, dbc_path, "SpellCastingRequirements.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCategoriesStore, dbc_path, "SpellCategories.dbc");
-    // note: generate spell categories and insert to helper storage
-    buildSpellCategoryStore();
-
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellClassOptionsStore, dbc_path, "SpellClassOptions.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellCooldownsStore, dbc_path, "SpellCooldowns.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellEffectStore, dbc_path, "SpellEffect.dbc");
-    // note: generate spell effects and add to helper map
-    buildSpellEffectMap();
-
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellEquippedItemsStore, dbc_path, "SpellEquippedItems.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellInterruptsStore, dbc_path, "SpellInterrupts.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellLevelsStore, dbc_path, "SpellLevels.dbc");
-
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellScalingStore, dbc_path, "SpellScaling.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellShapeshiftStore, dbc_path, "SpellShapeshift.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellTargetRestrictionsStore, dbc_path, "SpellTargetRestrictions.dbc");
-    WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellTotemsStore, dbc_path, "SpellTotems.dbc");
-
-    #if VERSION_STRING < Mop
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sNumTalentsAtLevel, dbc_path, "NumTalentsAtLevel.dbc");
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sTalentTreePrimarySpellsStore, dbc_path, "TalentTreePrimarySpells.dbc");
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellReagentsStore, dbc_path, "SpellReagents.dbc");
-    #else
-        WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sSpellReagentsStore, dbc_path, "SpellReagents.db2");
-    #endif
-#endif
 
     buildMapDifficultyMap();
     buildAreaMapCollection();

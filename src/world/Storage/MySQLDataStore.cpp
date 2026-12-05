@@ -264,9 +264,7 @@ void MySQLDataStore::loadItemRandomPropertiesTables()
 
                 entry->ID = fields[0].asUint32();
 
-                char* name = pooledRandomPropertyName(fields[1].asCString());
-                for (auto& localeName : entry->name_suffix)
-                    localeName = name;
+                entry->name_suffix = pooledRandomPropertyName(fields[1].asCString());
 
                 for (uint8_t i = 0; i < MAX_ITEM_ENCHANTMENT_EFFECTS; ++i)
                     entry->spells[i] = fields[2 + i].asUint32();
@@ -724,7 +722,6 @@ void MySQLDataStore::loadItemPropertiesTable()
         ++item_count;
     } while (item_result->nextRow());
 
-#if VERSION_STRING >= WoD
     // a client with its own data decides class, subclass and inventory type of an item itself
     if (WoW::hasOwnClientData(WoW::getServerExpansion()))
     {
@@ -758,7 +755,6 @@ void MySQLDataStore::loadItemPropertiesTable()
             }
         }
     }
-#endif
 
     sLogger.info("MySQLDataLoads : Loaded {} item_properties in {} ms!", item_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
 }
@@ -3825,16 +3821,34 @@ MySQLStructure::AreaTrigger const* MySQLDataStore::getMapEntranceTrigger(uint32_
     return nullptr;
 }
 
-#if VERSION_STRING > Classic
 MySQLStructure::AreaTrigger const* MySQLDataStore::getMapGoBackTrigger(uint32_t mapId)
 {
     bool useParentDbValue = false;
     uint32_t parentId = 0;
-    WDB::Structures::MapEntry const* mapEntry = sMapStore.lookupEntry(mapId);
-    if (!mapEntry || mapEntry->parentMap < 0)
-        return nullptr;
+    uint32_t entrance_map = 0;
+    bool isInstanceMap = false;
 
-    if (mapEntry->isInstanceMap())
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+    {
+        // 1.x: the map data has no parent map, the map info names it
+        auto const* mapInfo = sMySQLStore.getWorldMapInfo(mapId);
+        if (!mapInfo)
+            return nullptr;
+
+        entrance_map = mapInfo->repopmapid;
+        isInstanceMap = mapInfo->isInstanceMap();
+    }
+    else
+    {
+        WDB::Structures::MapEntry const* mapEntry = sMapStore.lookupEntry(mapId);
+        if (!mapEntry || mapEntry->parentMap < 0)
+            return nullptr;
+
+        entrance_map = static_cast<uint32_t>(mapEntry->parentMap);
+        isInstanceMap = mapEntry->isInstanceMap();
+    }
+
+    if (isInstanceMap)
     {
         auto const* iTemplate = sMySQLStore.getWorldMapInfo(mapId);
 
@@ -3845,7 +3859,6 @@ MySQLStructure::AreaTrigger const* MySQLDataStore::getMapGoBackTrigger(uint32_t 
         useParentDbValue = true;
     }
 
-    uint32_t entrance_map = static_cast<uint32_t>(mapEntry->parentMap);
     for (AreaTriggerContainer::const_iterator itr = _areaTriggerStore.begin(); itr != _areaTriggerStore.end(); ++itr)
     {
         if ((!useParentDbValue && itr->second.mapId == entrance_map) || (useParentDbValue && itr->second.mapId == parentId))
@@ -3857,39 +3870,6 @@ MySQLStructure::AreaTrigger const* MySQLDataStore::getMapGoBackTrigger(uint32_t 
     }
     return nullptr;
 }
-#else
-MySQLStructure::AreaTrigger const* MySQLDataStore::getMapGoBackTrigger(uint32_t mapId)
-{
-    bool useParentDbValue = false;
-    uint32_t parentId = 0;
-    auto const* mapEntry = sMySQLStore.getWorldMapInfo(mapId);
-    if (!mapEntry || mapEntry->repopmapid < 0)
-        return nullptr;
-
-    if (mapEntry->isInstanceMap())
-    {
-        auto const* iTemplate = sMySQLStore.getWorldMapInfo(mapId);
-
-        if (!iTemplate)
-            return nullptr;
-
-        parentId = iTemplate->repopmapid;
-        useParentDbValue = true;
-    }
-
-    uint32_t entrance_map = static_cast<uint32_t>(mapEntry->repopmapid);
-    for (AreaTriggerContainer::const_iterator itr = _areaTriggerStore.begin(); itr != _areaTriggerStore.end(); ++itr)
-    {
-        if ((!useParentDbValue && itr->second.mapId == entrance_map) || (useParentDbValue && itr->second.mapId == parentId))
-        {
-            WDB::Structures::AreaTriggerEntry const* atEntry = sAreaTriggerStore.lookupEntry(itr->first);
-            if (atEntry && atEntry->mapId == mapId)
-                return &itr->second;
-        }
-    }
-    return nullptr;
-}
-#endif
 
 void MySQLDataStore::loadWordFilterCharacterNames()
 {

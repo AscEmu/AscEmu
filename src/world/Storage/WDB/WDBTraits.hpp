@@ -714,4 +714,112 @@ namespace WDB
             Structures::Raw::WorldMapAreaEntryTbcWotlkCataMop>,
         StandardDbcFile<"WorldMapArea">
     {};
+
+    //////////////////////////////////////////////////////////////////////////////////////////
+    // id indexed containers
+
+    template <>
+    struct DbcTraits<Structures::DungeonEncounterEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::DungeonEncounterEntryWotlk,
+            Structures::Raw::DungeonEncounterEntryCataMop,
+            Structures::Raw::DungeonEncounterEntryCataMop>,
+        StandardDbcFile<"DungeonEncounter">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::ItemRandomPropertiesEntry> :
+        DbcVersionLayouts<
+            Structures::Raw::ItemRandomPropertiesEntryClassic,
+            Structures::Raw::ItemRandomPropertiesEntryTbcWotlk,
+            Structures::Raw::ItemRandomPropertiesEntryTbcWotlk,
+            Structures::Raw::ItemRandomPropertiesEntryCataMop,
+            Structures::Raw::ItemRandomPropertiesEntryCataMop>,
+        StandardDbcFile<"ItemRandomProperties">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::LFGDungeonEntry> :
+        DbcVersionLayouts<
+            Structures::Raw::LfgDungeonEntryClassic,
+            Structures::Raw::LfgDungeonEntryTbcWotlk,
+            Structures::Raw::LfgDungeonEntryTbcWotlk,
+            Structures::Raw::LfgDungeonEntryCataMop,
+            Structures::Raw::LfgDungeonEntryCataMop>,
+        StandardDbcFile<"LFGDungeons">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::ScalingStatValuesEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::ScalingStatValuesEntryWotlk,
+            Structures::Raw::ScalingStatValuesEntryCata,
+            Structures::Raw::ScalingStatValuesEntryMop>,
+        StandardDbcFile<"ScalingStatValues">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::SpellEffectEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::SpellEffectEntryCata,
+            Structures::Raw::SpellEffectEntryMop>,
+        StandardDbcFile<"SpellEffect">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::SpellReagentsEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::SpellReagentsEntryCata,
+            Structures::Raw::SpellReagentsEntryMop>
+    {
+        [[nodiscard]] static constexpr std::string_view getFilename(WoW::Expansion expansion) noexcept
+        {
+            if (expansion >= WoW::Expansion::_Mop)
+                return "SpellReagents.db2";
+            return "SpellReagents.dbc";
+        }
+    };
+
+    template <>
+    struct DbcTraits<Structures::SpellRuneCostEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::SpellRuneCostEntryWotlkCata,
+            Structures::Raw::SpellRuneCostEntryWotlkCata,
+            Structures::Raw::SpellRuneCostEntryMop>,
+        StandardDbcFile<"SpellRuneCost">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::SpellScalingEntry> :
+        DbcVersionLayouts<
+            UnsupportedVersion,
+            UnsupportedVersion,
+            UnsupportedVersion,
+            Structures::Raw::SpellScalingEntryCata,
+            Structures::Raw::SpellScalingEntryMop>,
+        StandardDbcFile<"SpellScaling">
+    {};
+
+    template <>
+    struct DbcTraits<Structures::TalentTabEntry> :
+        DbcVersionLayouts<
+            Structures::Raw::TalentTabEntryClassicTbc,
+            Structures::Raw::TalentTabEntryClassicTbc,
+            Structures::Raw::TalentTabEntryWotlk,
+            Structures::Raw::TalentTabEntryCata,
+            UnsupportedVersion>,
+        StandardDbcFile<"TalentTab">
+    {};
 }

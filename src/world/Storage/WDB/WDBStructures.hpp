@@ -939,11 +939,7 @@ namespace WDB::Structures
         uint32_t EffectRadiusIndex;                                 // 16
         uint32_t EffectRadiusMaxIndex;                              // 17
         float EffectRealPointsPerLevel;                             // 18
-#if VERSION_STRING == Cata
-        uint32_t EffectSpellClassMask[3];                           // 18-20
-#else
-        uint32_t EffectSpellClassMask[4];                           // 19-22
-#endif
+        uint32_t EffectSpellClassMask[4];                           // 19-22, three fields in 4.x
         //ClassFamilyMask EffectSpellClassMask;
         uint32_t EffectTriggerSpell;                                // 23
         uint32_t EffectImplicitTargetA;                             // 25
@@ -1013,11 +1009,7 @@ namespace WDB::Structures
     {
         //uint32_t Id;                                              // 0
         int32_t Reagent[MAX_SPELL_REAGENTS];                        // 54-61
-#if VERSION_STRING == Cata
-        uint32_t ReagentCount[MAX_SPELL_REAGENTS];                  // 62-69
-#else
-        uint32_t ReagentCount[10];                                  // 62-69
-#endif
+        uint32_t ReagentCount[10];                                  // 62-69, eight fields in 4.x
     };
 
     // SpellScaling.dbc
@@ -1028,11 +1020,9 @@ namespace WDB::Structures
         uint32_t castTimeMax;                                       // 2
         uint32_t castScalingMaxLevel;                               // 3
         uint32_t playerClass;                                       // 4
-#if VERSION_STRING == Cata
-        float coeff1[3];                                            // 5-7
+        float coeff1[3];                                            // 5-7, 4.x only
         float coeff2[3];                                            // 8-10
         float coeff3[3];                                            // 11-13
-#endif
         float coefBase;                                             // 14
         int32_t coefLevelBase;                                      // 15
 
@@ -1382,16 +1372,6 @@ namespace WDB::Structures
     //////////////////////////////////////////////////////////////////////////////////////////
     // END OF MODERNIZED STRUCTURES
 
-#if VERSION_STRING <= Classic
-#define NAME_PATTERN 8
-#else
-#if VERSION_STRING < Cata
-#define NAME_PATTERN 16
-#else
-#define NAME_PATTERN 1
-#endif
-#endif
-
 #pragma pack(push, 1)
     struct BattlePetSpeciesEntry
     {
@@ -1444,7 +1424,7 @@ namespace WDB::Structures
         uint32_t difficulty;                                        // 2 instance mode
         //uint32_t unk0;                                            // 3
         uint32_t encounterIndex;                                    // 4 encounter index for creating completed mask
-        char* encounterName[NAME_PATTERN];                          // 5 encounter name
+        char* encounterName;                                        // 5 encounter name in the locale of the server
         //uint32_t nameFlags;                                       // 21
         //uint32_t unk1;                                            // 22
     };
@@ -1506,24 +1486,20 @@ namespace WDB::Structures
         float val;                                                  // 0
     };
 
-#if VERSION_STRING < Cata
     struct GtOCTRegenHPEntry
     {
         float ratio;                                                // 0
     };
-#endif
 
     struct GtOCTRegenMPEntry
     {
         float ratio;                                                // 0
     };
 
-#if VERSION_STRING < Cata
     struct GtRegenHPPerSptEntry
     {
         float ratio;                                                // 0 regen base
     };
-#endif
 
     struct GtRegenMPPerSptEntry
     {
@@ -1565,14 +1541,14 @@ namespace WDB::Structures
         uint32_t spells[MAX_ITEM_ENCHANTMENT_EFFECTS];              // 2-4
         //uint32_t unk1;                                            // 5
         //uint32_t unk2;                                            // 6
-        char* name_suffix[NAME_PATTERN];                            // 7-22
+        char* name_suffix;                                          // 7-22, in the locale of the server
         //uint32_t name_suffix_flags;                               // 23
     };
 
     struct LFGDungeonEntry
     {
         uint32_t ID;                                                // 0
-        char* name[NAME_PATTERN];                                   // 1-17 Name lang
+        char* name;                                                 // 1-17 name in the locale of the server
         uint32_t minlevel;                                          // 18
         uint32_t maxlevel;                                          // 19
         uint32_t reclevel;                                          // 20
@@ -1678,11 +1654,7 @@ namespace WDB::Structures
     {
         uint32_t id;                                                // 0
         uint32_t level;                                             // 1
-#if VERSION_STRING == Cata
-        uint32_t multiplier[20];
-#elif VERSION_STRING >= Mop
-        uint32_t multiplier[47];
-#else
+        // 3.x: the named budgets
         uint32_t shoulderBudget;                                    // 2
         uint32_t trinketBudget;                                     // 3
         uint32_t weaponBudget1H;                                    // 4
@@ -1705,6 +1677,8 @@ namespace WDB::Structures
         uint32_t leatherChestArmor;                                 // 21
         uint32_t mailChestArmor;                                    // 22
         uint32_t plateChestArmor;                                   // 23
+        // 4.x: 20 values, 5.x: 47 values
+        uint32_t multiplier[47];
 
         uint32_t getScalingStatDistributionMultiplier(uint32_t mask) const
         {
@@ -1757,7 +1731,6 @@ namespace WDB::Structures
             if (mask & 0x00008000) return spellPower;
             return 0;
         }
-#endif
     };
 
     struct SkillLineAbilityEntry
@@ -1791,9 +1764,7 @@ namespace WDB::Structures
         uint32_t bloodRuneCost;                                     // 1
         uint32_t frostRuneCost;                                     // 2
         uint32_t unholyRuneCost;                                    // 3
-#if VERSION_STRING >= Mop
-        uint32_t deathRuneCost;
-#endif
+        uint32_t deathRuneCost;                                     // 5.x+
         uint32_t runePowerGain;                                     // 4
     };
 
@@ -1831,15 +1802,11 @@ namespace WDB::Structures
         //uint32_t unk4;                                            // 18
         //uint32_t unk5;                                            // 19
         uint32_t ClassMask;                                         // 20
-#if VERSION_STRING >= WotLK
-        uint32_t PetTalentMask;                                     // 21
-#endif
+        uint32_t PetTalentMask;                                     // 21, 3.x+
         uint32_t TabPage;                                           // 21
         //char* InternalName;                                       // 22
-#if VERSION_STRING >= Cata
-        uint32_t rolesMask;                                         // 8
+        uint32_t rolesMask;                                         // 8, 4.x+
         uint32_t masterySpells[2];                                  // 9-10
-#endif
     };
 
     struct ChrSpecializationEntry

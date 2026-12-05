@@ -748,7 +748,14 @@ public:
 
         // Create updates that player will see
         void buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateClassic(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateTBC(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateWotLK(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateCata(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateMop(ByteBuffer* data, uint16_t updateFlags, Player* target);
+        void buildMovementUpdateModern(ByteBuffer* data, uint16_t updateFlags, Player* target);
         void buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask* updateMask, Player* target);
+        void writeFieldUpdate(ByteBuffer& buf, uint32_t index, uint32_t value, Player* target, uint32_t mapId);
 
         // WoWGuid class
         WoWGuid m_wowGuid;

@@ -108,6 +108,13 @@ namespace WDB
             std::memset(m_manual_data.get(), 0, static_cast<size_t>(_count) * sizeof(T) + sizeof(T));
         }
 
+        // takes over the strings another container loaded, for entries that point into them
+        template <class U>
+        void keepStringsOf(WDBContainer<U>& _other)
+        {
+            m_string_pool_list.splice(m_string_pool_list.end(), _other.m_string_pool_list);
+        }
+
         void setFormat(std::unique_ptr<const char[]> _format)
         {
             m_format = std::move(_format);
@@ -205,6 +212,8 @@ namespace WDB
         std::unique_ptr<T*[]> m_manual_index_table;
         uint32_t m_manual_count = 0;
         uint32_t m_manual_used = 0;
+
+        template <class U> friend class WDBContainer;
 
         WDBContainer(WDBContainer const& _right) = delete;
         WDBContainer& operator=(WDBContainer const& _right) = delete;

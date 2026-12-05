@@ -2031,11 +2031,6 @@ void ObjectMgr::loadInstanceEncounters()
 
     // before 3.x the encounters have no client data, the table names their map
     const bool hasEncounterData = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
-    // 3.x holds the encounter names of every locale
-    uint32_t nameIndex = WoW::isServerExpansion(WoW::Expansion::_WotLK) ? sWorld.getDbcLocaleLanguageId() : 0;
-    if (nameIndex >= NAME_PATTERN)
-        nameIndex = 0;
-
     std::map<uint32_t, WDB::Structures::DungeonEncounterEntry const*> dungeonLastBosses;
 
     uint32_t count = 0;
@@ -2060,7 +2055,7 @@ void ObjectMgr::loadInstanceEncounters()
                 continue;
             }
 
-            dungeonEncounterName = dungeonEncounter->encounterName[nameIndex];
+            dungeonEncounterName = dungeonEncounter->encounterName;
         }
 
         if (lastEncounterDungeon && sLfgMgr.GetLFGDungeon(lastEncounterDungeon) == 0)
@@ -2074,7 +2069,7 @@ void ObjectMgr::loadInstanceEncounters()
             const auto itr = dungeonLastBosses.find(lastEncounterDungeon);
             if (itr != dungeonLastBosses.end())
             {
-                const auto itrEncounterName = itr->second->encounterName[nameIndex];
+                const auto itrEncounterName = itr->second->encounterName;
                 sLogger.debugDbTables("Table `instance_encounters` specified encounter {} ({}) as last encounter but {} ({}) is already marked as one, skipped!", entry, dungeonEncounterName, itr->second->id, fmt::ptr(itrEncounterName));
                 continue;
             }

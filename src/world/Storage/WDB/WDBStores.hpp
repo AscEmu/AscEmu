@@ -48,14 +48,11 @@ namespace WDB::Structures
     struct SpellRadiusEntry;
     struct MapDifficulty;
 
-#if VERSION_STRING < Cata
     struct GtOCTRegenHPEntry;
     struct GtRegenHPPerSptEntry;
-#endif
 
     struct ChrSpecializationEntry;
 
-#if VERSION_STRING >= WotLK
     struct DungeonEncounterEntry;
     struct TransportRotationEntry;
     struct GlyphPropertiesEntry;
@@ -66,9 +63,7 @@ namespace WDB::Structures
     struct ScalingStatValuesEntry;
     struct SpellDifficultyEntry;
     struct SpellRuneCostEntry;
-#endif
 
-#if VERSION_STRING >= Cata
     struct GtOCTBaseHPByClassEntry;
     struct GtOCTBaseMPByClassEntry;
     struct GtOCTClassCombatRatingScalarEntry;
@@ -94,15 +89,12 @@ namespace WDB::Structures
     struct SpellTotemsEntry;
     struct TalentTreePrimarySpells;
     struct SpellReagentsEntry;
-#endif
 
-#if VERSION_STRING >= Mop
     struct BattlePetSpeciesEntry;
     struct BattlePetBreedStateEntry;
     struct BattlePetSpeciesStateEntry;
     struct BattlePetBreedQualityEntry;
     struct ItemToBattlePetEntry;
-#endif
 }
 
 using MapDifficultyMap = std::map<uint32_t, WDB::Structures::MapDifficulty>;
@@ -228,10 +220,8 @@ extern SERVER_DECL WDB::WDBContainer<WDB::Structures::VehicleSeatEntry> sVehicle
 inline SERVER_DECL WDB::WDBStore<WDB::Structures::ItemEntry> sItemStore;
 extern SERVER_DECL WDB::WDBStore<WDB::Structures::ItemExtendedCostEntry> sItemExtendedCostStore;
 
-#if VERSION_STRING < Cata
-extern SERVER_DECL WDB::WDBContainer<WDB::Structures::GtOCTRegenHPEntry> sGtOCTRegenHPStore; // todo: available for versions > Classic
-extern SERVER_DECL WDB::WDBContainer<WDB::Structures::GtRegenHPPerSptEntry> sGtRegenHPPerSptStore; // todo: available for versions > Classic
-#endif
+extern SERVER_DECL WDB::WDBContainer<WDB::Structures::GtOCTRegenHPEntry> sGtOCTRegenHPStore; // 2.x and 3.x
+extern SERVER_DECL WDB::WDBContainer<WDB::Structures::GtRegenHPPerSptEntry> sGtRegenHPPerSptStore; // 2.x and 3.x
 
 inline SERVER_DECL WDB::WDBStore<WDB::Structures::StableSlotPricesEntry> sStableSlotPricesStore;
 

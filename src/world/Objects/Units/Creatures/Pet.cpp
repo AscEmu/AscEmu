@@ -1500,7 +1500,6 @@ void Pet::SendTalentsToOwner()
     if (!WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
         return;
 
-#if VERSION_STRING >= WotLK
     auto* plrOwner = getPlayerOwner();
     if (plrOwner == nullptr || plrOwner->getSession() == nullptr)
         return;
@@ -1542,7 +1541,6 @@ void Pet::SendTalentsToOwner()
 
     SmsgUpdateTalentData managedPacket(std::move(petTalents));
     plrOwner->getSession()->sendManagedPacket(managedPacket);
-#endif
 }
 
 void Pet::WipeTalents()

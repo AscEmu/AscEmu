@@ -706,14 +706,14 @@ namespace
             entry.mapId = row.parentOr(2);
             entry.difficulty = row.i16(3);
             entry.encounterIndex = row.u8(6); // Bit, the journal order is OrderIndex
-            entry.encounterName[0] = row.text(0);
+            entry.encounterName = row.text(0);
         });
 
         // the level requirements of the dungeons come from the content tuning of the row
         fillContainer(sLFGDungeonStore, lfgDungeons, [&tuningLevels](WDB::Structures::LFGDungeonEntry& entry, Row const& row)
         {
             entry.ID = row.id();
-            entry.name[0] = row.text(0);
+            entry.name = row.text(0);
             entry.map = row.i16(9);
             entry.difficulty = row.i16(10);
             entry.flags = row.i32(32, 0);
