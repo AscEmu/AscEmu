@@ -25,10 +25,10 @@ This file is released under the MIT license. See README-MIT for more information
 extern const char* SpellAuraNames[TOTAL_SPELL_AURAS];
 
 Aura::Aura(SpellInfo const* proto, int32_t duration, Object* caster, Unit* target, bool temporary, Item* i_caster)
-    : m_auraEffects([]<size_t... indexSeq> (Aura& aur, std::index_sequence<indexSeq...>) {
-        return std::array<AuraEffectModifier, MAX_SPELL_EFFECTS>{ ((void)indexSeq, AuraEffectModifier(aur))... };
-    }(*this, std::make_index_sequence<MAX_SPELL_EFFECTS>{})), m_temporary(temporary), m_casterGuid(caster->getGuid()),
-    m_target(target), m_spellInfo(proto)
+    : m_auraEffects([]<size_t... indexSeq>(Aura& aur, std::index_sequence<indexSeq...>) {
+          return std::array<AuraEffectModifier, MAX_SPELL_EFFECTS>{((void)indexSeq, AuraEffectModifier(aur))...};
+      }(*this, std::make_index_sequence<MAX_SPELL_EFFECTS>{})), m_temporary(temporary), m_casterGuid(caster->getGuid()),
+      m_target(target), m_spellInfo(proto)
 {
     if (m_target->isPlayer())
         p_target = dynamic_cast<Player*>(m_target);
@@ -154,7 +154,7 @@ AuraEffectModifier* Aura::addAuraEffect(AuraEffectModifier const* auraEffect, bo
         return nullptr;
 
     return addAuraEffect(auraEffect->getAuraEffectType(), auraEffect->getEffectBaseDamage(), auraEffect->getEffectMiscValue(),
-        auraEffect->getEffectPercentModifier(), auraEffect->isEffectDamageStatic(), auraEffect->getEffectIndex(), reapplying);
+                         auraEffect->getEffectPercentModifier(), auraEffect->isEffectDamageStatic(), auraEffect->getEffectIndex(), reapplying);
 }
 
 void Aura::removeAuraEffect(uint8_t effIndex)
@@ -319,12 +319,13 @@ void Aura::removeAura(AuraRemoveMode mode/* = AURA_REMOVE_BY_SERVER*/)
     // Otherwise shapeshift spells can still appear active on stance bar -Appled
     if (m_visualSlot < AuraSlots::getNegativeVisualSlotEnd())
     {
-#if VERSION_STRING < WotLK
-        getOwner()->setAura(this, false);
-        getOwner()->setAuraFlags(this, false);
-        getOwner()->setAuraLevel(this);
-        getOwner()->setAuraApplication(this);
-#endif
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        {
+            getOwner()->setAura(this, false);
+            getOwner()->setAuraFlags(this, false);
+            getOwner()->setAuraLevel(this);
+            getOwner()->setAuraApplication(this);
+        }
 
         getOwner()->m_auraVisualList[m_visualSlot] = 0;
         getOwner()->sendAuraUpdate(this, true);
@@ -350,38 +351,37 @@ void Aura::removeAura(AuraRemoveMode mode/* = AURA_REMOVE_BY_SERVER*/)
 
 bool Aura::canPeriodicEffectCrit() const
 {
-#if VERSION_STRING < WotLK
-    // Periodic effects never crit in Classic or TBC
-    return false;
-#elif VERSION_STRING == WotLK
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
+        // Periodic effects never crit in Classic or TBC
+        return false;
+    }
+
     const auto* const caster = getUnitCaster();
     if (caster == nullptr)
         return false;
 
-    const auto spellInfo = getSpellInfo();
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    {
+        // TODO: Confirm whether all periodic effects can crit from Cataclysm onward
+        return caster->isPlayer();
+    }
+
+    // WotLK
+    const auto* const spellInfo = getSpellInfo();
 
     if (caster->isPlayer())
     {
         // Patch 3.3.3 - The damage-over-time component of Rupture can now produce critical strikes
-        if (spellInfo->getSpellFamilyName() == SPELLFAMILY_ROGUE && spellInfo->getSpellFamilyFlags(0) == 0x100000)
+        if (spellInfo->getSpellFamilyName() == SPELLFAMILY_ROGUE && (spellInfo->getSpellFamilyFlags(0) & 0x100000) != 0)
             return true;
     }
 
-    for (const auto& aurEff : caster->getAuraEffectList(SPELL_AURA_ALLOW_DOT_TO_CRIT))
-    {
-        if (aurEff->getAura()->getSpellInfo()->isAuraEffectAffectingSpell(SPELL_AURA_ALLOW_DOT_TO_CRIT, spellInfo))
-            return true;
-    }
-
-    return false;
-#else
-    ///\ todo: confirm can ALL periodic effects crit after cata
-    const auto* const caster = getUnitCaster();
-    if (caster != nullptr && caster->isPlayer())
-        return true;
-
-    return false;
-#endif
+    return std::ranges::any_of(caster->getAuraEffectList(SPELL_AURA_ALLOW_DOT_TO_CRIT),
+                               [spellInfo](const auto* aurEff)
+                               {
+                                   return aurEff->getAura()->getSpellInfo()->isAuraEffectAffectingSpell(SPELL_AURA_ALLOW_DOT_TO_CRIT, spellInfo);
+                               });
 }
 
 void Aura::applyModifiers(bool apply, AuraEffect applyOnlyFor/* = SPELL_AURA_NONE*/)
@@ -409,27 +409,28 @@ void Aura::updateModifiers()
     m_updatingModifiers = true;
     for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
     {
-        switch (m_auraEffects[i].getAuraEffectType())
+        const auto auraType = m_auraEffects[i].getAuraEffectType();
+        if (auraType == SPELL_AURA_NONE)
+            continue;
+
+        if (auraType == SPELL_AURA_MOD_DECREASE_SPEED)
         {
-            case SPELL_AURA_MOD_DECREASE_SPEED:
-                UpdateAuraModDecreaseSpeed(&m_auraEffects[i]);
-                break;
-#if VERSION_STRING >= TBC
-#if VERSION_STRING >= WotLK
-            case SPELL_AURA_MOD_ATTACK_POWER_BY_STAT_PCT:
-#endif
-            case SPELL_AURA_MOD_RANGED_ATTACK_POWER_BY_STAT_PCT:
-                m_auraEffects[i].applyEffect(false);
-                m_auraEffects[i].applyEffect(true);
-                break;
-#endif
-            default:
-                break;
+            UpdateAuraModDecreaseSpeed(&m_auraEffects[i]);
+        }
+        else if ((WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && auraType == SPELL_AURA_MOD_ATTACK_POWER_BY_STAT_PCT) ||
+            (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && auraType == SPELL_AURA_MOD_RANGED_ATTACK_POWER_BY_STAT_PCT))
+        {
+            m_auraEffects[i].applyEffect(false);
+            m_auraEffects[i].applyEffect(true);
         }
 
+        const char* auraName = (static_cast<size_t>(auraType) < std::size(SpellAuraNames)) ? SpellAuraNames[auraType] : "UNKNOWN";
+        const uint64_t ownerGuid = getOwner() ? getOwner()->getGuid() : 0;
+
         sLogger.debug("Aura::updateModifiers : Spell Id {}, Aura Effect {} ({}), Target GUID {}, EffectIndex {}, Duration {}, Damage {}, MiscValue {}",
-            getSpellInfo()->getId(), m_auraEffects[i].getAuraEffectType(), SpellAuraNames[m_auraEffects[i].getAuraEffectType()], getOwner()->getGuid(), i, getTimeLeft(), m_auraEffects[i].getEffectDamage(), m_auraEffects[i].getEffectMiscValue());
+                      getSpellInfo()->getId(), auraType, auraName, ownerGuid, i, getTimeLeft(), m_auraEffects[i].getEffectDamage(), m_auraEffects[i].getEffectMiscValue());
     }
+
     m_updatingModifiers = false;
 }
 
@@ -499,9 +500,11 @@ void Aura::refreshOrModifyStack([[maybe_unused]]bool saveMods/* = false*/, int16
     int32_t maxStacks = getSpellInfo()->getMaxstack() == 0 ? 1 : static_cast<int32_t>(getSpellInfo()->getMaxstack());
 
     // Check for aura stack cheat
-    const auto plrHolder = getPlayerOwner();
+    const auto* plrHolder = getPlayerOwner();
     if (plrHolder != nullptr && plrHolder->m_cheats.hasAuraStackCheat)
         maxStacks = 255;
+    else
+        maxStacks = std::min(maxStacks, 255);
 
     const auto curStackCount = getStackCount();
     int32_t newStackCount = curStackCount + modifyStackAmount;
@@ -517,21 +520,14 @@ void Aura::refreshOrModifyStack([[maybe_unused]]bool saveMods/* = false*/, int16
     }
     else
     {
-        if (newStackCount >= maxStacks)
-            newStackCount = maxStacks;
+        newStackCount = std::min(newStackCount, maxStacks);
 
-        // Recalculate aura modifiers on reapply or when stack count increases
-#if VERSION_STRING < Cata
-        // Before cata, aura's crit chance, attack power bonus and damage bonuses (NYI) were saved on aura refresh in special situations
-        if (!saveMods)
+        // Before Cataclysm, crit chance and attack power bonuses were preserved on refresh when saveMods is true
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) || !saveMods)
         {
             _calculateAttackPowerBonus();
             calculateCritChance();
         }
-#else
-        _calculateAttackPowerBonus();
-        calculateCritChance();
-#endif
         _calculateSpellPowerBonus();
         _calculateSpellHaste();
 
@@ -574,13 +570,15 @@ void Aura::refreshOrModifyStack([[maybe_unused]]bool saveMods/* = false*/, int16
     // Call script hook
     sScriptMgr.callScriptedAuraOnRefreshOrGainNewStack(this, unsignedStackCount, curStackCount);
 
-#if VERSION_STRING < WotLK
-    getOwner()->setAuraApplication(this);
-#endif
+    if (auto* const owner = getOwner())
+    {
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            owner->setAuraApplication(this);
 
-    // Send aura update
-    getOwner()->sendAuraUpdate(this, false);
-    getOwner()->updateAuraForGroup(m_visualSlot);
+        // Send aura update
+        owner->sendAuraUpdate(this, false);
+        owner->updateAuraForGroup(m_visualSlot);
+    }
 }
 
 uint8_t Aura::getStackCount() const
@@ -599,13 +597,13 @@ void Aura::setCharges(uint16_t count, bool sendUpdatePacket/* = true*/)
         return;
 
     m_charges = count;
-    if (sendUpdatePacket)
+
+    if (auto* const owner = getOwner(); sendUpdatePacket && owner != nullptr)
     {
-#if VERSION_STRING < WotLK
-        getOwner()->setAuraApplication(this);
-#else
-        getOwner()->sendAuraUpdate(this, false);
-#endif
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            owner->setAuraApplication(this);
+        else
+            owner->sendAuraUpdate(this, false);
     }
 }
 
@@ -630,23 +628,25 @@ uint8_t Aura::getAuraFlags() const
     ///\ todo: these seem to be wrong for tbc
     uint8_t auraFlags = isNegative() ? AFLAG_NEGATIVE : AFLAG_CANCELLABLE;
 
-    for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+    // Aura flag byte only reserves bits 0..2 (0x01, 0x02, 0x04) for effect indices
+    constexpr uint8_t MAX_AURA_FLAG_EFFECTS = 3;
+    for (uint8_t i = 0; i < std::min<uint8_t>(MAX_SPELL_EFFECTS, MAX_AURA_FLAG_EFFECTS); ++i)
     {
-        // Check if aura has effects in all indexes
         if (m_auraEffects[i].getAuraEffectType() != SPELL_AURA_NONE)
-            auraFlags |= 1 << i;
+            auraFlags |= static_cast<uint8_t>(1u << i);
     }
 
-    if (getCasterGuid() == getOwner()->getGuid())
+    if (const auto* const owner = getOwner(); owner != nullptr && getCasterGuid() == owner->getGuid())
         auraFlags |= AFLAG_IS_CASTER;
 
     if (getMaxDuration() > 0 && !(getSpellInfo()->getAttributesExE() & ATTRIBUTESEXE_HIDE_DURATION))
         auraFlags |= AFLAG_DURATION;
 
-#if VERSION_STRING >= Cata
-    if (getSpellInfo()->getAttributesExH() & ATTRIBUTESEXH_SEND_AURA_EFFECT_AMOUNT)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) &&
+        (getSpellInfo()->getAttributesExH() & ATTRIBUTESEXH_SEND_AURA_EFFECT_AMOUNT))
+    {
         auraFlags |= AFLAG_SEND_EFFECT_AMOUNT;
-#endif
+    }
 
     return auraFlags;
 }
@@ -685,31 +685,22 @@ void Aura::calculateCritChance()
         return;
     }
 
-    for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+    const bool hasNonTriggerPeriodicEffect = std::ranges::any_of(m_auraEffects, [](const auto& aurEff)
     {
-        if (getAuraEffect(i)->getAuraEffectType() == SPELL_AURA_NONE)
-            continue;
+        const auto auraType = aurEff.getAuraEffectType();
+        if (auraType == SPELL_AURA_NONE || !aurEff.isPeriodicEffect())
+            return false;
 
-        if (m_auraEffects[i].isPeriodicEffect())
-        {
-            switch (m_auraEffects[i].getAuraEffectType())
-            {
-                case SPELL_AURA_PERIODIC_TRIGGER_SPELL:
-                case SPELL_AURA_PERIODIC_TRIGGER_DUMMY:
-                case SPELL_AURA_PERIODIC_TRIGGER_SPELL_WITH_VALUE:
-                {
-                    // Calculate crit for these effects
-                } break;
-                default:
-                {
-                    if (!canPeriodicEffectCrit())
-                    {
-                        m_critChance = 0.0f;
-                        return;
-                    }
-                } break;
-            }
-        }
+        // Periodic trigger effects still snapshot caster crit chance even when regular periodic effects cannot crit
+        return auraType != SPELL_AURA_PERIODIC_TRIGGER_SPELL &&
+            auraType != SPELL_AURA_PERIODIC_TRIGGER_DUMMY &&
+            auraType != SPELL_AURA_PERIODIC_TRIGGER_SPELL_WITH_VALUE;
+    });
+
+    if (hasNonTriggerPeriodicEffect && !canPeriodicEffectCrit())
+    {
+        m_critChance = 0.0f;
+        return;
     }
 
     // Get snapshot of caster's current crit chance
@@ -738,7 +729,7 @@ float_t Aura::getHaste() const
 
 uint32_t Aura::absorbDamage(uint8_t effIndex, uint32_t* dmg, bool initialCheck)
 {
-    if (effIndex >= MAX_SPELL_EFFECTS)
+    if (effIndex >= MAX_SPELL_EFFECTS || dmg == nullptr)
         return 0;
 
     auto& aurEff = m_auraEffects[effIndex];
@@ -747,57 +738,64 @@ uint32_t Aura::absorbDamage(uint8_t effIndex, uint32_t* dmg, bool initialCheck)
 
     const auto batchedAbsorb = aurEff.getEffectExtraField();
     uint32_t absorbedDamage = initialCheck ?
-        0 :
-        static_cast<uint32_t>(batchedAbsorb);
+                                  0 :
+                                  static_cast<uint32_t>(batchedAbsorb);
 
     const auto scriptResult = sScriptMgr.callScriptedAuraOnAbsorb(this, &aurEff, &absorbedDamage, dmg, initialCheck);
     if (scriptResult == SpellScriptExecuteState::EXECUTE_PREVENT)
         return absorbedDamage;
 
+    if (m_target == nullptr)
+        return absorbedDamage;
+
     auto remainingAbsorb = aurEff.getEffectDamage();
 
-#if VERSION_STRING >= WotLK
     // Handle aura effect 267
     AuraEffectModifier* aurEff267 = nullptr;
-    for (auto& tmpAurEff : m_auraEffects)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
-        if (tmpAurEff.getAuraEffectType() == SPELL_AURA_IMMUNE_NEGATIVE_AURA_SCHOOL_AND_CANCEL_AURA_WHEN_ABSORBED)
+        for (auto& tmpAurEff : m_auraEffects)
         {
-            remainingAbsorb = tmpAurEff.getEffectExtraField();
-            aurEff267 = &tmpAurEff;
-            break;
+            if (tmpAurEff.getAuraEffectType() == SPELL_AURA_IMMUNE_NEGATIVE_AURA_SCHOOL_AND_CANCEL_AURA_WHEN_ABSORBED)
+            {
+                remainingAbsorb = tmpAurEff.getEffectExtraField();
+                aurEff267 = &tmpAurEff;
+                break;
+            }
         }
     }
-#endif
 
     // Absorb damage is checked before packets are sent but the real absorption happens on health update
     if (initialCheck)
     {
         uint32_t absorbValue = remainingAbsorb <= 0 || batchedAbsorb > remainingAbsorb ?
-            0 :
-            remainingAbsorb - batchedAbsorb;
+                                   0 :
+                                   remainingAbsorb - batchedAbsorb;
 
         // Unit must have enough mana to absorb damage with mana shields
         if (absorbValue > 0 && aurEff.getAuraEffectType() == SPELL_AURA_MANA_SHIELD)
         {
             const auto manaConvertRate = std::abs(aurEff.getEffectExtra2Field());
-            const uint32_t batchedManaCost = batchedAbsorb * manaConvertRate / 10;
-            const auto curPower = m_target->getPower(POWER_TYPE_MANA);
-            // Check first if absorb in batch already eats all mana
-            if (batchedManaCost >= curPower)
+            if (manaConvertRate > 0)
             {
-                absorbValue = 0;
-            }
-            else
-            {
-                // Unit has enough mana to absorb damage fully or partially
-                absorbValue = std::min(absorbValue, curPower * 10 / manaConvertRate);
-            }
+                const uint64_t batchedManaCost = static_cast<uint64_t>(std::max(0, batchedAbsorb)) * manaConvertRate / 10;
+                const auto curPower = m_target->getPower(POWER_TYPE_MANA);
+                // Check first if absorb in batch already eats all mana
+                if (batchedManaCost >= curPower)
+                {
+                    absorbValue = 0;
+                }
+                else
+                {
+                    // Unit has enough mana to absorb damage fully or partially
+                    absorbValue = static_cast<uint32_t>(std::min<uint64_t>(absorbValue, curPower * 10 / manaConvertRate));
+                }
 
-            // If mana shield fails due to low mana lets mark the aura for removal
-            // Sometimes unit might recover enough mana before health update and aura will not get removed
-            if (*dmg >= absorbValue)
-                aurEff.setEffectExtra2Field(-manaConvertRate);
+                // If mana shield fails due to low mana lets mark the aura for removal
+                // Sometimes unit might recover enough mana before health update and aura will not get removed
+                if (*dmg >= absorbValue)
+                    aurEff.setEffectExtra2Field(-manaConvertRate);
+            }
         }
 
         // Check if absorption was already calculated in script
@@ -825,7 +823,7 @@ uint32_t Aura::absorbDamage(uint8_t effIndex, uint32_t* dmg, bool initialCheck)
             }
         }
 
-        aurEff.setEffectExtraField(batchedAbsorb + absorbedDamage);
+        aurEff.setEffectExtraField(batchedAbsorb + static_cast<int32_t>(absorbedDamage));
         return absorbedDamage;
     }
     else
@@ -838,17 +836,15 @@ uint32_t Aura::absorbDamage(uint8_t effIndex, uint32_t* dmg, bool initialCheck)
         if (aurEff.getAuraEffectType() == SPELL_AURA_MANA_SHIELD)
         {
             const auto manaConvertRate = aurEff.getEffectExtra2Field();
-            const auto manaCost = batchedAbsorb * std::abs(manaConvertRate) / 10;
+            const uint64_t manaCost = static_cast<uint64_t>(std::max(0, batchedAbsorb)) * std::abs(manaConvertRate) / 10;
             if (manaCost > 0)
-            {
-                m_target->modPower(POWER_TYPE_MANA, -manaCost);
+                m_target->modPower(POWER_TYPE_MANA, -static_cast<int32_t>(manaCost));
 
-                // Mana shield was set to destroy due to absorb amount used or low mana, remove it
-                if (manaConvertRate < 0)
-                {
-                    removeAura(AURA_REMOVE_ON_ABSORBED);
-                    return 0;
-                }
+            // Mana shield was set to destroy due to absorb amount used or low mana, remove it
+            if (manaConvertRate < 0)
+            {
+                removeAura(AURA_REMOVE_ON_ABSORBED);
+                return 0;
             }
         }
 
@@ -859,14 +855,10 @@ uint32_t Aura::absorbDamage(uint8_t effIndex, uint32_t* dmg, bool initialCheck)
             return 0;
         }
 
-#if VERSION_STRING >= WotLK
         if (aurEff267 != nullptr)
             aurEff267->setEffectExtraField(remainingAbsorb);
         else
             aurEff.setEffectDamage(remainingAbsorb);
-#else
-        aurEff.setEffectDamage(remainingAbsorb);
-#endif
     }
 
     return 0;
@@ -898,18 +890,15 @@ void Aura::takeUsedSpellModifiers()
     if (m_usedModifiers.empty())
         return;
 
-    for (auto itr = m_usedModifiers.begin(); itr != m_usedModifiers.end();)
+    const auto usedModifiers = std::exchange(m_usedModifiers, {});
+
+    for (const auto& [aurEff, isConsumed] : usedModifiers)
     {
-        auto aurEff = (*itr).first;
         // Check for faulty entry
-        if (aurEff->getAura() == nullptr || (*itr).second)
-        {
-            itr = m_usedModifiers.erase(itr);
+        if (aurEff == nullptr || aurEff->getAura() == nullptr || isConsumed)
             continue;
-        }
 
         aurEff->getAura()->removeCharge();
-        itr = m_usedModifiers.erase(itr);
     }
 }
 
@@ -1157,21 +1146,22 @@ void Aura::_calculateSpellHaste()
 
 bool Aura::_canHasteAffectDuration() const
 {
-    if (getSpellInfo()->getAttributesExE() & ATTRIBUTESEXE_HASTE_AFFECTS_DURATION)
+    const auto* const spellInfo = getSpellInfo();
+
+    if (spellInfo->getAttributesExE() & ATTRIBUTESEXE_HASTE_AFFECTS_DURATION)
         return true;
 
-#if VERSION_STRING >= WotLK
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return false;
+
     const auto* const caster = getUnitCaster();
     if (caster == nullptr)
         return false;
 
-    for (const auto& aurEff : caster->getAuraEffectList(SPELL_AURA_ALLOW_HASTE_AFFECT_DURATION))
-    {
-        // Check if caster has an aura which allows haste to modify duration
-        if (aurEff->getAura()->getSpellInfo()->isAuraEffectAffectingSpell(SPELL_AURA_ALLOW_HASTE_AFFECT_DURATION, getSpellInfo()))
-            return true;
-    }
-#endif
-
-    return false;
+    // Check if caster has an aura which allows haste to modify duration
+    return std::ranges::any_of(caster->getAuraEffectList(SPELL_AURA_ALLOW_HASTE_AFFECT_DURATION),
+                               [spellInfo](const auto* aurEff)
+                               {
+                                   return aurEff->getAura()->getSpellInfo()->isAuraEffectAffectingSpell(SPELL_AURA_ALLOW_HASTE_AFFECT_DURATION, spellInfo);
+                               });
 }

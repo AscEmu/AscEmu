@@ -90,7 +90,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion < WoW::Expansion::_TBC)
+            if (!m_protocol.isContentAtLeast(WoW::Expansion::_TBC))
                 return false;
 
             if (m_protocol.isWoD())
@@ -99,7 +99,7 @@ namespace AscEmu::Packets
             if (m_protocol.isLegion() || m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
                 return serialiseLegion(packet);
 
-            if (m_protocol.expansion < WoW::Expansion::_Mop)
+            if (!m_protocol.isContentAtLeast(WoW::Expansion::_Mop))
             {
                 packet << guid;
                 packet << aura_updates.visualSlot;

@@ -426,7 +426,7 @@ uint8_t Spell::DidHit(uint32_t effindex, Unit* target)
 
     Player* p_victim = target->isPlayer() ? static_cast<Player*>(target) : NULL;
 
-    float baseresist[3] = { 4.0f, 5.0f, 6.0f };
+    float baseresist[3] = {4.0f, 5.0f, 6.0f};
     int32_t lvldiff;
     float resistchance;
 
@@ -447,12 +447,10 @@ uint8_t Spell::DidHit(uint32_t effindex, Unit* target)
     /* Check if the player target is able to deflect spells                 */
     /* Currently (3.3.5a) there is only spell doing that: Deterrence        */
     /************************************************************************/
-#if VERSION_STRING >= WotLK
-    if (p_victim && p_victim->hasAuraWithAuraEffect(SPELL_AURA_DEFLECT_SPELLS))
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && p_victim && p_victim->hasAuraWithAuraEffect(SPELL_AURA_DEFLECT_SPELLS))
     {
         return SPELL_DID_HIT_DEFLECT;
     }
-#endif
 
     // APGL End
     // MIT Start
@@ -563,13 +561,11 @@ uint8_t Spell::DidHit(uint32_t effindex, Unit* target)
                 return SPELL_DID_HIT_IMMUNE;
         }
 
-#if VERSION_STRING >= TBC
-        if (target->hasSpellImmunity(SPELL_IMMUNITY_SPELL_HASTE))
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && target->hasSpellImmunity(SPELL_IMMUNITY_SPELL_HASTE))
         {
             if (getSpellInfo()->getEffectApplyAuraName(static_cast<uint8_t>(effindex)) == SPELL_AURA_INCREASE_CASTING_TIME_PCT)
                 return SPELL_DID_HIT_IMMUNE;
         }
-#endif
 
         if (target->hasSpellImmunity(SPELL_IMMUNITY_INTERRUPT_CAST))
         {
@@ -602,12 +598,12 @@ uint8_t Spell::DidHit(uint32_t effindex, Unit* target)
 
         if (target->hasSpellImmunity(SPELL_IMMUNITY_KNOCKBACK))
         {
-            if (getSpellInfo()->getEffect(static_cast<uint8_t>(effindex)) == SPELL_EFFECT_KNOCK_BACK
-#if VERSION_STRING >= TBC
-                || getSpellInfo()->getEffect(static_cast<uint8_t>(effindex)) == SPELL_EFFECT_KNOCK_BACK_DEST
-#endif
-            )
+            const auto effect = getSpellInfo()->getEffect(static_cast<uint8_t>(effindex));
+            if (effect == SPELL_EFFECT_KNOCK_BACK ||
+                (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && effect == SPELL_EFFECT_KNOCK_BACK_DEST))
+            {
                 return SPELL_DID_HIT_IMMUNE;
+            }
         }
 
         if (target->hasSpellImmunity(SPELL_IMMUNITY_DISARM))
@@ -1974,11 +1970,11 @@ uint16_t Spell::CanCast(bool /*tolerate*/)
                         return SPELL_FAILED_NOT_FISHABLE;
 
                     if (ground + 0.75 > liquidLevel)
-#if VERSION_STRING > Classic
-                        return SPELL_FAILED_TOO_SHALLOW;
-#else
-                        return SPELL_FAILED_NOT_FISHABLE;
-#endif
+                    {
+                        return WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC)
+                                   ? SPELL_FAILED_TOO_SHALLOW
+                                   : SPELL_FAILED_NOT_FISHABLE;
+                    }
 
                     // if we are already fishing, don't cast it again
                     if (p_caster->getSummonedObject())
