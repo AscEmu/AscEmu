@@ -120,10 +120,13 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                packet << uint32_t(PLAYER_REPUTATION_COUNT);
+                // 128 faction slots before 5.x
+                constexpr size_t legacyFactionCount = 128;
+                packet << uint32_t(legacyFactionCount);
 
-                for (const auto* const factionReputation : reputationByListId)
+                for (size_t i = 0; i < legacyFactionCount; ++i)
                 {
+                    const auto* const factionReputation = reputationByListId[i];
                     if (factionReputation == nullptr)
                     {
                         packet << uint8_t(0);

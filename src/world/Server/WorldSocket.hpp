@@ -70,6 +70,9 @@ public:
         sendPacket(packet.get());
     }
 
+    // asks a 6.x+ client for its second connection, false on the other transports
+    bool sendConnectTo(uint64_t key, uint32_t serial);
+
 protected:
     void sendAuthChallengePacket();
     void sendVerifyConnectPacket();

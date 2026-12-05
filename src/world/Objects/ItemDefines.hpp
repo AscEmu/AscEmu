@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "AEVersion.hpp"
+#include "Server/ClientProtocol.hpp"
 
 #include <cstdint>
 
@@ -81,47 +82,24 @@ enum EquipmentSlots : uint8_t // 19 slots
     EQUIPMENT_SLOT_END          = 19
 };
 
-// the ranges behind the equipment differ per client: 9.x moved the bank, 10.x added the profession slots and the
-// reagent bag, 12.x dropped the bank item slots and keeps six bank bags
-enum InventoryLayout : uint8_t
+// slot of a range behind the equipment, reads as the slot of the running server version
+struct InventorySlotValue
 {
-#if VERSION_STRING >= Midnight
-    INVENTORY_LAYOUT_BAG_START          = 30,
-    INVENTORY_LAYOUT_ITEM_START         = 35,
-    INVENTORY_LAYOUT_ITEM_COUNT         = 20,
-    INVENTORY_LAYOUT_BANK_ITEM_START    = 63,
-    INVENTORY_LAYOUT_BANK_ITEM_COUNT    = 0,
-    INVENTORY_LAYOUT_BANK_BAG_START     = 63,
-    INVENTORY_LAYOUT_BANK_BAG_COUNT     = 6,
-    INVENTORY_LAYOUT_BUYBACK_START      = 69
-#elif VERSION_STRING >= Dragonflight
-    INVENTORY_LAYOUT_BAG_START          = 30,
-    INVENTORY_LAYOUT_ITEM_START         = 35,
-    INVENTORY_LAYOUT_ITEM_COUNT         = 20,
-    INVENTORY_LAYOUT_BANK_ITEM_START    = 63,
-    INVENTORY_LAYOUT_BANK_ITEM_COUNT    = 28,
-    INVENTORY_LAYOUT_BANK_BAG_START     = 91,
-    INVENTORY_LAYOUT_BANK_BAG_COUNT     = 7,
-    INVENTORY_LAYOUT_BUYBACK_START      = 98
-#elif VERSION_STRING >= Shadowlands
-    INVENTORY_LAYOUT_BAG_START          = 19,
-    INVENTORY_LAYOUT_ITEM_START         = 23,
-    INVENTORY_LAYOUT_ITEM_COUNT         = 20,
-    INVENTORY_LAYOUT_BANK_ITEM_START    = 51,
-    INVENTORY_LAYOUT_BANK_ITEM_COUNT    = 28,
-    INVENTORY_LAYOUT_BANK_BAG_START     = 79,
-    INVENTORY_LAYOUT_BANK_BAG_COUNT     = 7,
-    INVENTORY_LAYOUT_BUYBACK_START      = 86
-#else
-    INVENTORY_LAYOUT_BAG_START          = 19,
-    INVENTORY_LAYOUT_ITEM_START         = 23,
-    INVENTORY_LAYOUT_ITEM_COUNT         = 16,
-    INVENTORY_LAYOUT_BANK_ITEM_START    = 39,
-    INVENTORY_LAYOUT_BANK_ITEM_COUNT    = 28,
-    INVENTORY_LAYOUT_BANK_BAG_START     = 67,
-    INVENTORY_LAYOUT_BANK_BAG_COUNT     = 7,
-    INVENTORY_LAYOUT_BUYBACK_START      = 74
-#endif
+    uint8_t legacy;         // 1.x - 8.x
+    uint8_t shadowlands;
+    uint8_t dragonflight;   // 10.x and 11.x
+    uint8_t midnight;
+
+    operator uint8_t() const noexcept
+    {
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Midnight))
+            return midnight;
+
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Dragonflight))
+            return dragonflight;
+
+        return WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands) ? shadowlands : legacy;
+    }
 };
 
 enum ProfessionSlots : uint8_t // 11 slots, the tool and gear slots of the professions
@@ -150,104 +128,20 @@ enum ReagentBagSlots : uint8_t // 1 slot >= Dragonflight, the reagent bag slot
 };
 
 
-enum InventorySlots // 4 slots
-{
-    INVENTORY_SLOT_BAG_START    = INVENTORY_LAYOUT_BAG_START,
-    INVENTORY_SLOT_BAG_1        = INVENTORY_LAYOUT_BAG_START,
-    INVENTORY_SLOT_BAG_2        = INVENTORY_LAYOUT_BAG_START + 1,
-    INVENTORY_SLOT_BAG_3        = INVENTORY_LAYOUT_BAG_START + 2,
-    INVENTORY_SLOT_BAG_4        = INVENTORY_LAYOUT_BAG_START + 3,
-    INVENTORY_SLOT_BAG_END      = INVENTORY_LAYOUT_BAG_START + 4
-};
+// 9.x moved the bank, 10.x added the profession slots and the reagent bag, 12.x has no bank item slots and six bank bags
+//                                                              1.x-8.x 9.x 10.x-11.x 12.x
+inline constexpr InventorySlotValue INVENTORY_SLOT_BAG_START   { 19,    19, 30,       30 }; // 4 slots
+inline constexpr InventorySlotValue INVENTORY_SLOT_BAG_END     { 23,    23, 34,       34 };
+inline constexpr InventorySlotValue INVENTORY_SLOT_ITEM_START  { 23,    23, 35,       35 }; // 16 slots, from 9.x on 20 with the slots of a secured account
+inline constexpr InventorySlotValue INVENTORY_SLOT_ITEM_END    { 39,    43, 55,       55 };
+inline constexpr InventorySlotValue BANK_SLOT_ITEM_START       { 39,    51, 63,       63 }; // 28 slots, none from 12.x on
+inline constexpr InventorySlotValue BANK_SLOT_ITEM_END         { 67,    79, 91,       63 };
+inline constexpr InventorySlotValue BANK_SLOT_BAG_START        { 67,    79, 91,       63 }; // 7 slots, 6 from 12.x on
+inline constexpr InventorySlotValue BANK_SLOT_BAG_END          { 74,    86, 98,       69 };
+inline constexpr InventorySlotValue BUYBACK_SLOT_START         { 74,    86, 98,       69 }; // 12 slots, stored in m_buybackitems
+inline constexpr InventorySlotValue BUYBACK_SLOT_END           { 86,    98, 110,      81 };
 
-enum InventoryPackSlots // 16 slots, from 9.x on 20 with the slots of a secured account
-{
-    INVENTORY_SLOT_ITEM_START   = INVENTORY_LAYOUT_ITEM_START,
-    INVENTORY_SLOT_ITEM_1       = INVENTORY_LAYOUT_ITEM_START,
-    INVENTORY_SLOT_ITEM_2       = INVENTORY_LAYOUT_ITEM_START + 1,
-    INVENTORY_SLOT_ITEM_3       = INVENTORY_LAYOUT_ITEM_START + 2,
-    INVENTORY_SLOT_ITEM_4       = INVENTORY_LAYOUT_ITEM_START + 3,
-    INVENTORY_SLOT_ITEM_5       = INVENTORY_LAYOUT_ITEM_START + 4,
-    INVENTORY_SLOT_ITEM_6       = INVENTORY_LAYOUT_ITEM_START + 5,
-    INVENTORY_SLOT_ITEM_7       = INVENTORY_LAYOUT_ITEM_START + 6,
-    INVENTORY_SLOT_ITEM_8       = INVENTORY_LAYOUT_ITEM_START + 7,
-    INVENTORY_SLOT_ITEM_9       = INVENTORY_LAYOUT_ITEM_START + 8,
-    INVENTORY_SLOT_ITEM_10      = INVENTORY_LAYOUT_ITEM_START + 9,
-    INVENTORY_SLOT_ITEM_11      = INVENTORY_LAYOUT_ITEM_START + 10,
-    INVENTORY_SLOT_ITEM_12      = INVENTORY_LAYOUT_ITEM_START + 11,
-    INVENTORY_SLOT_ITEM_13      = INVENTORY_LAYOUT_ITEM_START + 12,
-    INVENTORY_SLOT_ITEM_14      = INVENTORY_LAYOUT_ITEM_START + 13,
-    INVENTORY_SLOT_ITEM_15      = INVENTORY_LAYOUT_ITEM_START + 14,
-    INVENTORY_SLOT_ITEM_16      = INVENTORY_LAYOUT_ITEM_START + 15,
-    INVENTORY_SLOT_ITEM_END     = INVENTORY_LAYOUT_ITEM_START + INVENTORY_LAYOUT_ITEM_COUNT
-};
-
-enum BankItemSlots                                          // 28 slots, none from 12.x on
-{
-    BANK_SLOT_ITEM_START        = INVENTORY_LAYOUT_BANK_ITEM_START,
-    BANK_SLOT_ITEM_1            = INVENTORY_LAYOUT_BANK_ITEM_START,
-    BANK_SLOT_ITEM_2            = INVENTORY_LAYOUT_BANK_ITEM_START + 1,
-    BANK_SLOT_ITEM_3            = INVENTORY_LAYOUT_BANK_ITEM_START + 2,
-    BANK_SLOT_ITEM_4            = INVENTORY_LAYOUT_BANK_ITEM_START + 3,
-    BANK_SLOT_ITEM_5            = INVENTORY_LAYOUT_BANK_ITEM_START + 4,
-    BANK_SLOT_ITEM_6            = INVENTORY_LAYOUT_BANK_ITEM_START + 5,
-    BANK_SLOT_ITEM_7            = INVENTORY_LAYOUT_BANK_ITEM_START + 6,
-    BANK_SLOT_ITEM_8            = INVENTORY_LAYOUT_BANK_ITEM_START + 7,
-    BANK_SLOT_ITEM_9            = INVENTORY_LAYOUT_BANK_ITEM_START + 8,
-    BANK_SLOT_ITEM_10           = INVENTORY_LAYOUT_BANK_ITEM_START + 9,
-    BANK_SLOT_ITEM_11           = INVENTORY_LAYOUT_BANK_ITEM_START + 10,
-    BANK_SLOT_ITEM_12           = INVENTORY_LAYOUT_BANK_ITEM_START + 11,
-    BANK_SLOT_ITEM_13           = INVENTORY_LAYOUT_BANK_ITEM_START + 12,
-    BANK_SLOT_ITEM_14           = INVENTORY_LAYOUT_BANK_ITEM_START + 13,
-    BANK_SLOT_ITEM_15           = INVENTORY_LAYOUT_BANK_ITEM_START + 14,
-    BANK_SLOT_ITEM_16           = INVENTORY_LAYOUT_BANK_ITEM_START + 15,
-    BANK_SLOT_ITEM_17           = INVENTORY_LAYOUT_BANK_ITEM_START + 16,
-    BANK_SLOT_ITEM_18           = INVENTORY_LAYOUT_BANK_ITEM_START + 17,
-    BANK_SLOT_ITEM_19           = INVENTORY_LAYOUT_BANK_ITEM_START + 18,
-    BANK_SLOT_ITEM_20           = INVENTORY_LAYOUT_BANK_ITEM_START + 19,
-    BANK_SLOT_ITEM_21           = INVENTORY_LAYOUT_BANK_ITEM_START + 20,
-    BANK_SLOT_ITEM_22           = INVENTORY_LAYOUT_BANK_ITEM_START + 21,
-    BANK_SLOT_ITEM_23           = INVENTORY_LAYOUT_BANK_ITEM_START + 22,
-    BANK_SLOT_ITEM_24           = INVENTORY_LAYOUT_BANK_ITEM_START + 23,
-    BANK_SLOT_ITEM_25           = INVENTORY_LAYOUT_BANK_ITEM_START + 24,
-    BANK_SLOT_ITEM_26           = INVENTORY_LAYOUT_BANK_ITEM_START + 25,
-    BANK_SLOT_ITEM_27           = INVENTORY_LAYOUT_BANK_ITEM_START + 26,
-    BANK_SLOT_ITEM_28           = INVENTORY_LAYOUT_BANK_ITEM_START + 27,
-    BANK_SLOT_ITEM_END          = INVENTORY_LAYOUT_BANK_ITEM_START + INVENTORY_LAYOUT_BANK_ITEM_COUNT
-};
-
-enum BankBagSlots                                           // 7 slots, 6 from 12.x on
-{
-    BANK_SLOT_BAG_START         = INVENTORY_LAYOUT_BANK_BAG_START,
-    BANK_SLOT_BAG_1             = INVENTORY_LAYOUT_BANK_BAG_START,
-    BANK_SLOT_BAG_2             = INVENTORY_LAYOUT_BANK_BAG_START + 1,
-    BANK_SLOT_BAG_3             = INVENTORY_LAYOUT_BANK_BAG_START + 2,
-    BANK_SLOT_BAG_4             = INVENTORY_LAYOUT_BANK_BAG_START + 3,
-    BANK_SLOT_BAG_5             = INVENTORY_LAYOUT_BANK_BAG_START + 4,
-    BANK_SLOT_BAG_6             = INVENTORY_LAYOUT_BANK_BAG_START + 5,
-    BANK_SLOT_BAG_7             = INVENTORY_LAYOUT_BANK_BAG_START + 6,
-    BANK_SLOT_BAG_END           = INVENTORY_LAYOUT_BANK_BAG_START + INVENTORY_LAYOUT_BANK_BAG_COUNT
-};
-
-enum BuyBackSlots : uint8_t                                 // 12 slots
-{
-    // stored in m_buybackitems
-    BUYBACK_SLOT_START          = INVENTORY_LAYOUT_BUYBACK_START,
-    BUYBACK_SLOT_1              = INVENTORY_LAYOUT_BUYBACK_START,
-    BUYBACK_SLOT_2              = INVENTORY_LAYOUT_BUYBACK_START + 1,
-    BUYBACK_SLOT_3              = INVENTORY_LAYOUT_BUYBACK_START + 2,
-    BUYBACK_SLOT_4              = INVENTORY_LAYOUT_BUYBACK_START + 3,
-    BUYBACK_SLOT_5              = INVENTORY_LAYOUT_BUYBACK_START + 4,
-    BUYBACK_SLOT_6              = INVENTORY_LAYOUT_BUYBACK_START + 5,
-    BUYBACK_SLOT_7              = INVENTORY_LAYOUT_BUYBACK_START + 6,
-    BUYBACK_SLOT_8              = INVENTORY_LAYOUT_BUYBACK_START + 7,
-    BUYBACK_SLOT_9              = INVENTORY_LAYOUT_BUYBACK_START + 8,
-    BUYBACK_SLOT_10             = INVENTORY_LAYOUT_BUYBACK_START + 9,
-    BUYBACK_SLOT_11             = INVENTORY_LAYOUT_BUYBACK_START + 10,
-    BUYBACK_SLOT_12             = INVENTORY_LAYOUT_BUYBACK_START + 11,
-    BUYBACK_SLOT_END            = INVENTORY_LAYOUT_BUYBACK_START + 12,
-    MAX_BUYBACK_SLOT            = BUYBACK_SLOT_END - BUYBACK_SLOT_START
-};
+inline constexpr uint8_t MAX_BUYBACK_SLOT = 12;
 
 // sanity checking
 enum AddItemResult

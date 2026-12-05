@@ -984,11 +984,14 @@ struct FactionReputation
 };
 
 // TODO: use posssibly more describe naming
-#if VERSION_STRING >= Mop
+// room for the faction slots of every client
 static inline constexpr uint16_t PLAYER_REPUTATION_COUNT = 256;
-#else
-static inline constexpr uint8_t PLAYER_REPUTATION_COUNT = 128;
-#endif
+
+// faction slots of the running server version, 128 before 5.x
+[[nodiscard]] inline uint16_t getPlayerReputationCount() noexcept
+{
+    return WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) ? PLAYER_REPUTATION_COUNT : uint16_t(128);
+}
 
 enum CurrencyTypeFlags : uint32_t
 {
@@ -1129,9 +1132,7 @@ public:
         {
             mActions[i].Action = 0;
             mActions[i].Type = 0;
-#if VERSION_STRING < Mop
             mActions[i].Misc = 0;
-#endif
         }
     }
 
@@ -1219,41 +1220,23 @@ struct PlayerCheat
 
 enum GlyphSlotMask
 {
-#if VERSION_STRING < Cata
+    // 3.x: one slot per bit
     GS_MASK_1 = 0x001,
     GS_MASK_2 = 0x002,
     GS_MASK_3 = 0x008,
     GS_MASK_4 = 0x004,
     GS_MASK_5 = 0x010,
-    GS_MASK_6 = 0x020
-#elif VERSION_STRING == Cata
-    GS_MASK_1 = 0x001,
-    GS_MASK_2 = 0x002,
-    GS_MASK_3 = 0x040,
-
-    GS_MASK_4 = 0x004,
-    GS_MASK_5 = 0x008,
-    GS_MASK_6 = 0x080,
-
-    GS_MASK_7 = 0x010,
-    GS_MASK_8 = 0x020,
-    GS_MASK_9 = 0x100,
-
-    GS_MASK_LEVEL_25 = GS_MASK_1 | GS_MASK_2 | GS_MASK_3,
-    GS_MASK_LEVEL_50 = GS_MASK_4 | GS_MASK_5 | GS_MASK_6,
-    GS_MASK_LEVEL_75 = GS_MASK_7 | GS_MASK_8 | GS_MASK_9
-#elif VERSION_STRING >= Mop
-    GS_MASK_1 = 0x001,
-    GS_MASK_2 = 0x002,
-    GS_MASK_3 = 0x004,
-    GS_MASK_4 = 0x008,
-    GS_MASK_5 = 0x010,
     GS_MASK_6 = 0x020,
 
-    GS_MASK_LEVEL_25 = GS_MASK_1 | GS_MASK_2,
-    GS_MASK_LEVEL_50 = GS_MASK_3 | GS_MASK_4,
-    GS_MASK_LEVEL_75 = GS_MASK_5 | GS_MASK_6
-#endif
+    // 4.x: three slots per level step
+    GS_MASK_CATA_LEVEL_25 = 0x001 | 0x002 | 0x040,
+    GS_MASK_CATA_LEVEL_50 = 0x004 | 0x008 | 0x080,
+    GS_MASK_CATA_LEVEL_75 = 0x010 | 0x020 | 0x100,
+
+    // 5.x+: two slots per level step
+    GS_MASK_MOP_LEVEL_25 = 0x001 | 0x002,
+    GS_MASK_MOP_LEVEL_50 = 0x004 | 0x008,
+    GS_MASK_MOP_LEVEL_75 = 0x010 | 0x020
 };
 
 struct BGScore

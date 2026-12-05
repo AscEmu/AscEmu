@@ -6,6 +6,8 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "AEVersion.hpp"
+#include "Server/ClientProtocol.hpp"
+
 #include <cstdint>
 
 static inline constexpr int32_t PET_HAPPINESS_UPDATE_VALUE = 333000;
@@ -95,27 +97,37 @@ enum PetSpellState : uint8_t
     PET_SPELL_STATE_NOT_SPELL           = 0x04  // react or action
 };
 
+// pet slot count per client generation, reads as the count of the running server version
+struct PetSlotCount
+{
+    uint8_t classic;    // 1.x and 2.x
+    uint8_t wotlk;
+    uint8_t cata;
+    uint8_t mop;        // 5.x+
+
+    operator uint8_t() const noexcept
+    {
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+            return mop;
+
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            return cata;
+
+        return WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? wotlk : classic;
+    }
+};
+
 enum PetSlots : uint8_t
 {
-#if VERSION_STRING < WotLK
-    PET_SLOT_MAX_ACTIVE_SLOT            = 1,
-    PET_SLOT_MAX_STABLE_SLOT            = 2,
-#elif VERSION_STRING == WotLK
-    PET_SLOT_MAX_ACTIVE_SLOT            = 1,
-    PET_SLOT_MAX_STABLE_SLOT            = 4,
-#elif VERSION_STRING == Cata
-    PET_SLOT_MAX_ACTIVE_SLOT            = 5,
-    PET_SLOT_MAX_STABLE_SLOT            = 20,
-#elif VERSION_STRING >= Mop
-    PET_SLOT_MAX_ACTIVE_SLOT            = 5,
-    PET_SLOT_MAX_STABLE_SLOT            = 50,
-#endif
-
     PET_SLOT_FIRST_ACTIVE_SLOT          = 0,
     PET_SLOT_FIRST_STABLE_SLOT          = 5, // Reserve 0-4 slots for active pets in all versions
-    PET_SLOT_LAST_STABLE_SLOT           = PET_SLOT_FIRST_STABLE_SLOT + PET_SLOT_MAX_STABLE_SLOT, // Slot is zero indexed so actual value is -1
-    PET_SLOT_MAX_TOTAL_PET_COUNT        = PET_SLOT_MAX_ACTIVE_SLOT + PET_SLOT_MAX_STABLE_SLOT,
 };
+
+//                                                               1.x-2.x 3.x 4.x 5.x+
+inline constexpr PetSlotCount PET_SLOT_MAX_ACTIVE_SLOT          { 1,     1,  5,  5 };
+inline constexpr PetSlotCount PET_SLOT_MAX_STABLE_SLOT          { 2,     4,  20, 50 };
+inline constexpr PetSlotCount PET_SLOT_LAST_STABLE_SLOT         { 7,     9,  25, 55 }; // first stable slot + stable slots, zero indexed so actual value is -1
+inline constexpr PetSlotCount PET_SLOT_MAX_TOTAL_PET_COUNT      { 3,     5,  25, 55 }; // active + stable slots
 
 enum HappinessStates : uint8_t
 {

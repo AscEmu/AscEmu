@@ -53,4 +53,9 @@ bool WorldSocket::sendVersionedPacket(WorldPacket*)
     return false;
 }
 
+bool WorldSocket::sendConnectTo(uint64_t, uint32_t)
+{
+    return false;
+}
+
 #endif

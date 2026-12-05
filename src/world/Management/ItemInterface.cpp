@@ -2162,42 +2162,19 @@ uint8_t ItemInterface::FindFreeBackPackSlotMax()
     return slotfree;
 }
 
+// the equip checks know seven bank bag slots in every layout
+static bool isCheckedBankBagSlot(int8_t slot)
+{
+    return slot >= BANK_SLOT_BAG_START && slot < BANK_SLOT_BAG_START + 7;
+}
+
 /// Converts bank bags slot ids into player bank byte slots(0-5)
 uint8_t ItemInterface::GetInternalBankSlotFromPlayer(int8_t islot)
 {
-    switch (islot)
-    {
-        case BANK_SLOT_BAG_1:
-        {
-            return 1;
-        }
-        case BANK_SLOT_BAG_2:
-        {
-            return 2;
-        }
-        case BANK_SLOT_BAG_3:
-        {
-            return 3;
-        }
-        case BANK_SLOT_BAG_4:
-        {
-            return 4;
-        }
-        case BANK_SLOT_BAG_5:
-        {
-            return 5;
-        }
-        case BANK_SLOT_BAG_6:
-        {
-            return 6;
-        }
-        case BANK_SLOT_BAG_7:
-        {
-            return 7;
-        }
-        default:
-            return 8;
-    }
+    if (isCheckedBankBagSlot(islot))
+        return static_cast<uint8_t>(islot - BANK_SLOT_BAG_START + 1);
+
+    return 8;
 }
 
 /// Checks if the item can be equipped on a specific slot this will check unique-equipped gems as well
@@ -2502,29 +2479,62 @@ int8_t ItemInterface::CanEquipItemInSlot(int8_t DstInvSlot, int8_t slot, ItemPro
             return INV_ERR_ITEM_DOESNT_GO_TO_SLOT;
             // 6;
         }
-        case BANK_SLOT_BAG_1:
-        case BANK_SLOT_BAG_2:
-        case BANK_SLOT_BAG_3:
-        case BANK_SLOT_BAG_4:
-        case BANK_SLOT_BAG_5:
-        case BANK_SLOT_BAG_6:
-        case BANK_SLOT_BAG_7:
-        {
-            if (!GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)) // check if player got that slot.
-            {
-                const uint8_t slots = m_pOwner->getBankSlots();
-                const uint8_t islot = GetInternalBankSlotFromPlayer(slot);
-                if (slots < islot)
-                {
-                    return INV_ERR_MUST_PURCHASE_THAT_BAG_SLOT;
-                }
+        default:
+            break;
+    }
 
-                if (type == INVTYPE_BAG) // in case bank slot exists, check if player can put the item there
+    if (isCheckedBankBagSlot(slot))
+    {
+        if (!GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)) // check if player got that slot.
+        {
+            const uint8_t slots = m_pOwner->getBankSlots();
+            const uint8_t islot = GetInternalBankSlotFromPlayer(slot);
+            if (slots < islot)
+            {
+                return INV_ERR_MUST_PURCHASE_THAT_BAG_SLOT;
+            }
+
+            if (type == INVTYPE_BAG) // in case bank slot exists, check if player can put the item there
+            {
+                return 0;
+            }
+            return INV_ERR_NOT_A_BAG;
+        }
+        if (GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)->getItemProperties()->BagFamily)
+        {
+            if ((IsBagSlot(slot) && DstInvSlot == INVENTORY_SLOT_NOT_SET))
+            {
+                if (proto->InventoryType == INVTYPE_BAG)
                 {
                     return 0;
                 }
-                return INV_ERR_NOT_A_BAG;
             }
+
+            if (proto->BagFamily & GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)->getItemProperties()->BagFamily)
+            {
+                return 0;
+            }
+            return INV_ERR_ITEM_DOESNT_GO_INTO_BAG;
+        }
+        return 0;
+    }
+
+    if (slot >= INVENTORY_SLOT_BAG_START && slot < INVENTORY_SLOT_BAG_END)
+    {
+        // this chunk of code will limit you to equip only 1 Ammo Bag. Later i found out that this is not blizzlike so i will remove it when it's blizzlike
+        // we are trying to equip an Ammo Bag
+        if (proto->Class == ITEM_CLASS_QUIVER)
+        {
+            // check if we already have an AB equipped
+            FindAmmoBag();
+            // we do have ammo bag, but we are not swapping them then we send error
+            if (m_result.Slot != ITEM_NO_SLOT_AVAILABLE && m_result.Slot != slot)
+            {
+                return INV_ERR_CAN_EQUIP_ONLY1_AMMOPOUCH;
+            }
+        }
+        if (GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot))
+        {
             if (GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)->getItemProperties()->BagFamily)
             {
                 if ((IsBagSlot(slot) && DstInvSlot == INVENTORY_SLOT_NOT_SET))
@@ -2543,71 +2553,14 @@ int8_t ItemInterface::CanEquipItemInSlot(int8_t DstInvSlot, int8_t slot, ItemPro
             }
             return 0;
         }
-        case INVENTORY_SLOT_BAG_1:
-        case INVENTORY_SLOT_BAG_2:
-        case INVENTORY_SLOT_BAG_3:
-        case INVENTORY_SLOT_BAG_4:
+        if (type == INVTYPE_BAG)
         {
-            // this chunk of code will limit you to equip only 1 Ammo Bag. Later i found out that this is not blizzlike so i will remove it when it's blizzlike
-            // we are trying to equip an Ammo Bag
-            if (proto->Class == ITEM_CLASS_QUIVER)
-            {
-                // check if we already have an AB equipped
-                FindAmmoBag();
-                // we do have ammo bag, but we are not swapping them then we send error
-                if (m_result.Slot != ITEM_NO_SLOT_AVAILABLE && m_result.Slot != slot)
-                {
-                    return INV_ERR_CAN_EQUIP_ONLY1_AMMOPOUCH;
-                }
-            }
-            if (GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot))
-            {
-                if (GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)->getItemProperties()->BagFamily)
-                {
-                    if ((IsBagSlot(slot) && DstInvSlot == INVENTORY_SLOT_NOT_SET))
-                    {
-                        if (proto->InventoryType == INVTYPE_BAG)
-                        {
-                            return 0;
-                        }
-                    }
-
-                    if (proto->BagFamily & GetInventoryItem(INVENTORY_SLOT_NOT_SET, slot)->getItemProperties()->BagFamily)
-                    {
-                        return 0;
-                    }
-                    return INV_ERR_ITEM_DOESNT_GO_INTO_BAG;
-                }
-                return 0;
-            }
-            if (type == INVTYPE_BAG)
-            {
-                return 0;
-            }
-            return INV_ERR_NOT_A_BAG;
-        }
-        case INVENTORY_SLOT_ITEM_1:
-        case INVENTORY_SLOT_ITEM_2:
-        case INVENTORY_SLOT_ITEM_3:
-        case INVENTORY_SLOT_ITEM_4:
-        case INVENTORY_SLOT_ITEM_5:
-        case INVENTORY_SLOT_ITEM_6:
-        case INVENTORY_SLOT_ITEM_7:
-        case INVENTORY_SLOT_ITEM_8:
-        case INVENTORY_SLOT_ITEM_9:
-        case INVENTORY_SLOT_ITEM_10:
-        case INVENTORY_SLOT_ITEM_11:
-        case INVENTORY_SLOT_ITEM_12:
-        case INVENTORY_SLOT_ITEM_13:
-        case INVENTORY_SLOT_ITEM_14:
-        case INVENTORY_SLOT_ITEM_15:
-        case INVENTORY_SLOT_ITEM_16:
-            {
-                return 0;
-            }
-        default:
             return 0;
+        }
+        return INV_ERR_NOT_A_BAG;
     }
+
+    return 0;
 }
 
 /// Checks if player can receive the item

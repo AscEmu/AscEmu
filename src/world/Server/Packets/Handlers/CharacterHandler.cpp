@@ -248,9 +248,8 @@ void WorldSession::continuePlayerLogin(uint32_t guidLow)
     CharacterDatabase.queueAsyncQuery(std::move(query));
 }
 
-void WorldSession::sendConnectToInstance([[maybe_unused]] uint32_t serial)
+void WorldSession::sendConnectToInstance(uint32_t serial)
 {
-#if VERSION_STRING >= WoD
     // key the client answers with: account (32 bit), connection type (1 bit), random part (31 bit)
     constexpr uint64_t instanceConnection = 1;
 
@@ -259,7 +258,6 @@ void WorldSession::sendConnectToInstance([[maybe_unused]] uint32_t serial)
 
     if (_socket != nullptr && _socket->sendConnectTo(m_instanceConnectKey, serial))
         return;
-#endif
 
     m_instanceConnectKey = 0;
     m_pendingLoginGuid = 0;

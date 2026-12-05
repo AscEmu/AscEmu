@@ -22,7 +22,6 @@ protected:
     void attachRc4InstanceConnection();
 
 public:
-    bool sendConnectTo(uint64_t key, uint32_t serial);
     bool isInstanceConnection() const { return m_rc4InstanceConnection; }
 
 private:

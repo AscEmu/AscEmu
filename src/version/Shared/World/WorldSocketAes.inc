@@ -25,7 +25,6 @@ protected:
     void attachAesInstanceConnection();
 
 public:
-    bool sendConnectTo(uint64_t key, uint32_t serial);
     void sendAesEnterEncryptedModeDeferred();
     bool isInstanceConnection() const { return m_aesInstanceConnection; }
 

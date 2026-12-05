@@ -765,10 +765,8 @@ private:
     UpdateManager m_updateMgr;
 
     bool m_enteringWorld = false;
-#if VERSION_STRING >= Mop
     uint32_t m_lastObjectUpdateFailedResend = 0;  // throttle for MoP resend create
     uint32_t m_objectUpdateFailedResendCount = 0; // cap resends to avoid infinite loop when client rejects player create
-#endif
 
 protected:
     WorldSession* m_session = nullptr;
@@ -938,9 +936,7 @@ public:
     void removeAllSkills();
     void updateSkillMaximumValues();
     float getSkillUpChance(uint16_t id);
-#if VERSION_STRING >= Cata
     void setInitialPlayerProfessions();
-#endif
 
     uint32_t getArmorProficiency() const;
     void addArmorProficiency(uint32_t proficiency);
@@ -950,11 +946,9 @@ public:
     void removeWeaponProficiency(uint32_t proficiency);
     void applyItemProficienciesFromSpell(SpellInfo const* spellInfo, bool apply);
 
-#ifdef FT_GLYPHS
     // Glyphs
     // Initializes glyph slots or updates them on levelup
     void updateGlyphs();
-#endif
     // Combo Points
     uint64_t getComboPointTarget() const;
     int8_t getComboPoints() const;
@@ -1153,11 +1147,9 @@ public:
 
     bool hasItem(uint32_t itemId, uint32_t amount = 1, bool checkBankAlso = false) const;
 
-#if VERSION_STRING > TBC
     void calculateHeirloomBonus(ItemProperties const* proto, int16_t slot, bool apply);
     WDB::Structures::ScalingStatDistributionEntry const* getScalingStatDistributionFor(ItemProperties const& itemProto) const;
     WDB::Structures::ScalingStatValuesEntry const* getScalingStatValuesFor(ItemProperties const& itemProto) const;
-#endif
 
     // Player's item storage
     ItemInterface* getItemInterface() const;
