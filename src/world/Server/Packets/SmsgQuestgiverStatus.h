@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "Management/QuestDefines.hpp"
 
 #include <cstdint>
 #include <utility>
@@ -94,11 +95,14 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
+            // the later clients move the bits of the 4.x status once more
+            const uint32_t clientStatus = toClientQuestStatus(status, m_protocol);
+
             if (m_protocol.isTheWarWithinOrLater())
             {
                 // 11.x: as 10.x with the moved status bits
                 packet << WoWGuid(questgiverGuid).toGuid128(m_protocol.realmId, m_receiverMapId);
-                packet << questgiverStatusForTheWarWithin(questgiverStatusForShadowlands(status));
+                packet << questgiverStatusForTheWarWithin(questgiverStatusForShadowlands(clientStatus));
                 return true;
             }
 
@@ -106,21 +110,21 @@ namespace AscEmu::Packets
             {
                 packet << WoWGuid(questgiverGuid).toGuid128(m_protocol.realmId, m_receiverMapId);
                 if (m_protocol.isDragonflight())
-                    packet << uint64_t(questgiverStatusForShadowlands(status));
+                    packet << uint64_t(questgiverStatusForShadowlands(clientStatus));
                 else if (m_protocol.isShadowlands())
-                    packet << uint32_t(questgiverStatusForShadowlands(status));
+                    packet << uint32_t(questgiverStatusForShadowlands(clientStatus));
                 else
-                    packet << status;
+                    packet << clientStatus;
                 return true;
             }
 
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
-                packet << questgiverGuid << static_cast<uint8_t>(status);
+                packet << questgiverGuid << static_cast<uint8_t>(clientStatus);
             }
             else if (m_protocol.isCata())
             {
-                packet << questgiverGuid << status;
+                packet << questgiverGuid << clientStatus;
             }
             else
             {
@@ -137,7 +141,7 @@ namespace AscEmu::Packets
                 packet.flushBits();
 
                 packet.writeByteSeq(guid[7]);
-                packet << status;
+                packet << clientStatus;
                 packet.writeByteSeq(guid[4]);
                 packet.writeByteSeq(guid[6]);
                 packet.writeByteSeq(guid[1]);

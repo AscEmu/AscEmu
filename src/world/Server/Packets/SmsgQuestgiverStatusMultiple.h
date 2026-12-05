@@ -58,7 +58,7 @@ namespace AscEmu::Packets
                 for (const auto& questGiver : questgiverSet)
                 {
                     packet << WoWGuid(questGiver.rawGuid).toGuid128(m_protocol.realmId, m_receiverMapId);
-                    packet << questgiverStatusForTheWarWithin(questgiverStatusForShadowlands(static_cast<uint32_t>(questGiver.status)));
+                    packet << questgiverStatusForTheWarWithin(questgiverStatusForShadowlands(toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol)));
                 }
 
                 return true;
@@ -72,11 +72,11 @@ namespace AscEmu::Packets
                 {
                     packet << WoWGuid(questGiver.rawGuid).toGuid128(m_protocol.realmId, m_receiverMapId);
                     if (m_protocol.isDragonflight())
-                        packet << questgiverStatusForShadowlands(static_cast<uint32_t>(questGiver.status));
+                        packet << questgiverStatusForShadowlands(toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol));
                     else if (m_protocol.isShadowlands())
-                        packet << static_cast<uint32_t>(questgiverStatusForShadowlands(static_cast<uint32_t>(questGiver.status)));
+                        packet << static_cast<uint32_t>(questgiverStatusForShadowlands(toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol)));
                     else
-                        packet << static_cast<uint32_t>(questGiver.status);
+                        packet << toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol);
                 }
 
                 return true;
@@ -109,7 +109,7 @@ namespace AscEmu::Packets
                     packet.writeByteSeq(guid[7]);
                     packet.writeByteSeq(guid[5]);
                     packet.writeByteSeq(guid[4]);
-                    packet << static_cast<uint32_t>(questGiver.status);
+                    packet << toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol);
                     packet.writeByteSeq(guid[1]);
                     packet.writeByteSeq(guid[3]);
                     packet.writeByteSeq(guid[0]);
@@ -126,9 +126,9 @@ namespace AscEmu::Packets
                     packet << questGiver.rawGuid;
 
                     if (m_protocol.expansion < WoW::Expansion::_Cata)
-                        packet << static_cast<uint8_t>(questGiver.status);
+                        packet << static_cast<uint8_t>(toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol));
                     else
-                        packet << questGiver.status;
+                        packet << toClientQuestStatus(static_cast<uint32_t>(questGiver.status), m_protocol);
                 }
 
                 return true;

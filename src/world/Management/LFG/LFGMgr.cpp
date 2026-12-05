@@ -38,6 +38,12 @@
 #include "Utilities/Narrow.hpp"
 #include "Utilities/Random.hpp"
 
+// queue, proposal and reward logic is written for the dungeon data up to 3.x
+static bool usesLegacyDungeonData()
+{
+    return !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
+}
+
 LfgMgr& LfgMgr::getInstance()
 {
     static LfgMgr mInstance;
@@ -58,7 +64,9 @@ void LfgMgr::initialize()
     m_NumWaitTimeHealer = 0;
     m_NumWaitTimeDps = 0;
 
-#if VERSION_STRING < Cata
+    if (!usesLegacyDungeonData())
+        return;
+
     // Initialize dungeon cache
     for (uint32_t i = 0; i < sLFGDungeonStore.getNumRows(); ++i)
     {
@@ -70,7 +78,6 @@ void LfgMgr::initialize()
             m_CachedDungeonMap[0].insert(dungeon->ID);
         }
     }
-#endif
 }
 
 void LfgMgr::finalize()
@@ -110,13 +117,11 @@ void LfgMgr::LoadRewards()
         uint32_t otherMoneyVar = fields[6].asUint32();
         uint32_t otherXPVar = fields[7].asUint32();
 
-#if VERSION_STRING < Cata
-        if (!sLFGDungeonStore.lookupEntry(dungeonId))
+        if (usesLegacyDungeonData() && !sLFGDungeonStore.lookupEntry(dungeonId))
         {
             sLogger.debug("Dungeon {} specified in table `lfg_dungeon_rewards` does not exist!", dungeonId);
             continue;
         }
-#endif
 
         if (!maxLevel || maxLevel > 80)
         {
@@ -410,7 +415,9 @@ void LfgMgr::InitializeLockedDungeons(Player* player)
     uint8_t level = static_cast<uint8_t>(player->getLevel());
     uint8_t expansion = static_cast<uint8_t>(player->getSession()->GetFlags());
 
-#if VERSION_STRING < Cata
+    if (!usesLegacyDungeonData())
+        return;
+
     LfgDungeonSet dungeons = GetDungeonsByRandom(0);
     LfgLockMap lock;
 
@@ -444,11 +451,6 @@ void LfgMgr::InitializeLockedDungeons(Player* player)
         }
     }
     SetLockedDungeons(guid, lock);
-#else
-    if (expansion == 0) { return; }
-    if (guid == 0) { return; }
-    if (level == 0) { return; }
-#endif
 }
 
 void LfgMgr::Join(Player* player, uint8_t roles, const LfgDungeonSet& selectedDungeons, const std::string& comment)
@@ -1438,10 +1440,11 @@ void LfgMgr::UpdateProposal(uint32_t proposalId, uint64_t guid, bool accept)
                 grp->m_disbandOnNoMembers = false;
                 grp->ExpandToLFG();
 
-#if VERSION_STRING < Cata
-                WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(pProposal->dungeonId);
-                SetDungeon(grp->GetID(), dungeon->Entry());
-#endif
+                if (usesLegacyDungeonData())
+                {
+                    WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(pProposal->dungeonId);
+                    SetDungeon(grp->GetID(), dungeon->Entry());
+                }
 
                 // uint32_t low_gguid = grp->GetID();
                 uint64_t gguid = grp->GetID();
@@ -1492,18 +1495,15 @@ void LfgMgr::UpdateProposal(uint32_t proposalId, uint64_t guid, bool accept)
             SetState(pguid, LFG_STATE_DUNGEON);
         }
 
-#if VERSION_STRING < Cata
-        WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(pProposal->dungeonId);
-#endif
+        WDB::Structures::LFGDungeonEntry const* dungeon = usesLegacyDungeonData() ? sLFGDungeonStore.lookupEntry(pProposal->dungeonId) : nullptr;
         //Set Dungeon difficult incomplete :D
 
         if (grp == nullptr) // something went definitely wrong if we end up here... I'm sure it is just bad code design.
             return;
 
         uint64_t gguid = grp->GetID();
-#if VERSION_STRING < Cata
-        SetDungeon(gguid, dungeon->ID);
-#endif
+        if (dungeon != nullptr)
+            SetDungeon(gguid, dungeon->ID);
         SetState(gguid, LFG_STATE_DUNGEON);
         //Maybe Save these :D
 
@@ -1769,9 +1769,8 @@ void LfgMgr::TeleportPlayer(Player* player, bool out, bool fromOpcode /*= false*
         error = LFG_TELEPORTERROR_INVALID_LOCATION;
     else if (!player->isAlive())
         error = LFG_TELEPORTERROR_PLAYER_DEAD;
-    else
+    else if (usesLegacyDungeonData())
     {
-#if VERSION_STRING < Cata
         uint64_t gguid = grp->GetID();
         WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(GetDungeon(gguid));
 
@@ -1825,7 +1824,6 @@ void LfgMgr::TeleportPlayer(Player* player, bool out, bool fromOpcode /*= false*
                     error = LFG_TELEPORTERROR_INVALID_LOCATION;
             }
         }
-#endif
     }
 
     if (error != LFG_TELEPORTERROR_OK)
@@ -1836,7 +1834,9 @@ void LfgMgr::TeleportPlayer(Player* player, bool out, bool fromOpcode /*= false*
 
 void LfgMgr::RewardDungeonDoneFor(const uint32_t dungeonId, Player* player)
 {
-#if VERSION_STRING < Cata
+    if (!usesLegacyDungeonData())
+        return;
+
     auto group = player->getGroup();
     if (!group || !group->isLFGGroup())
     {
@@ -2067,21 +2067,13 @@ void LfgMgr::RewardDungeonDoneFor(const uint32_t dungeonId, Player* player)
     // sLogger.debug("LfgMgr", "LfgMgr::RewardDungeonDoneFor: {} done dungeon {}, previously done: {}", player->GetGUID(), GetDungeon(gguid), index > 0);
     sLogger.debug("{} done dungeon {}, previously done.", player->getGuid(), GetDungeon(gguid));
     player->getSession()->sendLfgPlayerReward(dungeon->Entry(), GetDungeon(gguid, false), index, reward, qReward);
-#else
-    if (player == nullptr ||dungeonId == 0) { return; }
-#endif
 }
 
 const LfgDungeonSet& LfgMgr::GetDungeonsByRandom(uint32_t randomdungeon)
 {
-#if VERSION_STRING < Cata
-    WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(randomdungeon);
+    WDB::Structures::LFGDungeonEntry const* dungeon = usesLegacyDungeonData() ? sLFGDungeonStore.lookupEntry(randomdungeon) : nullptr;
     uint32_t groupType = dungeon ? dungeon->grouptype : 0;
     return m_CachedDungeonMap[groupType];
-#else
-    if (randomdungeon == 0) { return m_CachedDungeonMap[0]; }
-    return m_CachedDungeonMap[0];
-#endif
 }
 
 uint32_t LfgMgr::GetLFGDungeon(uint32_t id)
@@ -2111,16 +2103,14 @@ LfgReward const* LfgMgr::GetRandomDungeonReward(uint32_t dungeon, uint8_t level)
 
 LfgType LfgMgr::GetDungeonType(uint32_t dungeonId)
 {
-#if VERSION_STRING < Cata
+    if (!usesLegacyDungeonData())
+        return LFG_TYPE_NONE;
+
     WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(dungeonId);
     if (!dungeon)
         return LFG_TYPE_NONE;
 
     return LfgType(dungeon->type);
-#else
-    if (dungeonId == 0) { return LfgType(0); }
-    return LfgType(0);
-#endif
 }
 
 std::string LfgMgr::ConcatenateGuids(LfgGuidList check)

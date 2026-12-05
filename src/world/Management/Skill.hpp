@@ -152,9 +152,7 @@ enum PlayerSkills : uint16_t
     SKILL_UNHOLY                        = 772,
     SKILL_INSCRIPTION                   = 773,
     SKILL_PET_MOTH                      = 775,
-#if VERSION_STRING < Mop
     SKILL_RUNEFORGING                   = 776,
-#endif
     SKILL_MOUNTS                        = 777,
     SKILL_COMPANIONS                    = 778,
     SKILL_PET_EXOTIC_CHIMAERA           = 780,
@@ -175,19 +173,13 @@ enum PlayerSkills : uint16_t
     SKILL_ARCHAEOLOGY                   = 794,
     SKILL_GENERAL_HUNTER                = 795,
     SKILL_GENERAL_DEATH_KNIGHT          = 796,
-#if VERSION_STRING == Cata
     SKILL_GENERAL_ROGUE                 = 797,
-#endif
     SKILL_GENERAL_DRUID                 = 798,
-#if VERSION_STRING == Cata
     SKILL_GENERAL_MAGE                  = 799,
-#endif
     SKILL_GENERAL_PALADIN               = 800,
-#if VERSION_STRING == Cata
     SKILL_GENERAL_SHAMAN                = 801,
     SKILL_GENERAL_WARLOCK               = 802,
     SKILL_GENERAL_WARRIOR               = 803,
-#endif
     SKILL_GENERAL_PRIEST                = 804,
     SKILL_PET_WATER_ELEMENTAL           = 805,
     SKILL_PET_FOX                       = 808,
@@ -198,16 +190,14 @@ enum PlayerSkills : uint16_t
     SKILL_PET_BEETLE                    = 818,
     SKILL_ALL_GUILD_PERKS               = 821,
     SKILL_PET_HYDRA                     = 824,
-// Mop
-#if VERSION_STRING >= Mop
+// Mop, lines with the suffix replace the 4.x line of the same name
     SKILL_GENERAL_MONK                  = 829,
-    SKILL_GENERAL_WARRIOR               = 840,
-    SKILL_GENERAL_WARLOCK               = 849,
+    SKILL_GENERAL_WARRIOR_MOP           = 840,
+    SKILL_GENERAL_WARLOCK_MOP           = 849,
     SKILL_PANDAREN_RACIAL               = 899,
-    SKILL_GENERAL_MAGE                  = 904,
-    SKILL_GENERAL_ROGUE                 = 921,
-    SKILL_GENERAL_SHAMAN                = 924,
-#endif
+    SKILL_GENERAL_MAGE_MOP              = 904,
+    SKILL_GENERAL_ROGUE_MOP             = 921,
+    SKILL_GENERAL_SHAMAN_MOP            = 924,
     SKILL_LANG_PANDAREN_NEUTRAL         = 905,
     SKILL_LANG_PANDAREN_ALLIANCE        = 906,
     SKILL_LANG_PANDAREN_HORDE           = 907,
@@ -217,9 +207,7 @@ enum PlayerSkills : uint16_t
     SKILL_OBSERVER                      = 930,
     SKILL_WRATHGUARD                    = 931,
     SKILL_ALL_SPECIALIZATIONS           = 934,
-#if VERSION_STRING >= Mop
-    SKILL_RUNEFORGING                   = 960,
-#endif
+    SKILL_RUNEFORGING_MOP               = 960,
     SKILL_PET_PRIMALFIRE_ELEMENTAL      = 962,
     SKILL_PET_PRIMALEARTH_ELEMENTAL     = 963,
     SKILL_WAYOFTHE_GRILL                = 975,

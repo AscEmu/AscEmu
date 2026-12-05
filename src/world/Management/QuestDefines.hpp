@@ -5,28 +5,20 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
+#include "Server/ClientProtocol.hpp"
+
+#include <cstdint>
 
 inline constexpr uint32_t MAX_QUEST_LOG_SIZE = 25;
 
 namespace QuestStatus
 {
+    // internal order, a client reads the value of toClientQuestStatus
     enum
     {
-#if VERSION_STRING < Cata
         NotAvailable = 0x00,                 // There aren't any quests available.              | "No Mark"
         AvailableButLevelTooLow = 0x01,      // Quest available, and your level isn't enough.   | "Gray Quotation Mark !"
         AvailableChat = 0x02,                // Quest available it shows a talk balloon.        | "No Mark"
-
-#if VERSION_STRING < WotLK
-        NotFinished = 0x03,                  // Quest isn't finished yet.                       | "Gray Question ? Mark"
-        RepeatableFinished = 0x04,
-        Repeatable = 0x05,                   // Quest repeatable                                | "Blue Question ? Mark"
-        Available = 0x06,                    // Quest available, and your level is enough       | "Yellow Quotation ! Mark"
-        Finished2 = 0x07,                    // Quest has been finished.                        | "Yellow Question  ? Mark" no minimap dot
-        Finished = 0x08,                     // Quest has been finished.                        | "Yellow Question  ? Mark" with minimap dot
-#else
-        // On 3.1.2 0x03 and 0x04 is some new status, so the old ones are now shifted by 2 (0x03->0x05 and so on).
         RepeatableFinishedLowLevel = 0x03,
         RepeatableLowLevel = 0x04,
         NotFinished = 0x05,                  // Quest isn't finished yet.                       | "Gray Question ? Mark"
@@ -35,21 +27,26 @@ namespace QuestStatus
         Available = 0x08,                    // Quest available, and your level is enough       | "Yellow Quotation ! Mark"
         Finished2 = 0x09,                    // Quest has been finished.                        | "Yellow Question  ? Mark" no minimap dot
         Finished = 0x0A,                     // Quest has been finished.                        | "Yellow Question  ? Mark" with minimap dot
-#endif
-#else
-        NotAvailable = 0x000,                // There aren't any quests available.              | "No Mark"
-        AvailableButLevelTooLow = 0x002,     // Quest available, and your level isn't enough.   | "Gray Quotation Mark !"
-        AvailableChat = 0x004,               // Quest available it shows a talk balloon.        | "No Mark"
-        RepeatableFinishedLowLevel = 0x008,
-        RepeatableLowLevel = 0x010,
-        NotFinished = 0x020,                 // Quest isn't finished yet.                       | "Gray Question ? Mark"
-        RepeatableFinished = 0x040,
-        Repeatable = 0x080,                  // Quest repeatable                                | "Blue Question ? Mark"
-        Available = 0x100,                   // Quest available, and your level is enough       | "Yellow Quotation ! Mark"
-        Finished2 = 0x200,                   // Quest has been finished.                        | "Yellow Question  ? Mark" no minimap dot
-        Finished = 0x400,                    // Quest has been finished.                        | "Yellow Question  ? Mark" with minimap dot
-#endif
     };
+}
+
+inline uint32_t toClientQuestStatus(uint32_t status, WoW::ClientProtocol const& protocol)
+{
+    // 3.x reads the list as it is
+    if (protocol.isWotlk())
+        return status;
+
+    if (protocol.isClassic() || protocol.isTbc())
+    {
+        // 1.x and 2.x lack the two low level repeatables, they count as the plain ones
+        if (status == QuestStatus::RepeatableFinishedLowLevel || status == QuestStatus::RepeatableLowLevel)
+            status += QuestStatus::RepeatableFinished - QuestStatus::RepeatableFinishedLowLevel;
+
+        return status > QuestStatus::AvailableChat ? status - 2 : status;
+    }
+
+    // one bit per status from 4.x on
+    return status == QuestStatus::NotAvailable ? 0 : 1U << status;
 }
 
 enum QUESTGIVER_QUEST_TYPE

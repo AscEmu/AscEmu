@@ -438,7 +438,6 @@ void WorldSession::sendLfgUpdateProposal(uint32_t proposalId, const LfgProposal*
     managedPacket.ticketId = uint32_t(queueGuid & 0xFFFFFFFF);
     managedPacket.ticketTime = uint32_t(sLfgMgr.getQueueJoinTime(queueGuid));
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleLfgSetCommentOpcode(WorldPacket& recvPacket)

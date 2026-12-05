@@ -47,9 +47,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/WDB/WDBStructures.hpp"
 #include "Utilities/Narrow.hpp"
 
-#if VERSION_STRING < Cata
 #include "Management/Guild/Guild.hpp"
-#endif
 
 ObjectMgr::ObjectMgr() = default;
 ObjectMgr::~ObjectMgr() = default;
@@ -2031,9 +2029,14 @@ void ObjectMgr::loadInstanceEncounters()
         return;
     }
 
-#if VERSION_STRING >= WotLK
+    // before 3.x the encounters have no client data, the table names their map
+    const bool hasEncounterData = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+    // 3.x holds the encounter names of every locale
+    uint32_t nameIndex = WoW::isServerExpansion(WoW::Expansion::_WotLK) ? sWorld.getDbcLocaleLanguageId() : 0;
+    if (nameIndex >= NAME_PATTERN)
+        nameIndex = 0;
+
     std::map<uint32_t, WDB::Structures::DungeonEncounterEntry const*> dungeonLastBosses;
-#endif
 
     uint32_t count = 0;
     do
@@ -2045,22 +2048,20 @@ void ObjectMgr::loadInstanceEncounters()
         auto lastEncounterDungeon = fields[3].asUint16();
         auto dungeonEncounterName = fields[4].asCString();
 
-#if VERSION_STRING <= TBC
-        auto mapId = fields[5].asUint32();
-#else
-        const auto dungeonEncounter = sDungeonEncounterStore.lookupEntry(entry);
-        if (dungeonEncounter == nullptr)
-        {
-            sLogger.debugDbTables("Table `instance_encounters` has an invalid encounter id {}, skipped!", entry);
-            continue;
-        }
+        const auto mapId = fields[5].asUint32();
 
-#if VERSION_STRING == WotLK
-        dungeonEncounterName = dungeonEncounter->encounterName[sWorld.getDbcLocaleLanguageId()];
-#else
-        dungeonEncounterName = dungeonEncounter->encounterName[0];
-#endif
-#endif
+        WDB::Structures::DungeonEncounterEntry const* dungeonEncounter = nullptr;
+        if (hasEncounterData)
+        {
+            dungeonEncounter = sDungeonEncounterStore.lookupEntry(entry);
+            if (dungeonEncounter == nullptr)
+            {
+                sLogger.debugDbTables("Table `instance_encounters` has an invalid encounter id {}, skipped!", entry);
+                continue;
+            }
+
+            dungeonEncounterName = dungeonEncounter->encounterName[nameIndex];
+        }
 
         if (lastEncounterDungeon && sLfgMgr.GetLFGDungeon(lastEncounterDungeon) == 0)
         {
@@ -2068,24 +2069,18 @@ void ObjectMgr::loadInstanceEncounters()
             continue;
         }
 
-#if VERSION_STRING >= WotLK
-        if (lastEncounterDungeon)
+        if (hasEncounterData && lastEncounterDungeon)
         {
             const auto itr = dungeonLastBosses.find(lastEncounterDungeon);
             if (itr != dungeonLastBosses.end())
             {
-#if VERSION_STRING == WotLK
-                const auto itrEncounterName = itr->second->encounterName[sWorld.getDbcLocaleLanguageId()];
-#else
-                const auto itrEncounterName = itr->second->encounterName;
-#endif
+                const auto itrEncounterName = itr->second->encounterName[nameIndex];
                 sLogger.debugDbTables("Table `instance_encounters` specified encounter {} ({}) as last encounter but {} ({}) is already marked as one, skipped!", entry, dungeonEncounterName, itr->second->id, fmt::ptr(itrEncounterName));
                 continue;
             }
 
             dungeonLastBosses[lastEncounterDungeon] = dungeonEncounter;
         }
-#endif
 
         switch (creditType)
         {
@@ -2116,26 +2111,25 @@ void ObjectMgr::loadInstanceEncounters()
         }
         }
 
-#if VERSION_STRING <= TBC
-        DungeonEncounterList& encounters = m_dungeonEncounterStore[mapId];
-        encounters.emplace_back(std::make_unique<DungeonEncounter>(nullptr, EncounterCreditType(creditType), creditEntry, lastEncounterDungeon));
-#else
-        DungeonEncounterList& encounters = m_dungeonEncounterStore[static_cast<int32_t>(static_cast<uint16_t>(dungeonEncounter->mapId) | (static_cast<uint32_t>(dungeonEncounter->difficulty) << 16))];
+        // stored by map and difficulty of the client data, by the map of the table without it
+        const uint32_t storeKey = dungeonEncounter != nullptr
+            ? uint32_t(uint16_t(dungeonEncounter->mapId) | (uint32_t(dungeonEncounter->difficulty) << 16))
+            : mapId;
+        DungeonEncounterList& encounters = m_dungeonEncounterStore[storeKey];
         encounters.emplace_back(std::make_unique<DungeonEncounter>(dungeonEncounter, EncounterCreditType(creditType), creditEntry, lastEncounterDungeon));
-#endif
         ++count;
     } while (result->nextRow());
 
     sLogger.info("ObjectMgr : Loaded {} instance encounters in {} ms", count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
 }
 
-DungeonEncounterList const* ObjectMgr::getDungeonEncounterList(uint32_t _mapId, [[maybe_unused]] uint8_t _difficulty) const
+DungeonEncounterList const* ObjectMgr::getDungeonEncounterList(uint32_t _mapId, uint8_t _difficulty) const
 {
-#if VERSION_STRING >= WotLK
-    std::unordered_map<uint32_t, DungeonEncounterList>::const_iterator itr = m_dungeonEncounterStore.find(uint32_t(uint16_t(_mapId) | (uint32_t(_difficulty) << 16)));
-#else
-    std::unordered_map<uint32_t, DungeonEncounterList>::const_iterator itr = m_dungeonEncounterStore.find(_mapId);
-#endif
+    // from 3.x on the encounters are stored per difficulty
+    const uint32_t storeKey = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK)
+        ? uint32_t(uint16_t(_mapId) | (uint32_t(_difficulty) << 16))
+        : _mapId;
+    std::unordered_map<uint32_t, DungeonEncounterList>::const_iterator itr = m_dungeonEncounterStore.find(storeKey);
     // 6.x: an encounter without difficulty counts for every difficulty of its map
     if (itr == m_dungeonEncounterStore.end() && WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
         itr = m_dungeonEncounterStore.find(uint32_t(uint16_t(_mapId)));
@@ -2593,13 +2587,11 @@ std::unique_ptr<Item> ObjectMgr::createItem(uint32_t _entry, Player* _playerOwne
     item->create(_entry, _playerOwner);
     item->setStackCount(1);
 
-#if VERSION_STRING > TBC
     if (_playerOwner != nullptr)
     {
         const uint32_t* playedTime = _playerOwner->getPlayedTime();
         item->setCreatePlayedTime(playedTime[1]);
     }
-#endif
 
     return item;
 }

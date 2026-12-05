@@ -304,11 +304,7 @@ void QuestLogEntry::updatePlayerFields()
     m_player->setQuestLogEntryBySlot(m_slot, m_questProperties->id);
     uint32_t state = QLS_None;
 
-#if VERSION_STRING > TBC
     uint64_t mobOrGoCount = 0;
-#else
-    uint32_t mobOrGoCount = 0;
-#endif
 
     if (m_questProperties->count_requiredtriggers)
     {
@@ -363,21 +359,14 @@ void QuestLogEntry::updatePlayerFields()
 
     if (m_questProperties->count_required_mob)
     {
-#if VERSION_STRING > TBC
+        // a counter takes two bytes from 3.x on, one before
+        const uint8_t counterBytes = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? 2 : 1;
         uint8_t* p = reinterpret_cast<uint8_t*>(&mobOrGoCount);
         for (uint8_t i = 0; i < 4; ++i)
         {
             if (m_questProperties->required_mob_or_go[i] && m_mobcount[i] > 0)
-                p[2 * i] |= static_cast<uint8_t>(m_mobcount[i]);
+                p[counterBytes * i] |= static_cast<uint8_t>(m_mobcount[i]);
         }
-#else
-        uint8_t* p = reinterpret_cast<uint8_t*>(&mobOrGoCount);
-        for (uint8_t i = 0; i < 4; ++i)
-        {
-            if (m_questProperties->required_mob_or_go[i] && m_mobcount[i] > 0)
-                p[i] |= static_cast<uint8_t>(m_mobcount[i]);
-        }
-#endif
     }
 
     if (m_questProperties->time != 0 && m_expirytime < UNIXTIME)

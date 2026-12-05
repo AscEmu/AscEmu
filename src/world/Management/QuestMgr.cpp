@@ -1087,13 +1087,11 @@ void QuestMgr::OnQuestFinished(Player* plr, QuestProperties const* qst, Object* 
             plr->addArenaPoints(qst->bonusarenapoints, true);
         }
 
-#if VERSION_STRING >= Cata
         for (uint8_t i = 0; i < 4; ++i)
         {
             if (qst->reward_currency_id[i] != 0 && qst->reward_currency_count[i] != 0)
                 plr->modifyCurrency(qst->reward_currency_id[i], static_cast<int32_t>(qst->reward_currency_count[i]));
         }
-#endif
 
         plr->updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_COMPLETE_QUEST_COUNT, 1, 0, 0);
         if (qst->reward_money)
@@ -1134,9 +1132,7 @@ void QuestMgr::OnQuestFinished(Player* plr, QuestProperties const* qst, Object* 
                     itemGuid = pItem->getGuid();
                 }
             }
-#if VERSION_STRING > Classic
             sMailSystem.SendCreatureGameobjectMail(mailType, qst_giver->getEntry(), plr->getGuid(), mail_template->subject, mail_template->content, 0, 0, itemGuid, MAIL_STATIONERY_TEST1, MAIL_CHECK_MASK_HAS_BODY, qst->MailDelaySecs);
-#endif
         }
     }
 
@@ -1404,14 +1400,12 @@ uint32_t QuestMgr::GenerateQuestXP(Player* plr, QuestProperties const* qst)
             }
         }
 
-#if VERSION_STRING > TBC
         if (const auto pXPData = sQuestXPStore.lookupEntry(baseLevel))
         {
             uint32_t rawXP = xpMultiplier * pXPData->xpIndex[qst->RewXPId] / 10;
 
             realXP = static_cast<uint32_t>(std::round(rawXP));
         }
-#endif
 
         return realXP;
     }

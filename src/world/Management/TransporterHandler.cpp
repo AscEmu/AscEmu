@@ -96,11 +96,9 @@ Transporter* TransportHandler::createTransport(uint32_t entry, WorldMap* map /*=
     }
 
     // ...at first waypoint
-#if VERSION_STRING == Classic
     if (tInfo->keyFrames.size() == 0)
         return nullptr;
 
-#endif
     PathNode startNode = tInfo->keyFrames.begin()->Node;
     uint32_t mapId = startNode.mapid;
     float x = startNode.x;
@@ -573,11 +571,9 @@ void TransportHandler::loadTransportAnimationAndRotation()
         if (const auto anim = sTransportAnimationStore.lookupEntry(i))
             addPathNodeToTransport(anim->TransportID, anim->TimeIndex, anim);
 
-#if VERSION_STRING >= WotLK
     for (uint32_t i = 0; i < sTransportRotationStore.getNumRows(); ++i)
         if (const auto rot = sTransportRotationStore.lookupEntry(i))
             addPathRotationToTransport(rot->GameObjectsID, rot->TimeIndex, rot);
-#endif
 }
 
 void TransportHandler::addPathNodeToTransport(uint32_t transportEntry, uint32_t timeSeg, WDB::Structures::TransportAnimationEntry const* node)
@@ -589,12 +585,10 @@ void TransportHandler::addPathNodeToTransport(uint32_t transportEntry, uint32_t 
     animNode.Path[timeSeg] = node;
 }
 
-#if VERSION_STRING >= WotLK
 void TransportHandler::addPathRotationToTransport(uint32_t transportEntry, uint32_t timeSeg, WDB::Structures::TransportRotationEntry const* node)
 {
     _transportAnimations[transportEntry].Rotations[timeSeg] = node;
 }
-#endif
 
 WDB::Structures::TransportAnimationEntry const* TransportAnimation::getAnimNode(uint32_t time) const
 {
@@ -605,7 +599,6 @@ WDB::Structures::TransportAnimationEntry const* TransportAnimation::getAnimNode(
     return nullptr;
 }
 
-#if VERSION_STRING >= WotLK
 WDB::Structures::TransportRotationEntry const* TransportAnimation::getAnimRotation(uint32_t time) const
 {
     auto itr = Rotations.lower_bound(time);
@@ -614,4 +607,3 @@ WDB::Structures::TransportRotationEntry const* TransportAnimation::getAnimRotati
 
     return nullptr;
 }
-#endif

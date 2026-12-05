@@ -86,13 +86,10 @@ struct TrainerSpell
     uint32_t cost;
     uint32_t isStatic;
 
+    // the trainer list names three required spells up to 3.x and two later
     static uint8_t getMaxRequiredSpellCount()
     {
-#if VERSION_STRING < Cata
-        return 3;
-#else
-        return 2;
-#endif
+        return WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) ? 2 : 3;
     }
 };
 

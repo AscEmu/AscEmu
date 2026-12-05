@@ -40,9 +40,7 @@ typedef std::unordered_map<uint32_t /*instanceId*/, TransporterSet>        Trans
 typedef std::unordered_map<uint32_t, std::set<uint32_t>>    TransportInstanceMap;
 
 typedef std::map<uint32_t, WDB::Structures::TransportAnimationEntry const*> TransportPathContainer;
-#if VERSION_STRING >= WotLK
 typedef std::map<uint32_t, WDB::Structures::TransportRotationEntry const*> TransportPathRotationContainer;
-#endif
 
 struct PathNode
 {
@@ -137,15 +135,11 @@ struct SERVER_DECL TransportAnimation
     TransportAnimation() : TotalTime(0) { }
 
     TransportPathContainer Path;
-#if VERSION_STRING >= WotLK
     TransportPathRotationContainer Rotations;
-#endif
     uint32_t TotalTime;
 
     WDB::Structures::TransportAnimationEntry const* getAnimNode(uint32_t time) const;
-#if VERSION_STRING >= WotLK
     WDB::Structures::TransportRotationEntry const* getAnimRotation(uint32_t time) const;
-#endif
 };
 
 typedef std::map<uint32_t, TransportAnimation> TransportAnimationContainer;
@@ -187,9 +181,7 @@ private:
     TransportHandler& operator=(TransportHandler const&) = delete;
 
     void addPathNodeToTransport(uint32_t transportEntry, uint32_t timeSeg, WDB::Structures::TransportAnimationEntry const* node);
-#if VERSION_STRING >= WotLK
     void addPathRotationToTransport(uint32_t transportEntry, uint32_t timeSeg, WDB::Structures::TransportRotationEntry const* node);
-#endif
 
     // Container storing transport animations
     TransportAnimationContainer _transportAnimations;
