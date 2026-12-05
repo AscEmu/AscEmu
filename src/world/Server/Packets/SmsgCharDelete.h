@@ -31,20 +31,14 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
+            const uint8_t clientResult = toClientCharacterErrorCode(result, m_protocol);
+
+            // 11.x and later: result as a 32 bit value
             if (m_protocol.isTheWarWithinOrLater())
-            {
-                // 11.x: result as a 32 bit value (same result codes as 10.x), 12.x with its own codes
-                packet << uint32_t(m_protocol.isMidnight() ? toMidnightCharacterErrorCode(result) : toDragonflightCharacterErrorCode(result));
-                return true;
-            }
+                packet << uint32_t(clientResult);
+            else
+                packet << clientResult;
 
-            if (m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight())
-            {
-                packet << (m_protocol.isDragonflight() ? toDragonflightCharacterErrorCode(result) : m_protocol.isShadowlands() ? toShadowlandsCharacterErrorCode(result) : toBfACharacterErrorCode(result));
-                return true;
-            }
-
-            packet << result;
             return true;
         }
 

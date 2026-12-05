@@ -34,7 +34,7 @@ namespace AscEmu::Packets
 
             // request counter, result; a free name is answered with 0
             packet << sequenceIndex;
-            packet << uint32_t(errorCode == E_CHAR_NAME_SUCCESS ? 0 : toMidnightCharacterErrorCode(static_cast<uint8_t>(errorCode)));
+            packet << uint32_t(errorCode == E_CHAR_NAME_SUCCESS ? 0 : toClientCharacterErrorCode(static_cast<uint8_t>(errorCode), m_protocol));
             return true;
         }
 

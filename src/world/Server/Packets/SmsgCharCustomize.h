@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "Server/CharacterErrors.h"
 #include <cstdint>
 
 namespace AscEmu::Packets
@@ -43,7 +44,7 @@ namespace AscEmu::Packets
 
             if (result != 0)
             {
-                packet << result;
+                packet << toClientCharacterErrorCode(result, m_protocol);
             }
             else
             {

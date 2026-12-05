@@ -618,14 +618,12 @@ void WorldSession::handleCharCreateOpcode(WorldPacket& recvPacket)
         }
     }
 
-#if VERSION_STRING > TBC
     if (worldConfig.player.deathKnightLimit && has_dk && srlPacket.createStruct._class == DEATHKNIGHT)
     {
         SmsgCharCreate managedPacket(E_CHAR_CREATE_UNIQUE_CLASS_LIMIT);
         sendManagedPacket(managedPacket);
         return;
     }
-#endif
 
     const auto charactersQuery = CharacterDatabase.query("SELECT COUNT(*) FROM characters WHERE acct = %u", GetAccountId());
     if (charactersQuery)
@@ -665,7 +663,6 @@ void WorldSession::handleCharCreateOpcode(WorldPacket& recvPacket)
         }
     }
 
-#if VERSION_STRING > TBC
     if (worldConfig.player.deathKnightPreReq && !has_level_55_char && srlPacket.createStruct._class == DEATHKNIGHT)
     {
         newPlayer->m_isReadyToBeRemoved = true;
@@ -675,7 +672,6 @@ void WorldSession::handleCharCreateOpcode(WorldPacket& recvPacket)
         sendManagedPacket(managedPacket);
         return;
     }
-#endif
 
     newPlayer->unsetBanned();
 

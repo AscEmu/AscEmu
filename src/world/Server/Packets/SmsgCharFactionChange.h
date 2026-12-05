@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "Server/CharacterErrors.h"
 #include <cstdint>
 
 namespace AscEmu::Packets
@@ -45,15 +46,16 @@ namespace AscEmu::Packets
             if (m_protocol.expansion <= WoW::Expansion::_TBC)
                 return false;
 
+            const uint8_t clientResult = toClientCharacterErrorCode(result, m_protocol);
             if (result)
             {
-                packet << result << guid << charCreate.name << charCreate.gender << charCreate.skin
+                packet << clientResult << guid << charCreate.name << charCreate.gender << charCreate.skin
                     << charCreate.face << charCreate.hairStyle << charCreate.hairColor << charCreate.facialHair
                     << charCreate._race;
             }
             else
             {
-                packet << result;
+                packet << clientResult;
             }
             return true;
         }

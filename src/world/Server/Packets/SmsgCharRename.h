@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "Server/CharacterErrors.h"
 #include <cstdint>
 #include <string>
 
@@ -37,7 +38,7 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            packet << result << guid << name;
+            packet << toClientCharacterErrorCode(result, m_protocol) << guid << name;
             return true;
         }
 
