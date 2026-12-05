@@ -59,13 +59,10 @@ bool BaseMap::isBattleground() const
 
 bool BaseMap::isArena() const
 {
-#if VERSION_STRING > Classic
+    // no arena map type in the 1.x data
     if (_mapEntry == nullptr || _mapInfo == nullptr)
         return false;
     return _mapEntry->isArena() && _mapInfo->isBattlegroundOrArena();
-#else
-    return false;
-#endif
 }
 
 bool BaseMap::isBattlegroundOrArena() const
@@ -96,13 +93,10 @@ bool BaseMap::isInstanceableMap() const
     return _mapEntry->isInstanceableMap() && _mapInfo->isInstanceableMap();
 }
 
-bool BaseMap::getEntrancePos([[maybe_unused]] int32_t& mapid, [[maybe_unused]] float& x, [[maybe_unused]] float& y) const
+bool BaseMap::getEntrancePos(int32_t& mapid, float& x, float& y) const
 {
-#if VERSION_STRING > Classic
+    // 1.x maps have no parent map, the entry answers false for them
     if (!_mapEntry)
         return false;
     return _mapEntry->getEntrancePos(mapid, x, y);
-#else
-    return false;
-#endif
 }

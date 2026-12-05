@@ -1017,7 +1017,7 @@ void ObjectMgr::loadGroupInstances()
         }
 
         uint32_t diff = fields[4].asUint8();
-        bool knownDifficulty = diff < static_cast<uint32_t>(mapEntry->isRaid() ? InstanceDifficulty::Difficulties::MAX_RAID_DIFFICULTY : InstanceDifficulty::Difficulties::MAX_DUNGEON_DIFFICULTY);
+        bool knownDifficulty = diff < static_cast<uint32_t>(mapEntry->isRaid() ? InstanceDifficulty::maxRaidDifficulty() : InstanceDifficulty::Difficulties::MAX_DUNGEON_DIFFICULTY);
         // 5.x: the map has to know the difficulty id
         if (InstanceDifficulty::usesDifficultyIds())
             knownDifficulty = getMapDifficultyData(mapEntry->id, InstanceDifficulty::Difficulties(diff)) != nullptr;

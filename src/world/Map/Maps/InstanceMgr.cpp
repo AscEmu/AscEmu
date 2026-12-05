@@ -487,7 +487,7 @@ InstanceSaved* InstanceMgr::addInstanceSave(uint32_t mapId, uint32_t instanceId,
         return nullptr;
     }
 
-    bool knownDifficulty = difficulty < (entry->isRaid() ? InstanceDifficulty::Difficulties::MAX_RAID_DIFFICULTY : InstanceDifficulty::Difficulties::MAX_DUNGEON_DIFFICULTY);
+    bool knownDifficulty = difficulty < (entry->isRaid() ? InstanceDifficulty::maxRaidDifficulty() : InstanceDifficulty::Difficulties::MAX_DUNGEON_DIFFICULTY);
     // 5.x: the map has to know the difficulty id
     if (InstanceDifficulty::usesDifficultyIds())
         knownDifficulty = getMapDifficultyData(mapId, difficulty) != nullptr;

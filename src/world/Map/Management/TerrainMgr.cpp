@@ -12,6 +12,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/WDB/WDBStores.hpp"
 #include "Logging/Logger.hpp"
 #include "Macros/MapsMacros.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Server/World.h"
 #include "Storage/WDB/WDBStructures.hpp"
 
@@ -50,14 +51,13 @@ void TileMap::load(char* filename)
         return;
     }
 
-#if VERSION_STRING < Mop
-    if (header.buildMagic != BUILD_VERSION)  // wow version
+    // tiles up to 4.x carry the client build they were extracted from
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) && header.buildMagic != WoW::getServerBuild())
     {
-        sLogger.failure("{}: from incorrect client (you: {} us: {})", filename, header.buildMagic, BUILD_VERSION);
+        sLogger.failure("{}: from incorrect client (you: {} us: {})", filename, header.buildMagic, WoW::getServerBuild());
         fclose(f);
         return;
     }
-#endif
 
     if (header.areaMapOffset != 0)
         loadAreaData(f, header);
@@ -496,17 +496,18 @@ ZLiquidStatus TileMap::getLiquidStatus(LocationVector pos, uint8_t ReqLiquidType
         {
             if (WDB::Structures::AreaTableEntry const* area = MapManagement::AreaManagement::AreaStorage::getAreaByExploreFlag(getArea(pos.x, pos.y)))
             {
-#if VERSION_STRING > Classic
-                uint32_t overrideLiquid = area->liquid_type_override[liquidEntry->Type];
-                if (!overrideLiquid && area->zone)
-                {
-                    area = MapManagement::AreaManagement::AreaStorage::getAreaById(area->zone);
-                    if (area)
-                        overrideLiquid = area->liquid_type_override[liquidEntry->Type];
-                }
-#else
+                // 1.x areas have no override per liquid type
                 uint32_t overrideLiquid = 0;
-#endif
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+                {
+                    overrideLiquid = area->liquid_type_override[liquidEntry->Type];
+                    if (!overrideLiquid && area->zone)
+                    {
+                        area = MapManagement::AreaManagement::AreaStorage::getAreaById(area->zone);
+                        if (area)
+                            overrideLiquid = area->liquid_type_override[liquidEntry->Type];
+                    }
+                }
 
                 if (WDB::Structures::LiquidTypeEntry const* liq = sLiquidTypeStore.lookupEntry(overrideLiquid))
                 {

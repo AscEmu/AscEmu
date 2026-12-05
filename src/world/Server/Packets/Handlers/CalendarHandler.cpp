@@ -20,6 +20,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Management/GameEventMgr.hpp"
 #include "Storage/WDB/WDBStores.hpp"
 #include "Storage/WDB/WDBStructures.hpp"
+#include "Server/ClientProtocol.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Server/DatabaseDefinition.hpp"
 #include "Server/World.h"
 #include "Server/Packets/SmsgCalendarSendNumPending.h"
@@ -1134,6 +1136,10 @@ void WorldSession::handleSetSavedInstanceExtend(WorldPacket& recvPacket)
 
 void WorldSession::sendCalendarRaidLockout(InstanceSaved const* save, bool add)
 {
+    // the calendar came with 3.x
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     sLogger.debugOpcode("SMSG_CALENDAR_RAID_LOCKOUT_ADDED/REMOVED.");
     const auto now = Util::getTimeNow();
     time_t currTime = now;

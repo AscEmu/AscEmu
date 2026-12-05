@@ -23,14 +23,15 @@ namespace InstanceDifficulty
         RAID_25MAN_HEROIC       = 3,
 
         MAX_DUNGEON_DIFFICULTY  = 2,
-#if VERSION_STRING > TBC
         MAX_RAID_DIFFICULTY     = 4,
         MAX_DIFFICULTY          = 4
-#else
-        MAX_RAID_DIFFICULTY     = 2,
-        MAX_DIFFICULTY          = 2
-#endif
     };
+
+    // raids have their four modes from 3.x on
+    inline Difficulties maxRaidDifficulty()
+    {
+        return WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? MAX_RAID_DIFFICULTY : MAX_DUNGEON_DIFFICULTY;
+    }
 
     // 5.x: the spawn mode of a map is a Difficulty.db2 id
     enum DifficultyIds : uint8_t

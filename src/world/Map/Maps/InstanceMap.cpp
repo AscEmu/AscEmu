@@ -111,9 +111,7 @@ void InstanceMap::permBindAllPlayers()
                 player.bindToInstance(save, true);
                 SmsgInstanceSaveCreated managedPacket;
                 player.getSession()->sendManagedPacket(managedPacket);
-#if VERSION_STRING > TBC
                 player.getSession()->sendCalendarRaidLockout(save, true);
-#endif
 
                 // if group leader is in instance, group also gets bound
                 if (const auto group = player.getGroup())
@@ -403,11 +401,10 @@ uint32_t InstanceMap::getMaxPlayers()
     if (mapDiff && mapDiff->maxPlayers)
         return mapDiff->maxPlayers;
 
-#if VERSION_STRING > TBC
-    return getBaseMap()->getMapEntry()->maxPlayers;
-#else
+    // the map data knows the player limit from 3.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return getBaseMap()->getMapEntry()->maxPlayers;
     return getBaseMap()->getMapInfo()->playerlimit;
-#endif
 }
 
 PlayerTeam InstanceMap::getTeamIdInInstance() { return instanceTeam; }
