@@ -5694,7 +5694,7 @@ int LuaUnit::GetPlayerMovementFlags(lua_State* L, Unit* ptr)
 
     const MovementInfo* move_info = dynamic_cast<Player*>(ptr)->getMovementInfo();
     if (move_info != nullptr)
-        lua_pushnumber(L, move_info->flags);
+        lua_pushnumber(L, toClientMovementFlags(move_info->flags, WoW::getServerExpansion()));
     else
         lua_pushnil(L);
 

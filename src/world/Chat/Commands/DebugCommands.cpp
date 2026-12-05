@@ -696,7 +696,7 @@ bool ChatCommandHandler::HandleDebugMoveInfo(const char* /*args*/, WorldSession*
     systemMessage(m_session, "=== Misc ===");
     systemMessage(m_session, "Attackers count: {}", attackerscount);
     systemMessage(m_session, "=== UnitMovementFlags ===");
-    systemMessage(m_session, "MovementFlags: {}", selected_unit->getUnitMovementFlags());
+    systemMessage(m_session, "MovementFlags: {}", toClientMovementFlags(selected_unit->getUnitMovementFlags(), WoW::getServerExpansion()));
     return true;
 }
 

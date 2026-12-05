@@ -567,7 +567,7 @@ public:
 
     //helpers
     bool isRooted() const;
-    bool isMoving() const { return obj_movement_info.hasMovementFlag(MOVEFLAG_MOVING_MASK); }
+    bool isMoving() const { return obj_movement_info.hasMovementFlag(movingMovementFlags()); }
     bool isTurning() const { return obj_movement_info.hasMovementFlag(MOVEFLAG_TURNING_MASK); }
     bool IsFlying() const { return obj_movement_info.hasMovementFlag(MOVEFLAG_FLYING_MASK); }
     bool IsFalling() const;

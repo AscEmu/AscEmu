@@ -59,6 +59,7 @@ namespace AscEmu::Packets
             else if (m_protocol.isCata())
             {
                 bool hasTransportData = !mi.transport_guid.isEmpty();
+                const uint16_t clientFlags2 = toClientMovementFlags2(mi.flags2, m_protocol.expansion);
 
                 packet << float(mi.position.z);
                 packet << float(mi.position.y);
@@ -94,14 +95,14 @@ namespace AscEmu::Packets
                 packet.writeBit(guid[7]);
                 packet.writeBit(guid[3]);
                 packet.writeBit(!mi.status_info.hasPitch);
-                packet.writeBit(!mi.flags2);
+                packet.writeBit(!clientFlags2);
                 packet.writeBit(!mi.status_info.hasTimeStamp);
 
                 if (mi.status_info.hasFallData)
                     packet.writeBit(mi.status_info.hasFallDirection);
 
-                if (mi.flags2)
-                    packet.writeBits(mi.flags2, 12);
+                if (clientFlags2)
+                    packet.writeBits(clientFlags2, 12);
 
                 packet.writeBit(!mi.status_info.hasSplineElevation);
 

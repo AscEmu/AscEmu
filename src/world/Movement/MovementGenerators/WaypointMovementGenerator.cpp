@@ -149,13 +149,9 @@ bool WaypointMovementGenerator<Creature>::doUpdate(Creature* owner, uint32_t dif
     if (!owner->movespline->Finalized())
     {
         // set home position at place (every MotionMaster::UpdateMotion)
-#if VERSION_STRING <= WotLK
-        if (!owner->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) || owner->getTransGuid())
+        // before 4.x a unit without the transport flag takes its position as home as well
+        if (owner->getTransGuid() || (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && !owner->hasUnitMovementFlag(MOVEFLAG_TRANSPORT)))
             owner->SetSpawnLocation(owner->GetPosition());
-#else
-        if (owner->getTransGuid())
-            owner->SetSpawnLocation(owner->GetPosition());
-#endif
 
         // relaunch movement if its speed has changed
         if (hasFlag(MOVEMENTGENERATOR_FLAG_SPEED_UPDATE_PENDING))
@@ -260,11 +256,10 @@ void WaypointMovementGenerator<Creature>::startMove(Creature* owner, bool relaun
         return;
     }
 
-#if VERSION_STRING <= WotLK
-    bool const transportPath = owner->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && owner->getTransGuid();
-#else
-    bool const transportPath = owner->GetTransport() != nullptr;
-#endif
+    // before 4.x the transport flag and guid decide, later the transport itself
+    bool const transportPath = WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata)
+        ? owner->GetTransport() != nullptr
+        : owner->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && owner->getTransGuid();
 
     if (hasFlag(MOVEMENTGENERATOR_FLAG_INFORM_ENABLED) && hasFlag(MOVEMENTGENERATOR_FLAG_INITIALIZED))
     {
@@ -338,14 +333,12 @@ void WaypointMovementGenerator<Creature>::startMove(Creature* owner, bool relaun
 
     switch (waypoint.moveType)
     {
-#if VERSION_STRING >= WotLK
         case WAYPOINT_MOVE_TYPE_LAND:
             init.SetAnimation(ANIMATION_FLAG_GROUND);
             break;
         case WAYPOINT_MOVE_TYPE_TAKEOFF:
             init.SetAnimation(ANIMATION_FLAG_HOVER);
             break;
-#endif
         case WAYPOINT_MOVE_TYPE_RUN:
             init.SetWalk(false);
             break;

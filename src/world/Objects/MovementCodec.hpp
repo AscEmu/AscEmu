@@ -45,6 +45,7 @@ public:
     static void write(ByteBuffer& data, MovementInfo movementInfo, uint32_t opcode, bool withGuid = true)
     {
         setState(movementInfo);
+        setClientFlags(movementInfo);
 
         for (MovementStep const& step : getDescriptor(opcode, false))
         {
@@ -78,7 +79,7 @@ private:
     {
         if constexpr (Version == WoW::Expansion::_Vanilla || Version == WoW::Expansion::_TBC || Version == WoW::Expansion::_WotLK)
         {
-            movementInfo.hasTransportData = movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT);
+            movementInfo.hasTransportData = (movementInfo.flags & MOVEFLAG_TRANSPORT) != 0;
         }
         else
         {
@@ -106,6 +107,15 @@ private:
                 movementInfo.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) ||
                 movementInfo.hasMovementFlag2(MOVEFLAG2_ALLOW_PITCHING);
         }
+    }
+
+    // the copy that gets written carries the flag values of the client
+    static void setClientFlags(MovementInfo& movementInfo)
+    {
+        movementInfo.flags = toClientMovementFlags(movementInfo.flags, Version);
+        movementInfo.flags2 = toClientMovementFlags2(movementInfo.flags2, Version);
+        movementInfo.hasMovementFlags = movementInfo.flags != 0;
+        movementInfo.hasMovementFlags2 = movementInfo.flags2 != 0;
     }
 
     static void flushForAlignedWrite(ByteBuffer& data)
@@ -209,9 +219,10 @@ private:
                 else
                 {
                     buffer >> movementInfo.flags;
+                    movementInfo.flags = fromClientMovementFlags(movementInfo.flags, Version);
 
                     movementInfo.hasTransportData =
-                        movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT);
+                        (movementInfo.flags & MOVEFLAG_TRANSPORT) != 0;
 
                     movementInfo.status_info.hasFallDirection =
                         movementInfo.hasMovementFlag(MOVEFLAG_FALLING);
@@ -259,6 +270,8 @@ private:
                             buffer >> movementInfo.flags2;
                         }
                     }
+
+                    movementInfo.flags2 = fromClientMovementFlags2(movementInfo.flags2, Version);
 
                     if constexpr (Version == WoW::Expansion::_TBC ||
                         Version == WoW::Expansion::_WotLK)

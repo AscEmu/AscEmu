@@ -128,56 +128,86 @@ char const* g_MovementFlag_names[] =
     STR(Unk10              ),
 };
 
-char const* g_SplineFlag_names[32] =
+namespace
 {
-    STR(AnimBit1           ), // 0x00000001,
-    STR(AnimBit2           ), // 0x00000002,
-    STR(AnimBit3           ), // 0x00000004,
-    STR(AnimBit4           ), // 0x00000008,
-    STR(AnimBit5           ), // 0x00000010,
-    STR(AnimBit6           ), // 0x00000020,
-    STR(AnimBit7           ), // 0x00000040,
-    STR(AnimBit8           ), // 0x00000080,
-    STR(Done               ), // 0x00000100,
-    STR(Falling            ), // 0x00000200,               // Not Compartible With Trajectory Movement
-    STR(No_Spline          ), // 0x00000400,
-    STR(Trajectory         ), // 0x00000800,               // Not Compartible With Fall Movement
-    STR(CanSwim            ), // 0x00001000,
-    STR(Flying             ), // 0x00002000,               // Smooth Movement(Catmullrom Interpolation Mode), Flying Animation
-    STR(Knockback          ), // 0x00004000,               // Model Orientation Fixed
-    STR(Final_Point        ), // 0x00008000,
-    STR(Final_Target       ), // 0x00010000,
-    STR(Final_Angle        ), // 0x00020000,
-    STR(Catmullrom         ), // 0x00040000,               // Used Catmullrom Interpolation Mode
-    STR(Cyclic             ), // 0x00080000,               // Movement By Cycled Spline
-    STR(Enter_Cycle        ), // 0x00100000,               // Everytime Appears With Cyclic Flag In Monster Move Packet
-    STR(Animation          ), // 0x00200000,               // Animationid (0...3), Uint32 Time, Not Compartible With Trajectory And Fall Movement
-    STR(Unknown4           ), // 0x00400000,               // Disables Movement By Path
-    STR(Unknown5           ), // 0x00800000,
-    STR(Unknown6           ), // 0x01000000,
-    STR(Unknown7           ), // 0x02000000,
-    STR(Unknown8           ), // 0x04000000,
-    STR(Backward           ), // 0x08000000,               // Appears With Runmode Flag, Nodes ), // 1, Handles Orientation
-    STR(Unknown10          ), // 0x10000000,
-    STR(Unknown11          ), // 0x20000000,
-    STR(Unknown12          ), // 0x40000000,
-    STR(Unknown13          ), // 0x80000000,
-};
-
-template<class Flags, int N>
-void print_flags(Flags t, char const* (&names)[N], std::string& str)
-{
-    for (int i = 0; i < N; ++i)
+    // bit of a server flag in the 2.x, 3.x and 4.x+ layouts, 0 where a client lacks the flag
+    struct SplineFlagEntry
     {
-        if ((t & Flags(1 << i)) && names[i] != nullptr)
-            str.append(" ").append(names[i]);
+        uint32_t flag;
+        char const* name;
+        uint32_t tbc;
+        uint32_t wotlk;
+        uint32_t cata;
+    };
+
+    constexpr SplineFlagEntry splineFlagEntries[] =
+    {
+        { MoveSplineFlag::Done,                "Done",                0x00000001, 0x00000100, 0x00000020 },
+        { MoveSplineFlag::Falling,             "Falling",             0x00000002, 0x00000200, 0x00000040 },
+        { MoveSplineFlag::FallingSlow,         "FallingSlow",         0x00000000, 0x00000000, 0x00000010 },
+        { MoveSplineFlag::Flying,              "Flying",              0x00000200, 0x00002000, 0x00000200 },
+        { MoveSplineFlag::OrientationFixed,    "OrientationFixed",    0x00000000, 0x00004000, 0x00000400 },
+        { MoveSplineFlag::Catmullrom,          "Catmullrom",          0x00000000, 0x00040000, 0x00000800 },
+        { MoveSplineFlag::Cyclic,              "Cyclic",              0x00100000, 0x00080000, 0x00001000 },
+        { MoveSplineFlag::Enter_Cycle,         "Enter_Cycle",         0x00200000, 0x00100000, 0x00002000 },
+        { MoveSplineFlag::TransportEnter,      "TransportEnter",      0x00000000, 0x00800000, 0x00008000 },
+        { MoveSplineFlag::TransportExit,       "TransportExit",       0x00000000, 0x01000000, 0x00010000 },
+        { MoveSplineFlag::OrientationInversed, "OrientationInversed", 0x00000000, 0x00000000, 0x00080000 },
+        { MoveSplineFlag::SmoothGroundPath,    "SmoothGroundPath",    0x00000000, 0x00000000, 0x00100000 },
+        { MoveSplineFlag::Walkmode,            "Walkmode",            0x00000000, 0x00000000, 0x00200000 },
+        { MoveSplineFlag::UncompressedPath,    "UncompressedPath",    0x00000000, 0x00000000, 0x00400000 },
+        { MoveSplineFlag::Animation,           "Animation",           0x00000000, 0x00200000, 0x01000000 },
+        { MoveSplineFlag::Parabolic,           "Parabolic",           0x00000000, 0x00000800, 0x02000000 },
+        { MoveSplineFlag::Final_Point,         "Final_Point",         0x00010000, 0x00008000, 0x04000000 },
+        { MoveSplineFlag::Final_Target,        "Final_Target",        0x00020000, 0x00010000, 0x08000000 },
+        { MoveSplineFlag::Final_Angle,         "Final_Angle",         0x00040000, 0x00020000, 0x10000000 },
+        { MoveSplineFlag::CanSwim,             "CanSwim",             0x00000000, 0x00001000, 0x00000000 },
+        { MoveSplineFlag::Backward,            "Backward",            0x00000000, 0x08000000, 0x00000000 },
+    };
+
+    bool hasTbcSplineFlags(WoW::Expansion expansion)
+    {
+        return expansion == WoW::Expansion::_Vanilla || expansion == WoW::Expansion::_TBC;
     }
+}
+
+uint32_t toClientSplineFlags(MoveSplineFlag const& flags, WoW::Expansion expansion)
+{
+    const bool tbcLayout = hasTbcSplineFlags(expansion);
+    const bool wotlkLayout = expansion == WoW::Expansion::_WotLK;
+
+    uint32_t result = 0;
+    for (auto const& entry : splineFlagEntries)
+    {
+        if (flags.hasFlag(entry.flag))
+            result |= tbcLayout ? entry.tbc : (wotlkLayout ? entry.wotlk : entry.cata);
+    }
+
+    return result;
+}
+
+uint32_t toClientSplineFlagsWithTier(MoveSplineFlag const& flags, WoW::Expansion expansion)
+{
+    const uint32_t result = toClientSplineFlags(flags, expansion);
+
+    // 2.x has no tier, 3.x keeps it in the low byte, later clients in the low three bits
+    if (hasTbcSplineFlags(expansion))
+        return result;
+
+    if (expansion == WoW::Expansion::_WotLK)
+        return result | flags.getAnimationTier();
+
+    return result | (flags.getAnimationTier() & 0x7U);
 }
 
 std::string MoveSplineFlag::ToString() const
 {
     std::string str;
-    print_flags(raw(), g_SplineFlag_names, str);
+    for (auto const& entry : splineFlagEntries)
+    {
+        if (hasFlag(entry.flag))
+            str.append(" ").append(entry.name);
+    }
     return str;
 }
 } // namespace MovementMgr

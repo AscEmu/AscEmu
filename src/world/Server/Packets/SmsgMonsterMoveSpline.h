@@ -83,11 +83,11 @@ namespace AscEmu::Packets
                     if (moveSpline == nullptr)
                         return false;
 
-                    MovementMgr::PacketBuilder::WriteMonsterMoveLegion(*moveSpline, packet, unit, m_protocol.realmId);
+                    MovementMgr::PacketBuilder::WriteMonsterMoveLegion(*moveSpline, packet, unit, m_protocol);
                 }
                 else
                 {
-                    MovementMgr::PacketBuilder::WriteStopMovementLegion(stopLocation, splineId, packet, unit, m_protocol.realmId);
+                    MovementMgr::PacketBuilder::WriteStopMovementLegion(stopLocation, splineId, packet, unit, m_protocol);
                 }
 
                 return true;
@@ -99,16 +99,16 @@ namespace AscEmu::Packets
                     return false;
 
                 if (m_protocol.isMop())
-                    MovementMgr::PacketBuilder::WriteMonsterMove(*moveSpline, packet, unit);
+                    MovementMgr::PacketBuilder::WriteMonsterMoveMop(*moveSpline, packet, unit);
                 else
-                    MovementMgr::PacketBuilder::WriteMonsterMove(*moveSpline, packet);
+                    MovementMgr::PacketBuilder::WriteMonsterMove(*moveSpline, packet, m_protocol);
             }
             else
             {
                 if (m_protocol.isMop())
-                    MovementMgr::PacketBuilder::WriteStopMovement(stopLocation, splineId, packet, unit);
+                    MovementMgr::PacketBuilder::WriteStopMovementMop(stopLocation, splineId, packet, unit);
                 else
-                    MovementMgr::PacketBuilder::WriteStopMovement(stopLocation, splineId, packet);
+                    MovementMgr::PacketBuilder::WriteStopMovement(stopLocation, splineId, packet, m_protocol);
             }
 
             return true;

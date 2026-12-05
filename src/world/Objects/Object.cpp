@@ -2421,7 +2421,7 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe
 
     if (updateFlags & UPDATEFLAG_LIVING) //0x20
     {
-        *data << uint32_t(obj_movement_info.getMovementFlags());
+        *data << toClientMovementFlags(obj_movement_info.getMovementFlags(), WoW::Expansion::_Vanilla);
         *data << Util::getMSTime();
 
         *data << float(m_position.x);
@@ -2514,9 +2514,9 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, [[maybe
 
     if (updateFlags & UPDATEFLAG_LIVING)  //0x20
     {
-        *data << uint32_t(obj_movement_info.getMovementFlags());
+        *data << toClientMovementFlags(obj_movement_info.getMovementFlags(), WoW::Expansion::_TBC);
 
-        *data << uint8_t(obj_movement_info.getMovementFlags2());
+        *data << uint8_t(toClientMovementFlags2(obj_movement_info.getMovementFlags2(), WoW::Expansion::_TBC));
 
         *data << Util::getMSTime();
 
@@ -2675,9 +2675,9 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
 
     if (updateFlags & UPDATEFLAG_LIVING)  //0x20
     {
-        *data << uint32_t(obj_movement_info.getMovementFlags());
+        *data << toClientMovementFlags(obj_movement_info.getMovementFlags(), WoW::Expansion::_WotLK);
 
-        *data << uint16_t(obj_movement_info.getMovementFlags2());
+        *data << toClientMovementFlags2(obj_movement_info.getMovementFlags2(), WoW::Expansion::_WotLK);
 
         *data << Util::getMSTime();
 
@@ -2900,7 +2900,7 @@ void Object::buildMovementUpdate(ByteBuffer* data, uint16_t updateFlags, Player*
     {
         Unit* unit = (Unit*)this;
         movementFlags = obj_movement_info.getMovementFlags();
-        movementFlagsExtra = obj_movement_info.getMovementFlags2();
+        movementFlagsExtra = toClientMovementFlags2(obj_movement_info.getMovementFlags2(), WoW::Expansion::_Cata);
 
         hasTransportTime2 = !obj_movement_info.transport_guid.isEmpty() && obj_movement_info.transport_time2 != 0;
         hasVehicleId = unit->getVehicleKit() && unit->getVehicleKit()->getVehicleInfo();

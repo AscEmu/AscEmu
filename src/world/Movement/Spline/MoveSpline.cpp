@@ -9,13 +9,10 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "Logging/Logger.hpp"
 
-#if VERSION_STRING == WotLK
 #include "Utilities/MathConstants.hpp"
-#endif
 
 namespace MovementMgr {
 
-#if VERSION_STRING >= Cata
 Location MoveSpline::ComputePosition() const
 {
     ASSERT(Initialized());
@@ -28,18 +25,20 @@ Location MoveSpline::ComputePosition() const
     c.orientation = initialOrientation;
     spline.evaluate_percent(point_Idx, u, c);
 
-    if (splineflags.animation)
-        ;// MoveSplineFlag::Animation disables falling or parabolic movement
-    else if (splineflags.parabolic)
-        computeParabolicElevation(c.z);
-    else if (splineflags.falling)
-        computeFallElevation(c.z);
-
-    if (splineflags.done && splineflags.isFacing())
+    // an animation disables the falling and the parabolic movement
+    if (!splineflags.hasFlag(MoveSplineFlag::Animation))
     {
-        if (splineflags.final_angle)
+        if (splineflags.hasFlag(MoveSplineFlag::Parabolic))
+            computeParabolicElevation(c.z);
+        else if (splineflags.hasFlag(MoveSplineFlag::Falling))
+            computeFallElevation(c.z);
+    }
+
+    if (Finalized() && splineflags.isFacing())
+    {
+        if (splineflags.hasFlag(MoveSplineFlag::Final_Angle))
             c.orientation = facing.angle;
-        else if (splineflags.final_point)
+        else if (splineflags.hasFlag(MoveSplineFlag::Final_Point))
             c.orientation = std::atan2(facing.f.y - c.y, facing.f.x - c.x);
         //nothing to do for MoveSplineFlag::Final_Target flag
     }
@@ -52,89 +51,14 @@ Location MoveSpline::ComputePosition() const
             c.orientation = std::atan2(hermite.y, hermite.x);
         }
 
-        if (splineflags.orientationInversed)
+        if (splineflags.hasFlag(MoveSplineFlag::OrientationInversed))
             c.orientation = -c.orientation;
-    }
-    return c;
-}
-#elif VERSION_STRING == WotLK
-Location MoveSpline::ComputePosition() const
-{
-    ASSERT(Initialized());
 
-    float u = 1.f;
-    int32_t seg_time = spline.length(point_Idx, point_Idx + 1);
-    if (seg_time > 0)
-        u = (time_passed - spline.length(point_Idx)) / (float)seg_time;
-    Location c;
-    c.orientation = initialOrientation;
-    spline.evaluate_percent(point_Idx, u, c);
-
-    if (splineflags.animation)
-        ;// MoveSplineFlag::Animation disables falling or parabolic movement
-    else if (splineflags.parabolic)
-        computeParabolicElevation(c.z);
-    else if (splineflags.falling)
-        computeFallElevation(c.z);
-
-    if (splineflags.done && splineflags.isFacing())
-    {
-        if (splineflags.final_angle)
-            c.orientation = facing.angle;
-        else if (splineflags.final_point)
-            c.orientation = std::atan2(facing.f.y - c.y, facing.f.x - c.x);
-        //nothing to do for MoveSplineFlag::Final_Target flag
-    }
-    else
-    {
-        if (!splineflags.hasFlag(MoveSplineFlag::OrientationFixed | MoveSplineFlag::Falling))
-        {
-            Vector3 hermite;
-            spline.evaluate_derivative(point_Idx, u, hermite);
-            c.orientation = std::atan2(hermite.y, hermite.x);
-        }
-
-        if (splineflags.backward)
+        if (splineflags.hasFlag(MoveSplineFlag::Backward))
             c.orientation = c.orientation - AscEmu::Math::PiF;
     }
     return c;
 }
-#else
-Location MoveSpline::ComputePosition() const
-{
-    ASSERT(Initialized());
-
-    float u = 1.f;
-    int32_t seg_time = spline.length(point_Idx, point_Idx + 1);
-    if (seg_time > 0)
-        u = (time_passed - spline.length(point_Idx)) / (float)seg_time;
-    Location c;
-    c.orientation = initialOrientation;
-    spline.evaluate_percent(point_Idx, u, c);
-    
-    if (splineflags.falling)
-        computeFallElevation(c.z);
-
-    if (splineflags.done && splineflags.isFacing())
-    {
-        if (splineflags.final_angle)
-            c.orientation = facing.angle;
-        else if (splineflags.final_point)
-            c.orientation = std::atan2(facing.f.y - c.y, facing.f.x - c.x);
-        //nothing to do for MoveSplineFlag::Final_Target flag
-    }
-    else
-    {
-        if (!splineflags.hasFlag(MoveSplineFlag::Falling))
-        {
-            Vector3 hermite;
-            spline.evaluate_derivative(point_Idx, u, hermite);
-            c.orientation = std::atan2(hermite.y, hermite.x);
-        }
-    }
-    return c;
-}
-#endif
 
 void MoveSpline::computeParabolicElevation(float& el) const
 {
@@ -191,10 +115,10 @@ struct CommonInitializer
 void MoveSpline::init_spline(MoveSplineInitArgs const& args)
 {
     static SplineBase::EvaluationMode const modes[2] = { SplineBase::ModeLinear, SplineBase::ModeCatmullrom };
-    if (args.flags.cyclic)
+    if (args.flags.hasFlag(MoveSplineFlag::Cyclic))
     {
         uint32_t cyclic_point = 0;
-        if (splineflags.enter_cycle)
+        if (splineflags.hasFlag(MoveSplineFlag::Enter_Cycle))
             cyclic_point = 1; // shouldn't be modified, came from client
         spline.init_cyclic_spline(&args.path[0], static_cast<int32_t>(args.path.size()), modes[args.flags.isSmooth()], cyclic_point, args.initialOrientation);
     }
@@ -204,7 +128,7 @@ void MoveSpline::init_spline(MoveSplineInitArgs const& args)
     }
 
     // init spline timestamps
-    if (splineflags.falling)
+    if (splineflags.hasFlag(MoveSplineFlag::Falling))
     {
         FallInitializer init(spline.getPoint(spline.first()).z);
         spline.initLengths(init);
@@ -239,33 +163,32 @@ void MoveSpline::Initialize(MoveSplineInitArgs const& args)
     velocity = args.velocity;
 
     // Check if its a stop spline
-    if (args.flags.done)
+    if (args.flags.hasFlag(MoveSplineFlag::Done))
     {
         spline.clear();
         return;
     }
 
     init_spline(args);
-#if VERSION_STRING > TBC
+
     // init parabolic / animation
     // spline initialized, duration known and i able to compute parabolic acceleration
     if (args.flags & (MoveSplineFlag::Parabolic | MoveSplineFlag::Animation))
     {
         effect_start_time = static_cast<int32_t>(Duration() * args.time_perc);
-        if (args.flags.parabolic && effect_start_time < Duration())
+        if (args.flags.hasFlag(MoveSplineFlag::Parabolic) && effect_start_time < Duration())
         {
             float f_duration = MSToSec(Duration() - effect_start_time);
             vertical_acceleration = args.parabolic_amplitude * 8.f / (f_duration * f_duration);
         }
     }
-#endif
 }
 
 MoveSpline::MoveSpline() : m_Id(0), time_passed(0),
     vertical_acceleration(0.f), initialOrientation(0.f), effect_start_time(0), point_Idx(0), point_Idx_offset(0), velocity(0.f),
     onTransport(false)
 {
-    splineflags.done = true;
+    splineflags.setFlag(MoveSplineFlag::Done);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -293,7 +216,7 @@ bool MoveSplineInitArgs::Validate(Unit* unit) const
 // each vertex offset packed into 11 bytes
 bool MoveSplineInitArgs::_checkPathBounds() const
 {
-    if (!(flags & MoveSplineFlag::Mask_CatmullRom) && path.size() > 2)
+    if (!flags.hasFlag(MoveSplineFlag::Flying | MoveSplineFlag::Catmullrom) && path.size() > 2)
     {
         enum{
             MAX_OFFSET = (1 << 11) / 2
@@ -357,9 +280,9 @@ MoveSpline::UpdateResult MoveSpline::_updateState(int32_t& ms_time_diff)
 
                 // Remove first point from the path after one full cycle.
                 // That point was the position of the unit prior to entering the cycle and it shouldn't be repeated with continuous cycles.
-                if (splineflags.enter_cycle)
+                if (splineflags.hasFlag(MoveSplineFlag::Enter_Cycle))
                 {
-                    splineflags.enter_cycle = false;
+                    splineflags.removeFlag(MoveSplineFlag::Enter_Cycle);
 
                     MoveSplineInitArgs args{spline.getPointCount()};
                     args.path.assign(spline.getPoints().begin() + spline.first() + 1, spline.getPoints().begin() + spline.last());
@@ -408,11 +331,11 @@ std::string MoveSpline::ToString() const
     str << "MoveSpline" << "\n";
     str << "spline Id: " << GetId() << "\n";
     str << "flags: " << splineflags.ToString() << "\n";
-    if (splineflags.final_angle)
+    if (splineflags.hasFlag(MoveSplineFlag::Final_Angle))
         str << "facing  angle: " << facing.angle;
-    else if (splineflags.final_target)
+    else if (splineflags.hasFlag(MoveSplineFlag::Final_Target))
         str << "facing target: " << facing.target;
-    else if (splineflags.final_point)
+    else if (splineflags.hasFlag(MoveSplineFlag::Final_Point))
         str << "facing  point: " << facing.f.x << " " << facing.f.y << " " << facing.f.z;
     str << "\n";
     str << "time passed: " << time_passed << "\n";
@@ -425,7 +348,7 @@ std::string MoveSpline::ToString() const
 
 void MoveSpline::_Finalize()
 {
-    splineflags.done = true;
+    splineflags.setFlag(MoveSplineFlag::Done);
     point_Idx = spline.last() - 1;
     time_passed = Duration();
 }

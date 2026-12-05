@@ -125,10 +125,10 @@ struct MovementInfo
     WoWGuid const& getGuid2() const { return guid2; }
 
     MovementFlags getMovementFlags() const { return MovementFlags(flags); }
-    void addMovementFlag(MovementFlags _flags) { flags |= _flags; }
+    void addMovementFlag(MovementFlags _flags) { flags |= serverMovementFlags(_flags); }
     void setMovementFlags(MovementFlags _flags) { flags = _flags; }
-    bool hasMovementFlag(MovementFlags _flags) const { return (flags & _flags) != 0; }
-    void removeMovementFlag(MovementFlags _flags) { flags &= ~_flags; }
+    bool hasMovementFlag(MovementFlags _flags) const { return (flags & serverMovementFlags(_flags)) != 0; }
+    void removeMovementFlag(MovementFlags _flags) { flags &= ~serverMovementFlags(_flags); }
 
     MovementFlags2 getMovementFlags2() const { return MovementFlags2(flags2); }
     void addMovementFlags2(MovementFlags2 _flags2) { flags2 |= _flags2; }

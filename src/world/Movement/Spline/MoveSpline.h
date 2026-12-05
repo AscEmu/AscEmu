@@ -84,7 +84,7 @@ public:
     int32_t _currentSplineIdx() const { return point_Idx; }
     float Velocity() const { return velocity; }
     void _Finalize();
-    void _Interrupt() { splineflags.done = true; }
+    void _Interrupt() { splineflags.setFlag(MoveSplineFlag::Done); }
 
 public:
     void Initialize(MoveSplineInitArgs const&);
@@ -111,17 +111,15 @@ public:
     Location ComputePosition() const;
 
     uint32_t GetId() const { return m_Id; }
-    bool Finalized() const { return splineflags.done; }
-    bool isCyclic() const { return splineflags.cyclic; }
-    bool isFalling() const { return splineflags.falling; }
+    bool Finalized() const { return splineflags.hasFlag(MoveSplineFlag::Done); }
+    bool isCyclic() const { return splineflags.hasFlag(MoveSplineFlag::Cyclic); }
+    bool isFalling() const { return splineflags.hasFlag(MoveSplineFlag::Falling); }
     Vector3 FinalDestination() const { return Initialized() ? spline.getPoint(spline.last()) : Vector3(); }
     Vector3 CurrentDestination() const { return Initialized() ? spline.getPoint(point_Idx + 1) : Vector3(); }
     int32_t currentPathIdx() const;
 
-#if VERSION_STRING >= WotLK
-    bool HasAnimation() const { return splineflags.animation; }
-    UnitBytes1_AnimationFlag GetAnimationTier() const { return static_cast<UnitBytes1_AnimationFlag>(splineflags.animTier); }
-#endif
+    bool HasAnimation() const { return splineflags.hasFlag(MoveSplineFlag::Animation); }
+    UnitBytes1_AnimationFlag GetAnimationTier() const { return static_cast<UnitBytes1_AnimationFlag>(splineflags.getAnimationTier()); }
 
     bool onTransport;
     std::string ToString() const;

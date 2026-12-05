@@ -2088,9 +2088,9 @@ MovementInfo* Unit::getMovementInfo() { return &obj_movement_info; }
 
 uint32_t Unit::getUnitMovementFlags() const { return obj_movement_info.flags; }
 void Unit::setUnitMovementFlags(uint32_t f) { obj_movement_info.flags = f; }
-void Unit::addUnitMovementFlag(uint32_t f) { obj_movement_info.flags |= f; }
-void Unit::removeUnitMovementFlag(uint32_t f) { obj_movement_info.flags &= ~f; }
-bool Unit::hasUnitMovementFlag(uint32_t f) const { return (obj_movement_info.flags & f) != 0; }
+void Unit::addUnitMovementFlag(uint32_t f) { obj_movement_info.flags |= serverMovementFlags(f); }
+void Unit::removeUnitMovementFlag(uint32_t f) { obj_movement_info.flags &= ~serverMovementFlags(f); }
+bool Unit::hasUnitMovementFlag(uint32_t f) const { return (obj_movement_info.flags & serverMovementFlags(f)) != 0; }
 
 //\brief: this is not uint16_t on version < wotlk
 uint16_t Unit::getExtraUnitMovementFlags() const { return obj_movement_info.flags2; }
@@ -2105,7 +2105,7 @@ bool Unit::isRooted() const
 
 bool Unit::IsFalling() const
 {
-    return obj_movement_info.hasMovementFlag(MOVEFLAG_FALLING_MASK) || movespline->isFalling();
+    return obj_movement_info.hasMovementFlag(fallingMovementFlags()) || movespline->isFalling();
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -2293,9 +2293,7 @@ void Unit::setMoveCanFly(bool set_fly)
     else
     {
         removeUnitMovementFlag(MOVEFLAG_CAN_FLY);
-#if VERSION_STRING > TBC
         removeUnitMovementFlag(MOVEFLAG_DESCENDING);
-#endif
         removeUnitMovementFlag(MOVEFLAG_ASCENDING);
         sendMoveInfoForPacket(SMSG_MOVE_UNSET_CAN_FLY);
     }
@@ -2756,7 +2754,7 @@ void Unit::setStunned(bool apply)
         // MOVEMENTFLAG_ROOT cannot be used in conjunction with MOVEMENTFLAG_MASK_MOVING (tested 3.3.5a)
         // this will freeze clients. That's why we remove MOVEMENTFLAG_MASK_MOVING before
         // setting MOVEMENTFLAG_ROOT
-        removeUnitMovementFlag(MOVEFLAG_MOVING_MASK);
+        removeUnitMovementFlag(movingMovementFlags());
         addUnitMovementFlag(MOVEFLAG_ROOTED);
         stopMoving();
 
@@ -2864,11 +2862,8 @@ void Unit::updateSplinePosition()
 
 void Unit::disableSpline()
 {
-#if VERSION_STRING >= Cata
-    getMovementInfo()->removeMovementFlag(MovementFlags(MOVEFLAG_MOVE_FORWARD));
-#else
-    getMovementInfo()->removeMovementFlag(MovementFlags(MOVEFLAG_SPLINE_FORWARD_ENABLED));
-#endif
+    // the spline flag is one of the clients before 4.x
+    getMovementInfo()->removeMovementFlag(MOVEFLAG_SPLINE_FORWARD_ENABLED);
 
     movespline->_Interrupt();
 }
@@ -8449,11 +8444,11 @@ void Unit::deMorph()
 // Misc
 void Unit::buildMovementPacket(ByteBuffer* data)
 {
-    *data << static_cast<uint32_t>(getUnitMovementFlags());            // movement flags
+    *data << toClientMovementFlags(getUnitMovementFlags(), WoW::getServerExpansion());    // movement flags
 #if VERSION_STRING == TBC
-    * data << static_cast<uint8_t>(getExtraUnitMovementFlags());        // 2.3.0
+    * data << static_cast<uint8_t>(toClientMovementFlags2(getExtraUnitMovementFlags(), WoW::getServerExpansion()));        // 2.3.0
 #elif VERSION_STRING >= WotLK
-    * data << uint16_t(getExtraUnitMovementFlags());       // 3.x.x
+    * data << toClientMovementFlags2(getExtraUnitMovementFlags(), WoW::getServerExpansion());       // 3.x.x
 #endif
     * data << static_cast<uint32_t>(Util::getMSTime());                 // time / counter
     *data << GetPositionX();
@@ -8516,11 +8511,11 @@ void Unit::buildMovementPacket(ByteBuffer* data)
 
 void Unit::buildMovementPacket(ByteBuffer* data, float x, float y, float z, float o)
 {
-    *data << getUnitMovementFlags();            // movement flags
+    *data << toClientMovementFlags(getUnitMovementFlags(), WoW::getServerExpansion());            // movement flags
 #if VERSION_STRING == TBC
-    * data << static_cast<uint8_t>(getExtraUnitMovementFlags());        // 2.3.0
+    * data << static_cast<uint8_t>(toClientMovementFlags2(getExtraUnitMovementFlags(), WoW::getServerExpansion()));        // 2.3.0
 #elif VERSION_STRING >= WotLK
-    * data << getExtraUnitMovementFlags();      // 3.x.x
+    * data << toClientMovementFlags2(getExtraUnitMovementFlags(), WoW::getServerExpansion());      // 3.x.x
 #endif
     * data << Util::getMSTime();                // time / counter
     *data << x;

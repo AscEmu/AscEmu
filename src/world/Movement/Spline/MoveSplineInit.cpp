@@ -20,6 +20,15 @@ This file is released under the MIT license. See README-MIT for more information
 using namespace AscEmu::Packets;
 
 namespace MovementMgr {
+    // before 4.x the transport flag is needed on top of the transport guid
+    static bool movesOnTransport(Unit* unit)
+    {
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            return unit->getTransGuid() != 0;
+
+        return unit->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && unit->getTransGuid();
+    }
+
     UnitSpeedType SelectSpeedType(uint32_t moveFlags)
     {
         if (moveFlags & MOVEFLAG_FLYING)
@@ -55,11 +64,7 @@ namespace MovementMgr {
         MoveSpline& move_spline = *unit->movespline;
 
         // Elevators also use MOVEFLAG_TRANSPORT, but we do not keep track of their position changes
-#if VERSION_STRING <= WotLK
-        bool transport = unit->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && unit->getTransGuid();
-#else
-        bool transport = unit->getTransGuid() != 0;
-#endif
+        bool transport = movesOnTransport(unit);
         Location real_position;
         // there is a big chance that current position is unknown if current state is not finalized, need compute it
         // this also allows CalculatePath spline position and update map position in much greater intervals
@@ -86,30 +91,32 @@ namespace MovementMgr {
         args.initialOrientation = real_position.orientation;
         move_spline.onTransport = transport;
 
-#if VERSION_STRING == WotLK
-        args.flags.enter_cycle = args.flags.cyclic;
-#endif
+        // 3.x: the client drops the start point after the first cycle
+        if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
+            args.flags.setFlag(MoveSplineFlag::Enter_Cycle, args.flags.hasFlag(MoveSplineFlag::Cyclic));
 
         uint32_t moveFlags = unit->obj_movement_info.getMovementFlags();
-#if VERSION_STRING <= TBC
-        moveFlags |= MOVEFLAG_SPLINE_ENABLED;
-        moveFlags = (moveFlags & ~(MOVEFLAG_MOVE_BACKWARD)) | MOVEFLAG_MOVE_FORWARD;
-#elif VERSION_STRING == WotLK
-        moveFlags |= MOVEFLAG_SPLINE_ENABLED;
-
-        if (!args.flags.backward)
-            moveFlags = (moveFlags & ~(MOVEFLAG_MOVE_BACKWARD)) | MOVEFLAG_MOVE_FORWARD;
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        {
+            moveFlags |= MOVEFLAG_MOVE_FORWARD;
+        }
         else
-            moveFlags = (moveFlags & ~(MOVEFLAG_MOVE_FORWARD)) | MOVEFLAG_MOVE_BACKWARD;
-#else
-        moveFlags |= MOVEFLAG_MOVE_FORWARD;
-#endif
+        {
+            // the clients before 4.x have a flag for a running spline
+            moveFlags |= MOVEFLAG_SPLINE_ENABLED;
 
-        if (!args.flags.falling)
+            // only 3.x moves a spline backwards
+            if (WoW::isServerExpansion(WoW::Expansion::_WotLK) && args.flags.hasFlag(MoveSplineFlag::Backward))
+                moveFlags = (moveFlags & ~(MOVEFLAG_MOVE_FORWARD)) | MOVEFLAG_MOVE_BACKWARD;
+            else
+                moveFlags = (moveFlags & ~(MOVEFLAG_MOVE_BACKWARD)) | MOVEFLAG_MOVE_FORWARD;
+        }
+
+        if (!args.flags.hasFlag(MoveSplineFlag::Falling))
             moveFlags &= ~MOVEFLAG_FALLING;
 
         if (moveFlags & MOVEFLAG_ROOTED)
-            moveFlags &= ~MOVEFLAG_MOVING_MASK;
+            moveFlags &= ~movingMovementFlags();
 
         // a creature carries the walk flag of its spline, so the create block shows a walking unit as walking right away
         if (unit->isCreature())
@@ -146,10 +153,9 @@ namespace MovementMgr {
             }
         }
 
-#if VERSION_STRING > TBC
-        // limit the speed in the same way the client does
-        args.velocity = std::min(args.velocity, args.flags.catmullrom || args.flags.flying ? 50.0f : std::max(28.0f, unit->getSpeedRate(TYPE_RUN,  true) * 4.0f));
-#endif
+        // limit the speed in the same way the client does from 3.x on
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            args.velocity = std::min(args.velocity, args.flags.hasFlag(MoveSplineFlag::Catmullrom | MoveSplineFlag::Flying) ? 50.0f : std::max(28.0f, unit->getSpeedRate(TYPE_RUN,  true) * 4.0f));
 
         if (!args.Validate(unit))
             return 0;
@@ -171,11 +177,7 @@ namespace MovementMgr {
         if (move_spline.Finalized())
             return;
 
-#if VERSION_STRING <= WotLK
-        bool transport = unit->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && unit->getTransGuid();
-#else
-        bool transport = unit->getTransGuid() != 0;
-#endif
+        bool transport = movesOnTransport(unit);
 
         Location loc;
         if (move_spline.onTransport == transport)
@@ -193,11 +195,8 @@ namespace MovementMgr {
 
         args.flags = MoveSplineFlag::Done;
 
-#if VERSION_STRING <= WotLK
+        // the spline flag is one of the clients before 4.x
         unit->obj_movement_info.removeMovementFlag(MOVEFLAG_SPLINE_FORWARD_ENABLED);
-#else
-        unit->obj_movement_info.removeMovementFlag(MOVEFLAG_MOVE_FORWARD);
-#endif
         move_spline.onTransport = transport;
         move_spline.Initialize(args);
 
@@ -205,46 +204,34 @@ namespace MovementMgr {
         PacketBroadcast::sendToSet(*unit, managedPacket, true);
     }
 
-#if VERSION_STRING <= TBC
     MoveSplineInit::MoveSplineInit(Unit* m) : unit(m)
     {
         args.splineId = splineIdGen.NewId();
         // Elevators also use MOVEFLAG_TRANSPORT, but we do not keep track of their position changes
-        args.TransformForTransport = unit->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && unit->getTransGuid();
-        // mix existing state into new
-        args.walk = unit->hasUnitMovementFlag(MOVEFLAG_WALK);
-        // a spline is flown by creatures that can fly, hover, are flying or have gravity disabled, MOVEFLAG_CAN_FLY alone is enough for creatures
-        args.flags.flying = unit->obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_CAN_FLY | MOVEFLAG_HOVER | MOVEFLAG_FLYING | MOVEFLAG_DISABLEGRAVITY));
-    }
-#endif
+        args.TransformForTransport = movesOnTransport(unit);
 
-#if VERSION_STRING == WotLK
-    MoveSplineInit::MoveSplineInit(Unit* m) : unit(m)
-    {
-        args.splineId = splineIdGen.NewId();
-        // Elevators also use MOVEFLAG_TRANSPORT, but we do not keep track of their position changes
-        args.TransformForTransport = unit->hasUnitMovementFlag(MOVEFLAG_TRANSPORT) && unit->getTransGuid();
         // mix existing state into new
-        args.flags.canswim = unit->canSwim();
-        args.walk = unit->hasUnitMovementFlag(MOVEFLAG_WALK);
-        // creatures with MOVEFLAG_CAN_FLY (flight type CanFly) fly their splines as well, not only those with gravity disabled
-        args.flags.flying = unit->obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_CAN_FLY | MOVEFLAG_FLYING | MOVEFLAG_DISABLEGRAVITY));
-    }
-#endif
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        {
+            args.flags.setFlag(MoveSplineFlag::Walkmode, unit->obj_movement_info.hasMovementFlag(MOVEFLAG_WALK));
+            // creatures with MOVEFLAG_CAN_FLY (flight type CanFly) fly their splines as well, not only those with gravity disabled
+            args.flags.setFlag(MoveSplineFlag::Flying, unit->obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_CAN_FLY | MOVEFLAG_DISABLEGRAVITY)));
+            args.flags.setFlag(MoveSplineFlag::SmoothGroundPath); // enabled by default, CatmullRom mode or client config "pathSmoothing" will disable this
+            return;
+        }
 
-#if VERSION_STRING >= Cata
-    MoveSplineInit::MoveSplineInit(Unit* m) : unit(m)
-    {
-        args.splineId = splineIdGen.NewId();
-        // Elevators also use MOVEMENTFLAG_ONTRANSPORT, but we do not keep track of their position changes
-        args.TransformForTransport = unit->getTransGuid() != 0;
-        // mix existing state into new
-        args.flags.walkmode = unit->obj_movement_info.hasMovementFlag(MOVEFLAG_WALK);
-        // creatures with MOVEFLAG_CAN_FLY (flight type CanFly) fly their splines as well, not only those with gravity disabled
-        args.flags.flying = unit->obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_CAN_FLY | MOVEFLAG_DISABLEGRAVITY));
-        args.flags.smoothGroundPath = true; // enabled by default, CatmullRom mode or client config "pathSmoothing" will disable this
+        if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
+            args.flags.setFlag(MoveSplineFlag::CanSwim, unit->canSwim());
+
+        args.walk = unit->hasUnitMovementFlag(MOVEFLAG_WALK);
+
+        // a spline is flown by creatures that can fly, are flying or have gravity disabled, before 3.x by hovering ones as well
+        uint32_t flyingFlags = MOVEFLAG_CAN_FLY | MOVEFLAG_FLYING | MOVEFLAG_DISABLEGRAVITY;
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            flyingFlags |= MOVEFLAG_HOVER;
+
+        args.flags.setFlag(MoveSplineFlag::Flying, unit->obj_movement_info.hasMovementFlag(MovementFlags(flyingFlags)));
     }
-#endif
 
     MoveSplineInit::~MoveSplineInit() = default;
 

@@ -1605,7 +1605,7 @@ void Player::setMountVehicleId(uint32_t id) { m_mountVehicleId = id; }
 void Player::handleAuraInterruptForMovementFlags(MovementInfo const& movementInfo)
 {
     uint32_t auraInterruptFlags = 0;
-    if (movementInfo.hasMovementFlag(MOVEFLAG_MOTION_MASK))
+    if (movementInfo.hasMovementFlag(motionMovementFlags()))
         auraInterruptFlags |= AURA_INTERRUPT_ON_MOVEMENT;
 
     if (!(movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING)) || movementInfo.hasMovementFlag(MOVEFLAG_FALLING))
@@ -1676,11 +1676,7 @@ void Player::handleBreathing(MovementInfo const& movementInfo, WorldSession* ses
         m_underwaterState |= UNDERWATERSTATE_SWIMMING;
     }
 
-#if VERSION_STRING <= WotLK
-    if (!movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING) && movementInfo.flags != MOVEFLAG_MOVE_STOP && m_underwaterState & UNDERWATERSTATE_SWIMMING)
-#else
     if (!movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING) && movementInfo.flags != MOVEFLAG_NONE && m_underwaterState & UNDERWATERSTATE_SWIMMING)
-#endif
     {
         if (movementInfo.getPosition()->z + m_noseLevel > session->m_wLevel)
         {

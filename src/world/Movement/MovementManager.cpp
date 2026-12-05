@@ -681,9 +681,7 @@ void MovementManager::moveLand(uint32_t id, LocationVector const& pos, Optional<
 {
     MovementMgr::MoveSplineInit init(_owner);
     init.MoveTo(positionToVector3(pos), false);
-#if VERSION_STRING >= WotLK
     init.SetAnimation(ANIMATION_FLAG_GROUND);
-#endif
     if (velocity)
         init.SetVelocity(*velocity);
     add(new GenericMovementGenerator(std::move(init), EFFECT_MOTION_TYPE, id));
@@ -693,9 +691,7 @@ void MovementManager::moveTakeoff(uint32_t id, LocationVector const& pos, Option
 {
     MovementMgr::MoveSplineInit init(_owner);
     init.MoveTo(positionToVector3(pos), false);
-#if VERSION_STRING >= WotLK
     init.SetAnimation(ANIMATION_FLAG_HOVER);
-#endif
     if (velocity)
         init.SetVelocity(*velocity);
     add(new GenericMovementGenerator(std::move(init), EFFECT_MOTION_TYPE, id));
@@ -752,9 +748,7 @@ void MovementManager::moveKnockbackFrom(float srcX, float srcY, float speedXY, f
     MovementMgr::MoveSplineInit init(_owner);
     init.MoveTo(dest.getPositionX(), dest.getPositionY(), dest.getPositionZ(), false);
     init.SetParabolic(max_height, 0);
-#if VERSION_STRING >= WotLK
     init.SetOrientationFixed(true);
-#endif
     init.SetVelocity(speedXY);
 
     GenericMovementGenerator* movement = new GenericMovementGenerator(std::move(init), EFFECT_MOTION_TYPE, 0);
@@ -829,9 +823,7 @@ void MovementManager::moveCirclePath(float x, float y, float z, float radius, bo
         else
         {
             point.z = _owner->getWorldMap()->getHeight(LocationVector(point.x, point.y, z));
-#if VERSION_STRING >= WotLK
             point.z += _owner->getHoverHeight();
-#endif
         }
 
         init.Path().push_back(point);
@@ -841,9 +833,7 @@ void MovementManager::moveCirclePath(float x, float y, float z, float radius, bo
     {
         init.SetFly();
         init.SetCyclic();
-#if VERSION_STRING >= WotLK
         init.SetAnimation(ANIMATION_FLAG_HOVER);
-#endif
     }
     else
     {
@@ -865,9 +855,7 @@ void MovementManager::moveSmoothPath(uint32_t pointId, LocationVector const* pat
         });
 
     init.MovebyPath(path);
-#if VERSION_STRING >= WotLK
     init.SetSmooth();
-#endif
     init.SetWalk(walk);
 
     // This code is not correct
@@ -929,9 +917,7 @@ void MovementManager::moveFall(uint32_t id/* = 0*/)
     if (_owner->isPlayer())
         return;
 
-#if VERSION_STRING >= WotLK
     tz += _owner->getHoverHeight();
-#endif
 
     MovementMgr::MoveSplineInit init(_owner);
     init.MoveTo(_owner->GetPositionX(), _owner->GetPositionY(), tz, false);

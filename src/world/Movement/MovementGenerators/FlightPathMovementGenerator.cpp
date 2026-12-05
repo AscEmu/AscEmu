@@ -116,9 +116,9 @@ void FlightPathMovementGenerator::doFinalize(Player* player, bool active, bool /
         player->safeTeleport(_path[getCurrentNode()]->mapId, 0, LocationVector(_path[getCurrentNode()]->x, _path[getCurrentNode()]->y, mapHeight, player->GetOrientation()));
     }
 
-#if VERSION_STRING >= TBC
-    player->removePlayerFlags(PLAYER_FLAG_TAXI_TIME_TEST);
-#endif
+    // the flag exists from 2.x on
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        player->removePlayerFlags(PLAYER_FLAG_TAXI_TIME_TEST);
 }
 
 void FlightPathMovementGenerator::doReset(Player* player)
@@ -136,11 +136,13 @@ void FlightPathMovementGenerator::doReset(Player* player)
     }
     init.SetFirstPointId(getCurrentNode());
     init.SetFly();
-#if VERSION_STRING > WotLK
-    init.SetSmooth();
-    init.SetUncompressed();
-    init.SetWalk(true);
-#endif
+    // from 4.x on the taxi path is smooth and sent uncompressed
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    {
+        init.SetSmooth();
+        init.SetUncompressed();
+        init.SetWalk(true);
+    }
     init.SetVelocity(32.0f);
     init.Launch();
 }

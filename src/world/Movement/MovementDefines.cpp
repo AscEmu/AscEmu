@@ -8,9 +8,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/MovementInfo.hpp"
 #include "Utilities/MathConstants.hpp"
 
-#if VERSION_STRING >= Cata
 #include "Logging/Logger.hpp"
-#endif
 
 #define CONTACT_DISTANCE 0.5f
 

@@ -73,7 +73,6 @@ public:
     // Needed for waypoint movement where path splitten into parts
     void SetFirstPointId(int32_t pointId) { args.path_Idx_offset = pointId; }
 
-#if VERSION_STRING >= Cata
     // Enables CatmullRom spline interpolation mode(makes path smooth)
     // if not enabled linear spline mode will be choosen. Disabled by default
     void SetSmooth();
@@ -97,39 +96,6 @@ public:
     void SetOrientationFixed(bool enable);
     // Inverses unit model orientation. Disabled by default
     void SetOrientationInversed();
-#elif VERSION_STRING >= WotLK
-    // Enables CatmullRom spline interpolation mode(makes path smooth)
-    // if not enabled linear spline mode will be choosen. Disabled by default
-    void SetSmooth();
-    // Enables CatmullRom spline interpolation mode, enables flying animation. Disabled by default
-    void SetFly();
-    // Enables walk mode. Disabled by default
-    void SetWalk(bool enable);
-    // Makes movement cyclic. Disabled by default
-    void SetCyclic();
-    // Enables falling mode. Disabled by default
-    void SetFall();
-    // Enters transport. Disabled by default
-    void SetTransportEnter();
-    // Exits transport. Disabled by default
-    void SetTransportExit();
-    // Inverses unit model orientation. Disabled by default
-    void SetBackward();
-    // Fixes unit's model rotation. Disabled by default
-    void SetOrientationFixed(bool enable);
-#else
-    // Enables CatmullRom spline interpolation mode, enables flying animation. Disabled by default
-    void SetFly();
-    // Enables walk mode. Disabled by default
-    void SetWalk(bool enable);
-    // Makes movement cyclic. Disabled by default
-    void SetCyclic();
-    // Enables falling mode. Disabled by default
-    void SetFall();
-    // the transport spline flags exist from wotlk on
-    void SetTransportEnter();
-    void SetTransportExit();
-#endif
 
     // Sets the velocity (in case you want to have custom movement velocity)
     // if no set, speed will be selected based on unit's speeds and current movement mode
@@ -147,56 +113,46 @@ protected:
     Unit*  unit;
 };
 
-#if VERSION_STRING >= Cata
 inline void MoveSplineInit::SetFly() { args.flags.EnableFlying(); }
-// the walk argument selects the walk speed in Launch, the spline flag tells the 4.x and 5.x clients to play the walk animation
-inline void MoveSplineInit::SetWalk(bool enable) { args.flags.walkmode = enable; args.walk = enable; }
-inline void MoveSplineInit::SetSmooth() { args.flags.EnableCatmullRom(); }
-inline void MoveSplineInit::SetUncompressed() { args.flags.uncompressedPath = true; }
-inline void MoveSplineInit::SetCyclic() { args.flags.cyclic = true; }
-inline void MoveSplineInit::SetFall() { args.flags.EnableFalling(); args.flags.fallingSlow = unit->hasUnitMovementFlag(MOVEFLAG_FEATHER_FALL); }
+// the walk argument selects the walk speed in Launch, the flag makes the 4.x and 5.x clients play the walk animation
+inline void MoveSplineInit::SetWalk(bool enable) { args.flags.setFlag(MoveSplineFlag::Walkmode, enable); args.walk = enable; }
+inline void MoveSplineInit::SetUncompressed() { args.flags.setFlag(MoveSplineFlag::UncompressedPath); }
+inline void MoveSplineInit::SetCyclic() { args.flags.setFlag(MoveSplineFlag::Cyclic); }
+inline void MoveSplineInit::SetFall() { args.flags.EnableFalling(); args.flags.setFlag(MoveSplineFlag::FallingSlow, unit->hasUnitMovementFlag(MOVEFLAG_FEATHER_FALL)); }
 inline void MoveSplineInit::SetVelocity(float vel) { args.velocity = vel; args.HasVelocity = true; }
-inline void MoveSplineInit::SetOrientationInversed() { args.flags.orientationInversed = true; }
+inline void MoveSplineInit::SetBackward() { args.flags.setFlag(MoveSplineFlag::Backward); }
+inline void MoveSplineInit::SetOrientationInversed() { args.flags.setFlag(MoveSplineFlag::OrientationInversed); }
 inline void MoveSplineInit::SetTransportEnter() { args.flags.EnableTransportEnter(); }
 inline void MoveSplineInit::SetTransportExit() { args.flags.EnableTransportExit(); }
-inline void MoveSplineInit::SetOrientationFixed(bool enable) { args.flags.orientationFixed = enable; }
-#elif VERSION_STRING == WotLK
-inline void MoveSplineInit::SetFly() { args.flags.EnableFlying(); }
-inline void MoveSplineInit::SetWalk(bool enable) { args.walk = enable; }
-inline void MoveSplineInit::SetSmooth() { args.flags.EnableCatmullRom(); }
-inline void MoveSplineInit::SetCyclic() { args.flags.cyclic = true; }
-inline void MoveSplineInit::SetFall() { args.flags.EnableFalling(); }
-inline void MoveSplineInit::SetVelocity(float vel) { args.velocity = vel; args.HasVelocity = true; }
-inline void MoveSplineInit::SetBackward() { args.flags.backward = true; }
-inline void MoveSplineInit::SetTransportEnter() { args.flags.EnableTransportEnter(); }
-inline void MoveSplineInit::SetTransportExit() { args.flags.EnableTransportExit(); }
-inline void MoveSplineInit::SetOrientationFixed(bool enable) { args.flags.orientationFixed = enable; }
-#else
-inline void MoveSplineInit::SetFly() { args.flags.EnableFlying(); }
-inline void MoveSplineInit::SetWalk(bool enable) { args.walk = enable; }
-inline void MoveSplineInit::SetCyclic() { args.flags.cyclic = true; }
-inline void MoveSplineInit::SetFall() { args.flags.EnableFalling(); }
-inline void MoveSplineInit::SetVelocity(float vel) { args.velocity = vel; args.HasVelocity = true; }
-inline void MoveSplineInit::SetTransportEnter() { }
-inline void MoveSplineInit::SetTransportExit() { }
-#endif
 
+// the smooth mode, the fixed orientation, parabolic paths and animations exist from 3.x on
+inline void MoveSplineInit::SetSmooth()
+{
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        args.flags.EnableCatmullRom();
+}
+
+inline void MoveSplineInit::SetOrientationFixed(bool enable)
+{
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        args.flags.setFlag(MoveSplineFlag::OrientationFixed, enable);
+}
 
 inline void MoveSplineInit::SetParabolic(float amplitude, float time_shift)
 {
     args.time_perc = time_shift;
     args.parabolic_amplitude = amplitude;
-#if VERSION_STRING >= WotLK
-    args.flags.EnableParabolic();
-#endif
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        args.flags.EnableParabolic();
 }
 
-inline void MoveSplineInit::SetAnimation([[maybe_unused]] UnitBytes1_AnimationFlag anim)
+inline void MoveSplineInit::SetAnimation(UnitBytes1_AnimationFlag anim)
 {
-#if VERSION_STRING >= WotLK
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     args.time_perc = 0.f;
     args.flags.EnableAnimation(static_cast<uint8_t>(anim));
-#endif
 }
 
 inline void MoveSplineInit::DisableTransportPathTransformations() { args.TransformForTransport = false; }

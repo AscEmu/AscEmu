@@ -45,6 +45,8 @@ namespace AscEmu::Packets
             {
                 packet >> sourceGuid;
                 packet >> movementInfo.flags >> movementInfo.flags2 >> movementInfo.update_time >> movementInfo.position >> movementInfo.position.o;
+                movementInfo.flags = fromClientMovementFlags(movementInfo.flags, m_protocol.expansion);
+                movementInfo.flags2 = fromClientMovementFlags2(movementInfo.flags2, m_protocol.expansion);
 
                 if (movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT))
                 {
@@ -143,7 +145,7 @@ namespace AscEmu::Packets
                     movementInfo.transport_guid[6] = packet.readBit();
                 }
                 if (hasMovementFlags2)
-                    movementInfo.flags2 = static_cast<uint16_t>(packet.readBits(12));
+                    movementInfo.flags2 = fromClientMovementFlags2(static_cast<uint16_t>(packet.readBits(12)), m_protocol.expansion);
 
                 if (movementInfo.status_info.hasFallData)
                     movementInfo.status_info.hasFallDirection = packet.readBit();

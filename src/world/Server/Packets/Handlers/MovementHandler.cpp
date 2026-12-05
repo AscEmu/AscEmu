@@ -368,8 +368,9 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
 
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Transport position
-#if VERSION_STRING <= WotLK
-    if (movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT))
+    // before 4.x the transport flag tells that the mover is on a transport, later the transport guid
+    const bool usesTransportFlag = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
+    if (usesTransportFlag && movementInfo.hasMovementFlag(MOVEFLAG_TRANSPORT))
     {
         // if we boarded a transport, add us to it
         if (mover->isPlayer())
@@ -416,9 +417,8 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
             {
                 /* set variables */
                 mover->obj_movement_info.transport_time = sessionMovementInfo.transport_time;
-#if VERSION_STRING > TBC
-                mover->obj_movement_info.transport_seat = movementInfo.transport_seat;
-#endif
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                    mover->obj_movement_info.transport_seat = movementInfo.transport_seat;
                 mover->obj_movement_info.transport_position.x = sessionMovementInfo.transport_position.x;
                 mover->obj_movement_info.transport_position.y = sessionMovementInfo.transport_position.y;
                 mover->obj_movement_info.transport_position.z = sessionMovementInfo.transport_position.z;
@@ -433,15 +433,14 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
                 movementInfo.removeMovementFlag(MOVEFLAG_TRANSPORT);
         }
     }
-    else if (mover->ToPlayer() && mover->GetTransport()) // if we were on a transport, leave
+    else if (usesTransportFlag && mover->ToPlayer() && mover->GetTransport()) // if we were on a transport, leave
     {
         Transporter* transport = mover->GetTransport();
         removePetFromTransport(mover->ToPlayer(), transport);
         transport->RemovePassenger(mover);
         movementInfo.clearTransportData();
     }
-#else
-    if (mover->isPlayer())
+    else if (!usesTransportFlag && mover->isPlayer())
     {
         // if we boarded a transport, add us to it
         if (movementInfo.transport_guid)
@@ -517,7 +516,6 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
             mover->obj_movement_info.clearTransportData();
         }
     }
-#endif
 
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Update the authoritative server position before visibility routing/broadcast.

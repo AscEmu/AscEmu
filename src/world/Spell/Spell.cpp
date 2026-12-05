@@ -4432,10 +4432,10 @@ SpellCastResult Spell::checkRange(const bool secondCheck)
 
     // Spell leeway - Client increases spell's range if the caster is moving (walking is not accounted)
     ///\ todo: Needs retesting after movement system has been rewritten
-    if (u_caster != nullptr && u_caster->hasUnitMovementFlag(MOVEFLAG_MOVING_MASK) && !u_caster->hasUnitMovementFlag(MOVEFLAG_WALK))
+    if (u_caster != nullptr && u_caster->hasUnitMovementFlag(movingMovementFlags()) && !u_caster->hasUnitMovementFlag(MOVEFLAG_WALK))
     {
         // Leeway mechanic also depends on target - target also needs to be moving (again, walking is not accounted)
-        if (targetUnit != nullptr && targetUnit->hasUnitMovementFlag(MOVEFLAG_MOVING_MASK) && !targetUnit->hasUnitMovementFlag(MOVEFLAG_WALK)
+        if (targetUnit != nullptr && targetUnit->hasUnitMovementFlag(movingMovementFlags()) && !targetUnit->hasUnitMovementFlag(MOVEFLAG_WALK)
             && (rangeEntry->rangeType & SPELL_RANGE_TYPE_MASK_MELEE || targetUnit->isPlayer()))
             rangeMod += 8.0f / 3.0f; // 2.6666... yards
     }

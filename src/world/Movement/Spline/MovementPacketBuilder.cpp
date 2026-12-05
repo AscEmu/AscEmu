@@ -30,12 +30,28 @@ enum MonsterMoveType
     MonsterMoveFacingAngle  = 4
 };
 
-void PacketBuilder::WriteCommonMonsterMovePart(MoveSpline const& move_spline, ByteBuffer& data)
+namespace
 {
+    // 1.x and 2.x splines have no animation and no parabolic part, their packets no leading byte
+    bool hasSplineEffects(WoW::Expansion expansion)
+    {
+        return expansion != WoW::Expansion::_Vanilla && expansion != WoW::Expansion::_TBC;
+    }
+
+    // up to 3.x the smooth splines send every point, later clients the uncompressed ones
+    bool hasLegacyPathLayout(WoW::Expansion expansion)
+    {
+        return !hasSplineEffects(expansion) || expansion == WoW::Expansion::_WotLK;
+    }
+}
+
+void PacketBuilder::WriteCommonMonsterMovePart(MoveSpline const& move_spline, ByteBuffer& data, WoW::ClientProtocol const& protocol)
+{
+    const bool hasEffects = hasSplineEffects(protocol.expansion);
+
     MoveSplineFlag splineflags = move_spline.splineflags;
-#if VERSION_STRING > TBC
-    data << uint8_t(0);
-#endif
+    if (hasEffects)
+        data << uint8_t(0);
     data << move_spline.spline.getPoint(move_spline.spline.first());
     data << move_spline.GetId();
 
@@ -58,33 +74,31 @@ void PacketBuilder::WriteCommonMonsterMovePart(MoveSpline const& move_spline, By
         break;
     }
 
-#if VERSION_STRING > WotLK
-    // add fake Enter_Cycle flag - needed for client-side cyclic movement (client will erase first spline vertex after first cycle done)
-    splineflags.enter_cycle = move_spline.isCyclic();
-#endif
-    data << uint32_t(splineflags & uint32_t(~MoveSplineFlag::Mask_No_Monster_Move));
-#if VERSION_STRING > TBC
-    if (splineflags.animation)
+    // 4.x: a cyclic spline carries the enter cycle flag, the client drops the first point after the first cycle
+    if (!hasLegacyPathLayout(protocol.expansion))
+        splineflags.setFlag(MoveSplineFlag::Enter_Cycle, move_spline.isCyclic());
+
+    // the facing and the done state are no part of the flags here
+    MoveSplineFlag sentFlags = splineflags;
+    sentFlags.removeFlag(MoveSplineFlag::Mask_Final_Facing | MoveSplineFlag::Done);
+    data << uint32_t(toClientSplineFlags(sentFlags, protocol.expansion));
+    if (hasEffects && splineflags.hasFlag(MoveSplineFlag::Animation))
     {
-        data << splineflags.getAnimationId();
+        data << uint8_t(splineflags.getAnimationTier());
         data << move_spline.effect_start_time;
     }
-#endif
     data << move_spline.Duration();
-#if VERSION_STRING > TBC
-    if (splineflags.parabolic)
+    if (hasEffects && splineflags.hasFlag(MoveSplineFlag::Parabolic))
     {
         data << move_spline.vertical_acceleration;
         data << move_spline.effect_start_time;
     }
-#endif
 }
 
-void PacketBuilder::WriteStopMovement(G3D::Vector3 const& pos, uint32_t splineId, ByteBuffer& data)
+void PacketBuilder::WriteStopMovement(G3D::Vector3 const& pos, uint32_t splineId, ByteBuffer& data, WoW::ClientProtocol const& protocol)
 {
-#if VERSION_STRING > TBC
-    data << uint8_t(0);
-#endif
+    if (hasSplineEffects(protocol.expansion))
+        data << uint8_t(0);
     data << pos;
     data << splineId;
     data << uint8_t(MonsterMoveStop);
@@ -123,16 +137,19 @@ void WriteCatmullRomPath(Spline<int32_t> const& spline, ByteBuffer& data)
     data.append<G3D::Vector3>(&spline.getPoint(2), count);
 }
 
-void WriteCatmullRomCyclicPath(Spline<int32_t> const& spline, ByteBuffer& data)
+void WriteCatmullRomCyclicPath(Spline<int32_t> const& spline, ByteBuffer& data, bool legacyLayout)
 {
-#if VERSION_STRING <= WotLK
-    if (spline.getPointCount() < 4)
-        sLogger.failure("WriteCatmullRomCyclicPath: size of points is < 3, this will lead to issues!");
+    if (legacyLayout)
+    {
+        if (spline.getPointCount() < 4)
+            sLogger.failure("WriteCatmullRomCyclicPath: size of points is < 3, this will lead to issues!");
 
-    uint32_t count = static_cast<uint32_t>(spline.getPointCount() - 4);
-    data << count;
-    data.append<Vector3>(&spline.getPoint(2), count);
-#else
+        uint32_t count = static_cast<uint32_t>(spline.getPointCount() - 4);
+        data << count;
+        data.append<Vector3>(&spline.getPoint(2), count);
+        return;
+    }
+
     if (spline.getPointCount() < 3)
         sLogger.failure("WriteCatmullRomCyclicPath: size of points is < 3, this will lead to issues!");
 
@@ -140,20 +157,20 @@ void WriteCatmullRomCyclicPath(Spline<int32_t> const& spline, ByteBuffer& data)
     data << count + 1;
     data << spline.getPoint(1); // fake point, client will erase it from the spline after first cycle done
     data.append<Vector3>(&spline.getPoint(1), count);
-#endif
 }
 
-void PacketBuilder::WriteMonsterMove(MoveSpline const& move_spline, ByteBuffer& data)
+void PacketBuilder::WriteMonsterMove(MoveSpline const& move_spline, ByteBuffer& data, WoW::ClientProtocol const& protocol)
 {
-#if VERSION_STRING <= WotLK
-    WriteCommonMonsterMovePart(move_spline, data);
+    WriteCommonMonsterMovePart(move_spline, data, protocol);
 
+    const bool legacyLayout = hasLegacyPathLayout(protocol.expansion);
     const Spline<int32_t>& spline = move_spline.spline;
     MoveSplineFlag splineflags = move_spline.splineflags;
-    if (splineflags & MoveSplineFlag::Mask_CatmullRom)
+    const uint32_t allPointsMask = legacyLayout ? uint32_t(MoveSplineFlag::Flying | MoveSplineFlag::Catmullrom) : uint32_t(MoveSplineFlag::UncompressedPath);
+    if (splineflags.hasFlag(allPointsMask))
     {
-        if (splineflags.cyclic)
-            WriteCatmullRomCyclicPath(spline, data);
+        if (splineflags.hasFlag(MoveSplineFlag::Cyclic))
+            WriteCatmullRomCyclicPath(spline, data, legacyLayout);
         else
             WriteCatmullRomPath(spline, data);
     }
@@ -161,67 +178,57 @@ void PacketBuilder::WriteMonsterMove(MoveSpline const& move_spline, ByteBuffer& 
     {
         WriteLinearPath(spline, data);
     }
-#else
-    WriteCommonMonsterMovePart(move_spline, data);
-
-    const Spline<int32_t>& spline = move_spline.spline;
-    MoveSplineFlag splineflags = move_spline.splineflags;
-    if (splineflags & MoveSplineFlag::UncompressedPath)
-    {
-        if (splineflags.cyclic)
-            WriteCatmullRomCyclicPath(spline, data);
-        else
-            WriteCatmullRomPath(spline, data);
-    }
-    else
-    {
-        WriteLinearPath(spline, data);
-    }
-#endif
 }
 
 void PacketBuilder::WriteCreate(MoveSpline const& move_spline, ByteBuffer& data)
 {
+    const WoW::Expansion expansion = WoW::getServerExpansion();
+    const bool hasEffects = hasSplineEffects(expansion);
+    MoveSplineFlag const& splineFlags = move_spline.splineflags;
+
+    data << uint32_t(toClientSplineFlagsWithTier(splineFlags, expansion));
+
+    if (splineFlags.hasFlag(MoveSplineFlag::Final_Angle))
     {
-        MoveSplineFlag const& splineFlags = move_spline.splineflags;
+        data << move_spline.facing.angle;
+    }
+    else if (splineFlags.hasFlag(MoveSplineFlag::Final_Target))
+    {
+        data << move_spline.facing.target;
+    }
+    else if (splineFlags.hasFlag(MoveSplineFlag::Final_Point))
+    {
+        data << move_spline.facing.f.x << move_spline.facing.f.y << move_spline.facing.f.z;
+    }
 
-        data << splineFlags.raw();
-
-        if (splineFlags.final_angle)
-        {
-            data << move_spline.facing.angle;
-        }
-        else if (splineFlags.final_target)
-        {
-            data << move_spline.facing.target;
-        }
-        else if (splineFlags.final_point)
-        {
-            data << move_spline.facing.f.x << move_spline.facing.f.y << move_spline.facing.f.z;
-        }
-
-        data << move_spline.timePassed();
-        data << move_spline.Duration();
-        data << move_spline.GetId();
-#if VERSION_STRING > TBC
+    data << move_spline.timePassed();
+    data << move_spline.Duration();
+    data << move_spline.GetId();
+    if (hasEffects)
+    {
         data << float(1.f);                                             // splineInfo.duration_mod; added in 3.1
         data << float(1.f);                                             // splineInfo.duration_mod_next; added in 3.1
 
         data << move_spline.vertical_acceleration;                      // added in 3.1
         data << move_spline.effect_start_time;                          // added in 3.1
-#endif
-        uint32_t nodes = static_cast<uint32_t>(move_spline.getPath().size());
-        data << nodes;
-        data.append<G3D::Vector3>(&move_spline.getPath()[0], nodes);
-#if VERSION_STRING > TBC
-        data << uint8_t(move_spline.spline.mode());                     // added in 3.1
-#endif
-        data << (move_spline.isCyclic() ? G3D::Vector3::zero() : move_spline.FinalDestination());
     }
+    uint32_t nodes = static_cast<uint32_t>(move_spline.getPath().size());
+    data << nodes;
+    data.append<G3D::Vector3>(&move_spline.getPath()[0], nodes);
+    if (hasEffects)
+        data << uint8_t(move_spline.spline.mode());                     // added in 3.1
+    data << (move_spline.isCyclic() ? G3D::Vector3::zero() : move_spline.FinalDestination());
 }
-#if VERSION_STRING == Cata
+
 void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& data)
 {
+    // 5.x has its own block
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        WriteCreateDataMop(moveSpline, data);
+        return;
+    }
+
     if (!moveSpline.Finalized())
     {
         MoveSplineFlag splineFlags = moveSpline.splineflags;
@@ -281,6 +288,13 @@ void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& da
 
 void PacketBuilder::WriteCreateBits(MoveSpline const& moveSpline, ByteBuffer& data)
 {
+    // 5.x has its own block
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    {
+        WriteCreateBitsMop(moveSpline, data);
+        return;
+    }
+
     if (!data.writeBit(!moveSpline.Finalized()))
         return;
 
@@ -316,12 +330,10 @@ void PacketBuilder::WriteCreateBits(MoveSpline const& moveSpline, ByteBuffer& da
     }
 
     data.writeBit((moveSpline.splineflags & MoveSplineFlag::Parabolic) && moveSpline.effect_start_time < moveSpline.Duration());
-    data.writeBits(moveSpline.splineflags.raw(), 25);
+    data.writeBits(toClientSplineFlagsWithTier(moveSpline.splineflags, WoW::Expansion::_Cata), 25);
 }
-#endif
 
-#if VERSION_STRING >= Mop
-void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& data)
+void PacketBuilder::WriteCreateDataMop(MoveSpline const& moveSpline, ByteBuffer& data)
 {
     if (!moveSpline.Finalized())
     {
@@ -376,7 +388,7 @@ void PacketBuilder::WriteCreateData(MoveSpline const& moveSpline, ByteBuffer& da
     data << float(destination.y);
 }
 
-void PacketBuilder::WriteCreateBits(MoveSpline const& moveSpline, ByteBuffer& data)
+void PacketBuilder::WriteCreateBitsMop(MoveSpline const& moveSpline, ByteBuffer& data)
 {
     if (!data.writeBit(!moveSpline.Finalized()))
         return;
@@ -386,24 +398,11 @@ void PacketBuilder::WriteCreateBits(MoveSpline const& moveSpline, ByteBuffer& da
     data.writeBit(0);
     data.writeBits(moveSpline.getPath().size(), 20);
     data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
-    data.writeBits(moveSpline.splineflags.raw(), 25);
+    data.writeBits(toClientSplineFlagsWithTier(moveSpline.splineflags, WoW::Expansion::_Mop), 25);
 }
-#endif
 
 
-// Unlike WriteCreateData/WriteCreateBits above (which embed spline info inside an object-create
-// update block that is itself entirely emitted from a per-version buildMovementUpdate() function,
-// so compile-time gating is fine there), SmsgMonsterMoveSpline.h dispatches to these functions via
-// a RUNTIME m_protocol.isMop() check inside a single function body shared by all versions. Both
-// branches of that runtime check must compile regardless of which VERSION_STRING this binary is
-// built for, so these overloads (and their helpers) are intentionally NOT wrapped in
-// "#if VERSION_STRING == Mop" - unlike WriteCreateData/WriteCreateBits, nothing they reference
-// (Unit, MoveSpline, WoWGuid, ByteBuffer) is actually version-gated at compile time, so there is
-// no real need to restrict them, and doing so would break non-Mop builds at link time.
-// This is a completely different, bit-packed layout compared to the pre-Mop WriteMonsterMove/
-// WriteStopMovement above: it embeds the mover's guid via bit-packing, and (since Mop has no
-// separate SMSG_MONSTER_MOVE_TRANSPORT opcode) it also always embeds the transport guid, transport
-// offsets and vehicle seat directly in the body.
+// 5.4.8: bit packed monster move with the guid, the transport and the seat of the mover
 void WriteLinearPathMop(Spline<int32_t> const& spline, ByteBuffer& data)
 {
     uint32_t last_idx = static_cast<uint32_t>(spline.getPointCount() - 3);
@@ -434,9 +433,8 @@ void WriteUncompressedCyclicPathMop(Spline<int32_t> const& spline, ByteBuffer& d
         data << spline.getPoint(i).y << spline.getPoint(i).x << spline.getPoint(i).z;
 }
 
-void PacketBuilder::WriteStopMovement([[maybe_unused]] G3D::Vector3 const& pos, [[maybe_unused]] uint32_t splineId, [[maybe_unused]] ByteBuffer& data, [[maybe_unused]] Unit* unit)
+void PacketBuilder::WriteStopMovementMop(G3D::Vector3 const& pos, uint32_t splineId, ByteBuffer& data, Unit* unit)
 {
-#if VERSION_STRING >= Mop
     bool const hasVehicle = unit->getVehicle() != nullptr;
     WoWGuid guid = unit->getGuid();
     WoWGuid transport = unit->getTransGuid();
@@ -502,15 +500,15 @@ void PacketBuilder::WriteStopMovement([[maybe_unused]] G3D::Vector3 const& pos, 
     data.writeByteSeq(guid[7]);
     data.writeByteSeq(guid[2]);
     data.writeByteSeq(guid[4]);
-#endif
 }
 
-void PacketBuilder::WriteMonsterMove([[maybe_unused]] MoveSpline const& moveSpline, [[maybe_unused]] ByteBuffer& data, [[maybe_unused]] Unit* unit)
+void PacketBuilder::WriteMonsterMoveMop(MoveSpline const& moveSpline, ByteBuffer& data, Unit* unit)
 {
-#if VERSION_STRING >= Mop
     bool const hasVehicle = unit->getVehicle() != nullptr;
     WoWGuid guid = unit->getGuid();
     WoWGuid transport = unit->getTransGuid();
+    const uint32_t clientFlags = toClientSplineFlagsWithTier(moveSpline.splineflags, WoW::Expansion::_Mop);
+    const bool cyclic = moveSpline.splineflags.hasFlag(MoveSplineFlag::Cyclic);
 
     MonsterMoveType type;
     switch (moveSpline.splineflags & MoveSplineFlag::Mask_Final_Facing)
@@ -556,13 +554,13 @@ void PacketBuilder::WriteMonsterMove([[maybe_unused]] MoveSpline const& moveSpli
     data.writeBit(!hasVehicle);
 
     uint32_t const uncompressedSplineCount = moveSpline.splineflags & MoveSplineFlag::UncompressedPath
-        ? (moveSpline.splineflags.cyclic
+        ? (cyclic
             ? static_cast<uint32_t>(moveSpline.spline.getPointCount() - 3)
             : static_cast<uint32_t>(moveSpline.spline.getPointCount() - 2))
         : 1;
     data.writeBits(uncompressedSplineCount, 20);
 
-    data.writeBit(!moveSpline.splineflags.raw());
+    data.writeBit(!clientFlags);
     data.writeBit(guid[3]);
     data.writeBit(1);
     data.writeBit(1);
@@ -612,7 +610,7 @@ void PacketBuilder::WriteMonsterMove([[maybe_unused]] MoveSpline const& moveSpli
 
     if (moveSpline.splineflags & MoveSplineFlag::UncompressedPath)
     {
-        if (moveSpline.splineflags.cyclic)
+        if (cyclic)
             WriteUncompressedCyclicPathMop(moveSpline.spline, data);
         else
             WriteUncompressedPathMop(moveSpline.spline, data);
@@ -649,8 +647,8 @@ void PacketBuilder::WriteMonsterMove([[maybe_unused]] MoveSpline const& moveSpli
 
     data.writeByteSeq(guid[3]);
 
-    if (moveSpline.splineflags.raw())
-        data << uint32_t(moveSpline.splineflags.raw());
+    if (clientFlags)
+        data << uint32_t(clientFlags);
 
     data.writeByteSeq(guid[6]);
 
@@ -666,12 +664,11 @@ void PacketBuilder::WriteMonsterMove([[maybe_unused]] MoveSpline const& moveSpli
 
     if (moveSpline.Duration())
         data << uint32_t(moveSpline.Duration());
-#endif
 }
 
 namespace
 {
-    // the spline flags of 6.2.4 and 7.3.5: the path flags are shared, animation and parabolic moved up, the
+    // spline flags from 6.x on: the path flags are shared with 4.x, animation and parabolic moved up, the
     // facing and the animation tier are separate fields
     uint32_t legionSplineFlags(MoveSplineFlag const& flags)
     {
@@ -679,36 +676,40 @@ namespace
         constexpr uint32_t legionAnimation = 0x02000000;
         constexpr uint32_t legionParabolic = 0x04000000;
 
-        uint32_t result = flags.raw() & sharedMask;
-        result &= ~uint32_t(MoveSplineFlag::Done);
-        if (flags.animation)
+        MoveSplineFlag shared = flags;
+        shared.removeFlag(MoveSplineFlag::Done);
+        if (flags.hasFlag(MoveSplineFlag::Cyclic))
+            shared.setFlag(MoveSplineFlag::Enter_Cycle);
+
+        uint32_t result = toClientSplineFlags(shared, WoW::Expansion::_Cata) & sharedMask;
+        if (flags.hasFlag(MoveSplineFlag::Animation))
             result |= legionAnimation;
-        if (flags.parabolic)
+        if (flags.hasFlag(MoveSplineFlag::Parabolic))
             result |= legionParabolic;
-        if (flags.cyclic)
-            result |= MoveSplineFlag::Enter_Cycle;
         return result;
     }
 
     // the spline block after the mover: id, destination, 7.x: teleport, tolerance, then the movement spline
-    void writeMonsterSplineHeaderLegion(ByteBuffer& data, uint32_t splineId, [[maybe_unused]] uint8_t stopDistanceTolerance)
+    void writeMonsterSplineHeaderLegion(ByteBuffer& data, uint32_t splineId, uint8_t stopDistanceTolerance, WoW::ClientProtocol const& protocol)
     {
         data << uint32_t(splineId);
-#if VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-        data << float(0.0f);                                    // destination, gone in 10.x
-        data << float(0.0f);
-        data << float(0.0f);
-#endif
-#if VERSION_STRING != WoD && VERSION_STRING < Midnight
-        data.writeBit(false);                                   // cross realm teleport
-#if VERSION_STRING == TheWarWithin
-        data.writeBit(false);                                   // 11.x: stop use face direction
-#endif
-        data.writeBits(stopDistanceTolerance, 3);
-#endif
+        // destination, gone in 10.x
+        if (!protocol.isMainlineAtLeast(WoW::Expansion::_Dragonflight))
+        {
+            data << float(0.0f);
+            data << float(0.0f);
+            data << float(0.0f);
+        }
+        // 6.x and 12.x send these bits behind the spline
+        if (!protocol.isWoD() && !protocol.isMidnight())
+        {
+            data.writeBit(false);                                   // cross realm teleport
+            if (protocol.isTheWarWithin())
+                data.writeBit(false);                               // 11.x: stop use face direction
+            data.writeBits(stopDistanceTolerance, 3);
+        }
     }
 
-#if VERSION_STRING >= Midnight
     // 12.x: the teleport, stop use face direction and stop style bits follow the movement spline, then the
     // position of the mover closes the packet
     void writeMonsterSplineTailMidnight(ByteBuffer& data, uint8_t stopDistanceTolerance, G3D::Vector3 const& position)
@@ -721,9 +722,7 @@ namespace
         data << float(position.y);
         data << float(position.z);
     }
-#endif
 
-#if VERSION_STRING == WoD
     // 6.x closes the packet with the teleport bit and the stop tolerance: 2 for a spline without flags
     void writeMonsterSplineTailWoD(ByteBuffer& data, uint32_t splineFlags)
     {
@@ -731,7 +730,6 @@ namespace
         data.writeBits(splineFlags != 0 ? 0 : 2, 2);
         data.flushBits();
     }
-#endif
 
     void writeTransportOfMoverLegion(ByteBuffer& data, Unit* unit, uint32_t realmId)
     {
@@ -741,8 +739,13 @@ namespace
     }
 }
 
-void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuffer& data, Unit* unit, uint32_t realmId)
+void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuffer& data, Unit* unit, WoW::ClientProtocol const& protocol)
 {
+    const uint32_t realmId = protocol.realmId;
+    const bool fromBfA = protocol.isMainlineAtLeast(WoW::Expansion::_BfA);
+    const bool fromShadowlands = protocol.isMainlineAtLeast(WoW::Expansion::_Shadowlands);
+    const bool fromTheWarWithin = protocol.isMainlineAtLeast(WoW::Expansion::_TheWarWithin);
+
     MonsterMoveType type;
     switch (moveSpline.splineflags & MoveSplineFlag::Mask_Final_Facing)
     {
@@ -764,17 +767,20 @@ void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuf
 
     G3D::Vector3 const& firstPoint = moveSpline.spline.getPoint(moveSpline.spline.first());
     data << unit->GetNewGUID().toGuid128(realmId, unit->GetMapId());
-#if VERSION_STRING < Midnight
-    data << float(firstPoint.x);
-    data << float(firstPoint.y);
-    data << float(firstPoint.z);
-#endif
+    // 12.x sends the position last
+    if (!protocol.isMidnight())
+    {
+        data << float(firstPoint.x);
+        data << float(firstPoint.y);
+        data << float(firstPoint.z);
+    }
 
-    writeMonsterSplineHeaderLegion(data, moveSpline.GetId(), 0);
+    writeMonsterSplineHeaderLegion(data, moveSpline.GetId(), 0, protocol);
 
-    const bool parabolic = moveSpline.splineflags.parabolic;
-    [[maybe_unused]]const bool animation = moveSpline.splineflags.animation;
-    const bool uncompressed = (moveSpline.splineflags & MoveSplineFlag::UncompressedPath) != 0;
+    const bool parabolic = moveSpline.splineflags.hasFlag(MoveSplineFlag::Parabolic);
+    const bool animation = moveSpline.splineflags.hasFlag(MoveSplineFlag::Animation);
+    const bool cyclic = moveSpline.splineflags.hasFlag(MoveSplineFlag::Cyclic);
+    const bool uncompressed = moveSpline.splineflags.hasFlag(MoveSplineFlag::UncompressedPath);
 
     // the points: the whole path uncompressed, otherwise the last point and the packed offsets of the others
     const uint32_t pointCount = static_cast<uint32_t>(moveSpline.spline.getPointCount());
@@ -782,7 +788,7 @@ void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuf
     uint32_t packedDeltas = 0;
     if (uncompressed)
     {
-        points = pointCount - 3 + (moveSpline.splineflags.cyclic ? 1 : 0);
+        points = pointCount - 3 + (cyclic ? 1 : 0);
     }
     else
     {
@@ -814,7 +820,7 @@ void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuf
     {
         if (uncompressed)
         {
-            if (moveSpline.splineflags.cyclic)
+            if (cyclic)
             {
                 data << moveSpline.spline.getPoint(1);                // the client erases it after the first cycle
                 for (uint32_t i = 1; i < pointCount - 2; ++i)
@@ -845,132 +851,136 @@ void PacketBuilder::WriteMonsterMoveLegion(MoveSpline const& moveSpline, ByteBuf
         }
     };
 
+    const auto writeJumpExtra = [&]()
+    {
+        if (!parabolic)
+            return;
+
+        data << float(moveSpline.vertical_acceleration);              // jump gravity
+        data << uint32_t(moveSpline.effect_start_time);               // start time
+        data << uint32_t(0);                                          // duration
+    };
+
     const uint32_t splineFlags = legionSplineFlags(moveSpline.splineflags);
 
     data << uint32_t(splineFlags);
-#if VERSION_STRING != Shadowlands && VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    data << uint8_t(animation ? moveSpline.splineflags.animTier : 0);
-    data << uint32_t(animation ? moveSpline.effect_start_time : 0);   // tier transition start
-#endif
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data << uint8_t(face);                                            // 11.x: the face as byte behind the flags
-#endif
+    // up to 8.x the animation tier is a field, later it goes through the tier transition block
+    if (!fromShadowlands)
+    {
+        data << uint8_t(animation ? moveSpline.splineflags.getAnimationTier() : 0);
+        data << uint32_t(animation ? moveSpline.effect_start_time : 0);   // tier transition start
+    }
+    if (fromTheWarWithin)
+        data << uint8_t(face);                                        // 11.x: the face as byte behind the flags
     data << int32_t(0);                                               // elapsed
     data << uint32_t(moveSpline.Duration());
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data << uint32_t(0);                                              // fade object time
-#else
-    data << float(parabolic ? moveSpline.vertical_acceleration : 0.0f);
-    data << uint32_t(parabolic ? moveSpline.effect_start_time : 0);   // special time
-#endif
-
-#if VERSION_STRING == WoD
-    // 6.x: the counts are fields, the points come before the facing and the packet ends with the tolerance
-    data << int32_t(points);
-    data << uint8_t(0);                                               // mode
-    data << uint8_t(0);                                               // vehicle exit voluntary
-    writeTransportOfMoverLegion(data, unit, realmId);
-    data << int32_t(packedDeltas);
-
-    writePoints();
-
-    data.writeBits(face, 2);
-    data.writeBit(false);                                             // spline filter
-    data.flushBits();
-
-    writeFacing();
-    writeMonsterSplineTailWoD(data, splineFlags);
-#elif VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    // 11.x: the facing follows the transport, the bit field carries the taxi smoothing and turn data bits
-    data << uint8_t(0);                                               // mode
-    writeTransportOfMoverLegion(data, unit, realmId);
-
-    writeFacing();
-
-    data.writeBits(points, 16);
-    data.writeBit(false);                                             // vehicle exit voluntary
-    data.writeBit(false);                                             // taxi smoothing
-    data.writeBits(packedDeltas, 16);
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-    data.writeBit(parabolic);                                         // jump extra data
-    data.writeBit(false);                                             // turn data
-    data.writeBit(false);                                             // animation tier transition
-    data.writeBit(false);                                             // unknown block
-    data.flushBits();
-
-    writePoints();
-
-    if (parabolic)
+    if (fromBfA)
     {
-        data << float(moveSpline.vertical_acceleration);              // jump gravity
-        data << uint32_t(moveSpline.effect_start_time);               // start time
-        data << uint32_t(0);                                          // duration
+        data << uint32_t(0);                                          // fade object time
+    }
+    else
+    {
+        data << float(parabolic ? moveSpline.vertical_acceleration : 0.0f);
+        data << uint32_t(parabolic ? moveSpline.effect_start_time : 0);   // special time
     }
 
-#if VERSION_STRING >= Midnight
-    writeMonsterSplineTailMidnight(data, 0, firstPoint);
-#endif
-#elif VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight
-    // 9.x: the vehicle exit and the interpolation are bits behind the point count, the animation goes through
-    // the tier transition block
-    data << uint8_t(0);                                               // mode
-    writeTransportOfMoverLegion(data, unit, realmId);
-
-    data.writeBits(face, 2);
-    data.writeBits(points, 16);
-    data.writeBit(false);                                             // vehicle exit voluntary
-    data.writeBit(false);                                             // interpolate
-    data.writeBits(packedDeltas, 16);
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-    data.writeBit(parabolic);                                         // jump extra data
-    data.writeBit(false);                                             // animation tier transition
-    data.writeBit(false);                                             // unknown block
-    data.flushBits();
-
-    writeFacing();
-    writePoints();
-
-    if (parabolic)
+    if (protocol.isWoD())
     {
-        data << float(moveSpline.vertical_acceleration);              // jump gravity
-        data << uint32_t(moveSpline.effect_start_time);               // start time
-        data << uint32_t(0);                                          // duration
+        // 6.x: the counts are fields, the points come before the facing and the packet ends with the tolerance
+        data << int32_t(points);
+        data << uint8_t(0);                                           // mode
+        data << uint8_t(0);                                           // vehicle exit voluntary
+        writeTransportOfMoverLegion(data, unit, realmId);
+        data << int32_t(packedDeltas);
+
+        writePoints();
+
+        data.writeBits(face, 2);
+        data.writeBit(false);                                         // spline filter
+        data.flushBits();
+
+        writeFacing();
+        writeMonsterSplineTailWoD(data, splineFlags);
     }
-#else
-    data << uint8_t(0);                                               // mode
-    data << uint8_t(0);                                               // vehicle exit voluntary
-    writeTransportOfMoverLegion(data, unit, realmId);
-
-    data.writeBits(face, 2);
-    data.writeBits(points, 16);
-    data.writeBits(packedDeltas, 16);
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-#if VERSION_STRING == BfA
-    data.writeBit(parabolic);                                         // jump extra data
-#endif
-    data.flushBits();
-
-    writeFacing();
-    writePoints();
-
-#if VERSION_STRING == BfA
-    if (parabolic)
+    else if (fromTheWarWithin)
     {
-        data << float(moveSpline.vertical_acceleration);              // jump gravity
-        data << uint32_t(moveSpline.effect_start_time);               // start time
-        data << uint32_t(0);                                          // duration
+        // 11.x: the facing follows the transport, the bit field carries the taxi smoothing and turn data bits
+        data << uint8_t(0);                                           // mode
+        writeTransportOfMoverLegion(data, unit, realmId);
+
+        writeFacing();
+
+        data.writeBits(points, 16);
+        data.writeBit(false);                                         // vehicle exit voluntary
+        data.writeBit(false);                                         // taxi smoothing
+        data.writeBits(packedDeltas, 16);
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        data.writeBit(parabolic);                                     // jump extra data
+        data.writeBit(false);                                         // turn data
+        data.writeBit(false);                                         // animation tier transition
+        data.writeBit(false);                                         // unknown block
+        data.flushBits();
+
+        writePoints();
+        writeJumpExtra();
+
+        if (protocol.isMidnight())
+            writeMonsterSplineTailMidnight(data, 0, firstPoint);
     }
-#endif
-#endif
+    else if (fromShadowlands)
+    {
+        // 9.x and 10.x: the vehicle exit and the interpolation are bits behind the point count
+        data << uint8_t(0);                                           // mode
+        writeTransportOfMoverLegion(data, unit, realmId);
+
+        data.writeBits(face, 2);
+        data.writeBits(points, 16);
+        data.writeBit(false);                                         // vehicle exit voluntary
+        data.writeBit(false);                                         // interpolate
+        data.writeBits(packedDeltas, 16);
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        data.writeBit(parabolic);                                     // jump extra data
+        data.writeBit(false);                                         // animation tier transition
+        data.writeBit(false);                                         // unknown block
+        data.flushBits();
+
+        writeFacing();
+        writePoints();
+        writeJumpExtra();
+    }
+    else
+    {
+        // 7.x and 8.x, the jump extra data came with 8.x
+        data << uint8_t(0);                                           // mode
+        data << uint8_t(0);                                           // vehicle exit voluntary
+        writeTransportOfMoverLegion(data, unit, realmId);
+
+        data.writeBits(face, 2);
+        data.writeBits(points, 16);
+        data.writeBits(packedDeltas, 16);
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        if (fromBfA)
+            data.writeBit(parabolic);                                 // jump extra data
+        data.flushBits();
+
+        writeFacing();
+        writePoints();
+
+        if (fromBfA)
+            writeJumpExtra();
+    }
 }
 
 // 6.x+: the spline of a moving unit inside the create block: id, destination, then the movement spline with the
 // elapsed time, so a unit seen on its way keeps pace and animation from the first frame
 void PacketBuilder::WriteCreateLegion(MoveSpline const& moveSpline, ByteBuffer& data, Unit* unit, uint32_t realmId)
 {
+    // the create block is written for the expansion the server runs
+    const WoW::ClientProtocol protocol{.expansion = WoW::getServerExpansion()};
+
     data << uint32_t(moveSpline.GetId());
 
     G3D::Vector3 destination;
@@ -1018,10 +1028,10 @@ void PacketBuilder::WriteCreateLegion(MoveSpline const& moveSpline, ByteBuffer& 
         for (const auto& point : moveSpline.getPath())
             data << float(point.x) << float(point.y) << float(point.z);
     };
-    const bool parabolic = moveSpline.splineflags.parabolic;
+    const bool parabolic = moveSpline.splineflags.hasFlag(MoveSplineFlag::Parabolic);
     // only the 6.x and 7.x blocks carry the animation and special time values
-    [[maybe_unused]] const bool animation = moveSpline.splineflags.animation;
-    [[maybe_unused]] const bool specialTime = parabolic && moveSpline.effect_start_time < moveSpline.Duration();
+    const bool animation = moveSpline.splineflags.hasFlag(MoveSplineFlag::Animation);
+    const bool specialTime = parabolic && moveSpline.effect_start_time < moveSpline.Duration();
     const uint32_t splineFlags = legionSplineFlags(moveSpline.splineflags);
     const uint32_t pointCount = static_cast<uint32_t>(moveSpline.getPath().size());
     const auto writeJumpExtra = [&]()
@@ -1033,169 +1043,185 @@ void PacketBuilder::WriteCreateLegion(MoveSpline const& moveSpline, ByteBuffer& 
         data << uint32_t(0);                                          // duration override
     };
 
-#if VERSION_STRING == WoD
-    // 6.x: the bit field leads, the counts are fields
-    data.writeBits(splineFlags, 28);
-    data.writeBits(face, 2);
-    data.writeBit(parabolic || animation);                            // jump gravity
-    data.writeBit(specialTime);
-    data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
-    data.writeBit(false);                                             // filter keys
-    data.flushBits();
-    data << uint32_t(moveSpline.timePassed());
-    data << uint32_t(moveSpline.Duration());
-    data << float(1.0f);                                              // duration modifier
-    data << float(1.0f);                                              // next duration modifier
-    data << uint32_t(pointCount);
-    writeFacing();
-    if (parabolic || animation)
-        data << float(moveSpline.vertical_acceleration);
-    if (specialTime)
-        data << uint32_t(moveSpline.effect_start_time);
-    writePoints();
-#else
+    if (protocol.isWoD())
+    {
+        // 6.x: the bit field leads, the counts are fields
+        data.writeBits(splineFlags, 28);
+        data.writeBits(face, 2);
+        data.writeBit(parabolic || animation);                        // jump gravity
+        data.writeBit(specialTime);
+        data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
+        data.writeBit(false);                                         // filter keys
+        data.flushBits();
+        data << uint32_t(moveSpline.timePassed());
+        data << uint32_t(moveSpline.Duration());
+        data << float(1.0f);                                          // duration modifier
+        data << float(1.0f);                                          // next duration modifier
+        data << uint32_t(pointCount);
+        writeFacing();
+        if (parabolic || animation)
+            data << float(moveSpline.vertical_acceleration);
+        if (specialTime)
+            data << uint32_t(moveSpline.effect_start_time);
+        writePoints();
+        return;
+    }
+
     data << uint32_t(splineFlags);
-#if VERSION_STRING >= Midnight
-    data << uint8_t(face);                                            // 12.x: the face as byte behind the flags
-#endif
+    if (protocol.isMidnight())
+        data << uint8_t(face);                                        // 12.x: the face as byte behind the flags
     data << int32_t(moveSpline.timePassed());
     data << uint32_t(moveSpline.Duration());
     data << float(1.0f);                                              // duration modifier
     data << float(1.0f);                                              // next duration modifier
-#if VERSION_STRING >= Midnight
-    writeFacing();
-#else
-    data.writeBits(face, 2);
-#endif
-#if VERSION_STRING == Legion
-    data.writeBit(parabolic || animation);                            // jump gravity
-    data.writeBit(specialTime);
-    data.writeBits(pointCount, 16);
-    data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-    data.flushBits();
-    writeFacing();
-    if (parabolic || animation)
-        data << float(moveSpline.vertical_acceleration);
-    if (specialTime)
-        data << uint32_t(moveSpline.effect_start_time);
-    writePoints();
-#else
+    if (protocol.isMidnight())
+        writeFacing();
+    else
+        data.writeBits(face, 2);
+
+    if (protocol.isLegion())
+    {
+        data.writeBit(parabolic || animation);                        // jump gravity
+        data.writeBit(specialTime);
+        data.writeBits(pointCount, 16);
+        data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        data.flushBits();
+        writeFacing();
+        if (parabolic || animation)
+            data << float(moveSpline.vertical_acceleration);
+        if (specialTime)
+            data << uint32_t(moveSpline.effect_start_time);
+        writePoints();
+        return;
+    }
+
     data.writeBit(false);                                             // fade object time
     data.writeBits(pointCount, 16);
-#if VERSION_STRING == BfA
-    data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
-#endif
+    if (protocol.isBfA())
+        data.writeBits(uint8_t(moveSpline.spline.mode()), 2);
     data.writeBit(false);                                             // spline filter
     data.writeBit(false);                                             // spell effect extra data
     data.writeBit(parabolic);                                         // jump extra data
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data.writeBit(false);                                             // turn data
-#endif
-#if VERSION_STRING != BfA
-    data.writeBit(false);                                             // animation tier transition
-    data.writeBit(false);                                             // 9.x: unknown block, 12.x: spell visual data
-#endif
+    if (protocol.isTheWarWithinOrLater())
+        data.writeBit(false);                                         // turn data
+    if (!protocol.isBfA())
+    {
+        data.writeBit(false);                                         // animation tier transition
+        data.writeBit(false);                                         // 9.x: unknown block, 12.x: spell visual data
+    }
     data.flushBits();
-#if VERSION_STRING < Midnight
-    writeFacing();
-#endif
+    if (!protocol.isMidnight())
+        writeFacing();
     writePoints();
     writeJumpExtra();
-#endif
-#endif
 }
 
-void PacketBuilder::WriteStopMovementLegion(G3D::Vector3 const& pos, uint32_t splineId, ByteBuffer& data, Unit* unit, uint32_t realmId)
+void PacketBuilder::WriteStopMovementLegion(G3D::Vector3 const& pos, uint32_t splineId, ByteBuffer& data, Unit* unit, WoW::ClientProtocol const& protocol)
 {
-    data << unit->GetNewGUID().toGuid128(realmId, unit->GetMapId());
-#if VERSION_STRING < Midnight
-    data << float(pos.x);
-    data << float(pos.y);
-    data << float(pos.z);
-#endif
+    const uint32_t realmId = protocol.realmId;
+    const bool fromBfA = protocol.isMainlineAtLeast(WoW::Expansion::_BfA);
+    const bool fromShadowlands = protocol.isMainlineAtLeast(WoW::Expansion::_Shadowlands);
+    const bool fromTheWarWithin = protocol.isMainlineAtLeast(WoW::Expansion::_TheWarWithin);
 
-    writeMonsterSplineHeaderLegion(data, splineId, 2);
+    data << unit->GetNewGUID().toGuid128(realmId, unit->GetMapId());
+    // 12.x sends the position last
+    if (!protocol.isMidnight())
+    {
+        data << float(pos.x);
+        data << float(pos.y);
+        data << float(pos.z);
+    }
+
+    writeMonsterSplineHeaderLegion(data, splineId, 2, protocol);
 
     data << uint32_t(0);                                              // flags
-#if VERSION_STRING != Shadowlands && VERSION_STRING != Dragonflight && VERSION_STRING != TheWarWithin && VERSION_STRING < Midnight
-    data << uint8_t(0);                                               // animation tier
-    data << uint32_t(0);                                              // tier transition start
-#endif
-#if VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data << uint8_t(0);                                               // face
-#endif
+    if (!fromShadowlands)
+    {
+        data << uint8_t(0);                                           // animation tier
+        data << uint32_t(0);                                          // tier transition start
+    }
+    if (fromTheWarWithin)
+        data << uint8_t(0);                                           // face
     data << int32_t(0);                                               // elapsed
     data << uint32_t(0);                                              // move time
-#if VERSION_STRING == BfA || VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight || VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data << uint32_t(0);                                              // fade object time
-#else
-    data << float(0.0f);                                              // jump gravity
-    data << uint32_t(0);                                              // special time
-#endif
+    if (fromBfA)
+    {
+        data << uint32_t(0);                                          // fade object time
+    }
+    else
+    {
+        data << float(0.0f);                                          // jump gravity
+        data << uint32_t(0);                                          // special time
+    }
 
-#if VERSION_STRING == WoD
-    data << int32_t(0);                                               // points
-    data << uint8_t(0);                                               // mode
-    data << uint8_t(0);                                               // vehicle exit voluntary
-    writeTransportOfMoverLegion(data, unit, realmId);
-    data << int32_t(0);                                               // packed deltas
+    if (protocol.isWoD())
+    {
+        data << int32_t(0);                                           // points
+        data << uint8_t(0);                                           // mode
+        data << uint8_t(0);                                           // vehicle exit voluntary
+        writeTransportOfMoverLegion(data, unit, realmId);
+        data << int32_t(0);                                           // packed deltas
 
-    data.writeBits(0, 2);                                             // face
-    data.writeBit(false);                                             // spline filter
-    data.flushBits();
+        data.writeBits(0, 2);                                         // face
+        data.writeBit(false);                                         // spline filter
+        data.flushBits();
 
-    writeMonsterSplineTailWoD(data, 0);
-#elif VERSION_STRING == TheWarWithin || VERSION_STRING >= Midnight
-    data << uint8_t(0);                                               // mode
-    writeTransportOfMoverLegion(data, unit, realmId);
+        writeMonsterSplineTailWoD(data, 0);
+    }
+    else if (fromTheWarWithin)
+    {
+        data << uint8_t(0);                                           // mode
+        writeTransportOfMoverLegion(data, unit, realmId);
 
-    data.writeBits(0, 16);                                            // points
-    data.writeBit(false);                                             // vehicle exit voluntary
-    data.writeBit(false);                                             // taxi smoothing
-    data.writeBits(0, 16);                                            // packed deltas
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-    data.writeBit(false);                                             // jump extra data
-    data.writeBit(false);                                             // turn data
-    data.writeBit(false);                                             // animation tier transition
-    data.writeBit(false);                                             // unknown block
-    data.flushBits();
+        data.writeBits(0, 16);                                        // points
+        data.writeBit(false);                                         // vehicle exit voluntary
+        data.writeBit(false);                                         // taxi smoothing
+        data.writeBits(0, 16);                                        // packed deltas
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        data.writeBit(false);                                         // jump extra data
+        data.writeBit(false);                                         // turn data
+        data.writeBit(false);                                         // animation tier transition
+        data.writeBit(false);                                         // unknown block
+        data.flushBits();
 
-#if VERSION_STRING >= Midnight
-    writeMonsterSplineTailMidnight(data, 2, pos);
-#endif
-#elif VERSION_STRING == Shadowlands || VERSION_STRING == Dragonflight
-    data << uint8_t(0);                                               // mode
-    writeTransportOfMoverLegion(data, unit, realmId);
+        if (protocol.isMidnight())
+            writeMonsterSplineTailMidnight(data, 2, pos);
+    }
+    else if (fromShadowlands)
+    {
+        data << uint8_t(0);                                           // mode
+        writeTransportOfMoverLegion(data, unit, realmId);
 
-    data.writeBits(0, 2);                                             // face
-    data.writeBits(0, 16);                                            // points
-    data.writeBit(false);                                             // vehicle exit voluntary
-    data.writeBit(false);                                             // interpolate
-    data.writeBits(0, 16);                                            // packed deltas
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-    data.writeBit(false);                                             // jump extra data
-    data.writeBit(false);                                             // animation tier transition
-    data.writeBit(false);                                             // unknown block
-    data.flushBits();
-#else
-    data << uint8_t(0);                                               // mode
-    data << uint8_t(0);                                               // vehicle exit voluntary
-    writeTransportOfMoverLegion(data, unit, realmId);
+        data.writeBits(0, 2);                                         // face
+        data.writeBits(0, 16);                                        // points
+        data.writeBit(false);                                         // vehicle exit voluntary
+        data.writeBit(false);                                         // interpolate
+        data.writeBits(0, 16);                                        // packed deltas
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        data.writeBit(false);                                         // jump extra data
+        data.writeBit(false);                                         // animation tier transition
+        data.writeBit(false);                                         // unknown block
+        data.flushBits();
+    }
+    else
+    {
+        data << uint8_t(0);                                           // mode
+        data << uint8_t(0);                                           // vehicle exit voluntary
+        writeTransportOfMoverLegion(data, unit, realmId);
 
-    data.writeBits(0, 2);                                             // face
-    data.writeBits(0, 16);                                            // points
-    data.writeBits(0, 16);                                            // packed deltas
-    data.writeBit(false);                                             // spline filter
-    data.writeBit(false);                                             // spell effect extra data
-#if VERSION_STRING == BfA
-    data.writeBit(false);                                             // jump extra data
-#endif
-    data.flushBits();
-#endif
+        data.writeBits(0, 2);                                         // face
+        data.writeBits(0, 16);                                        // points
+        data.writeBits(0, 16);                                        // packed deltas
+        data.writeBit(false);                                         // spline filter
+        data.writeBit(false);                                         // spell effect extra data
+        if (fromBfA)
+            data.writeBit(false);                                     // jump extra data
+        data.flushBits();
+    }
 }
 
 void PacketBuilder::WriteSplineSync(MoveSpline const& move_spline, ByteBuffer& data)
