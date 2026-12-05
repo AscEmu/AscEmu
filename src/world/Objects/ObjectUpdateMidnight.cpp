@@ -3455,8 +3455,7 @@ namespace ObjectUpdateMidnight
     // the vendor fragment of a creature: its vendor types and the petition flag, 0 without
     static int32_t vendorFragmentFlags(Object* object)
     {
-        // 1.60 creatures carry no vendor fragment
-        if (object->getObjectTypeId() != TYPEID_UNIT || isForever())
+        if (object->getObjectTypeId() != TYPEID_UNIT)
             return 0;
 
         const uint64_t npcFlags = static_cast<Unit*>(object)->getNpcFlags();
