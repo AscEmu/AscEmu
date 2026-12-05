@@ -309,7 +309,7 @@ namespace AscEmu::Packets
                 // School type in classic, school mask in tbc+
                 const uint32_t school = m_protocol.isClassic() ? damageInfo.getSchoolTypeFromMask() : damageInfo.schoolMask;
 
-                packet << uint32_t(hitStatus);
+                packet << toLegacyHitStatus(hitStatus);
                 packet << attackerGuid;
                 packet << victimGuid;
                 packet << uint32_t(damage);                         // real damage

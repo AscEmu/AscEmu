@@ -818,24 +818,18 @@ public:
 
     // Not same as Unit::regeneratePowers
     void regeneratePlayerPowers(uint16_t diff);
-#if VERSION_STRING >= Cata
     void resetHolyPowerTimer();
-#endif
 
     // PlayerStats.cpp
     void updateManaRegeneration(bool initialUpdate = false);
     void updateRageRegeneration(bool initialUpdate = false);
-#if VERSION_STRING >= WotLK
     void updateRunicPowerRegeneration(bool initialUpdate = false);
-#endif
     // Returns health regen value per 2 sec
     float_t calculateHealthRegenerationValue(bool inCombat) const;
 
 private:
     // Regenerate timers
-#if VERSION_STRING >= Cata
     uint16_t m_holyPowerRegenerateTimer = 0;
-#endif
 
     // This timer ticks even if the player is not eating or drinking
     uint16_t m_foodDrinkSpellVisualTimer = 5000;
@@ -1711,9 +1705,7 @@ public:
     bool isHostileBasedOnReputation(WDB::Structures::FactionEntry const* factionEntry, bool skipForcedReactions = false) const;
 
     void onKillUnitReputation(Unit* unit, bool innerLoop);
-#if VERSION_STRING >= Cata
     void onKillUnitCurrency(Unit* unit, bool innerLoop);
-#endif
     void onTalkReputation(WDB::Structures::FactionEntry const* factionEntry);
     
     void setFactionInactive(uint32_t faction, bool set);
@@ -1912,11 +1904,9 @@ public:
     void sendPlaySoundPacket(uint32_t soundId);
     void sendExploreExperiencePacket(uint32_t areaId, uint32_t experience);
     void sendSpellCooldownEventPacket(uint32_t spellId);
-#if VERSION_STRING < Cata
+    // up to 3.x one packet per spell group, 4.x+ one packet for all groups
     void sendSpellModifierPacket(uint8_t spellGroup, uint8_t spellType, int32_t modifier, bool isPct);
-#else
     void sendSpellModifierPacket(uint8_t spellType, std::vector<std::pair<uint8_t, float>> modValues, bool isPct);
-#endif
     void sendLoginVerifyWorldPacket();
     void sendMountResultPacket(uint32_t result);
     void sendDismountResultPacket(uint32_t result);

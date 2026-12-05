@@ -304,7 +304,7 @@ public:
     bool hasUnitFlags2(uint32_t unitFlags2) const;
 
 
-#if VERSION_STRING < WotLK
+    // 1.x and 2.x: the auras as unit fields
     uint32_t getAura(uint8_t slot) const;
     void setAura(Aura const* aur, bool apply);
 
@@ -316,7 +316,6 @@ public:
 
     uint32_t getAuraApplication(uint8_t slot) const;
     void setAuraApplication(Aura const* aur);
-#endif
 
     uint32_t getAuraState() const;
     void setAuraState(uint32_t state);
@@ -990,8 +989,7 @@ private:
 
 protected:
     uint16_t m_healthRegenerateTimer = 0;
-#if VERSION_STRING < WotLK
-    // Mana and Energy
+    // 1.x and 2.x: own timers, the first for mana and energy
     uint16_t m_manaEnergyRegenerateTimer = 0;
     uint16_t m_rageRegenerateTimer = 0;
     uint16_t m_focusRegenerateTimer = 0;
@@ -1003,10 +1001,10 @@ protected:
     float_t m_rageRegenerationWhileCombat = 0.0f;
     float_t m_focusRegeneration = 0.0f;
     float_t m_energyRegeneration = 0.0f;
-#else
+
+    // 3.x+: one timer for all powers
     uint16_t m_powerRegenerateTimer = 0;
     uint16_t m_powerUpdatePacketTime = 0;
-#endif
     void _regeneratePowersAtRegenUpdate(PowerType type);
 
 public:

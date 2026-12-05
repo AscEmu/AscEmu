@@ -568,7 +568,7 @@ bool ChatCommandHandler::HandleNpcInfoCommand(const char* /*args*/, WorldSession
 
     for (uint32_t i = 0; i < numflags; i++)
         if ((unit_flags & UnitFlagToName[i].Flag) != 0)
-            greenSystemMessage(m_session, "-- {}", UnitFlagToName[i].Name.data());
+            greenSystemMessage(m_session, "-- {}", UnitFlagToName[i].getName().data());
 
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
     {

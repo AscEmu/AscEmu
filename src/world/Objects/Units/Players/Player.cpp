@@ -687,9 +687,8 @@ void Player::onPreAttachToWorld()
     updateRageRegeneration(true);
     updateFocusRegeneration(true);
     updateEnergyRegeneration(true);
-#if VERSION_STRING >= WotLK
-    updateRunicPowerRegeneration(true);
-#endif
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        updateRunicPowerRegeneration(true);
 
     m_beingPushed = true;
 
@@ -3861,19 +3860,19 @@ void Player::setInitialPlayerData()
 
 void Player::regeneratePlayerPowers(uint16_t diff)
 {
-#if VERSION_STRING < WotLK
     // Rage
-    m_rageRegenerateTimer += diff;
-    if (m_rageRegenerateTimer >= REGENERATION_INTERVAL_RAGE)
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
-        regeneratePower(POWER_TYPE_RAGE, m_rageRegenerateTimer);
-        m_rageRegenerateTimer = 0;
+        m_rageRegenerateTimer += diff;
+        if (m_rageRegenerateTimer >= REGENERATION_INTERVAL_RAGE)
+        {
+            regeneratePower(POWER_TYPE_RAGE, m_rageRegenerateTimer);
+            m_rageRegenerateTimer = 0;
+        }
     }
-#endif
 
-#if VERSION_STRING >= Cata
     // Holy Power
-    if (isClassPaladin())
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && isClassPaladin())
     {
         m_holyPowerRegenerateTimer += diff;
         if (m_holyPowerRegenerateTimer >= REGENERATION_INTERVAL_HOLY_POWER)
@@ -3882,7 +3881,6 @@ void Player::regeneratePlayerPowers(uint16_t diff)
             m_holyPowerRegenerateTimer = 0;
         }
     }
-#endif
 
     // Food/Drink visual effect
     // Confirmed from sniffs that the timer keeps going on even when there is no food/drink aura
@@ -3915,12 +3913,10 @@ void Player::regeneratePlayerPowers(uint16_t diff)
     }
 }
 
-#if VERSION_STRING >= Cata
 void Player::resetHolyPowerTimer()
 {
     m_holyPowerRegenerateTimer = 0;
 }
-#endif
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Database stuff
@@ -10094,7 +10090,6 @@ void Player::sendSpellCooldownEventPacket(uint32_t spellId)
     m_session->sendManagedPacket(managedPacket);
 }
 
-#if VERSION_STRING < Cata
 void Player::sendSpellModifierPacket(uint8_t spellGroup, uint8_t spellType, int32_t modifier, bool isPct)
 {
     if (isPct)
@@ -10108,7 +10103,7 @@ void Player::sendSpellModifierPacket(uint8_t spellGroup, uint8_t spellType, int3
         getSession()->sendManagedPacket(managedPacket);
     }
 }
-#else
+
 void Player::sendSpellModifierPacket(uint8_t spellType, std::vector<std::pair<uint8_t, float>> modValues, bool isPct)
 {
     if (isPct)
@@ -10122,7 +10117,6 @@ void Player::sendSpellModifierPacket(uint8_t spellType, std::vector<std::pair<ui
         getSession()->sendManagedPacket(managedPacket);
     }
 }
-#endif
 
 void Player::sendLoginVerifyWorldPacket()
 {
@@ -11761,7 +11755,6 @@ bool Player::isHostileBasedOnReputation(WDB::Structures::FactionEntry const* fac
     return factionReputation->isAtWar() || getReputationRankFromStanding(factionReputation->standing) <= Standing::HOSTILE;
 }
 
-#if VERSION_STRING >= Cata
 void Player::onKillUnitCurrency(Unit* unit, bool innerLoop)
 {
     if (unit == nullptr || !unit->isCreature())
@@ -11792,7 +11785,6 @@ void Player::onKillUnitCurrency(Unit* unit, bool innerLoop)
     for (const auto& currency : *currencies)
         modifyCurrency(currency.currency_id, static_cast<int32_t>(currency.currency_count));
 }
-#endif
 
 void Player::onKillUnitReputation(Unit* unit, bool innerLoop)
 {

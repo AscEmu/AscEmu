@@ -22,6 +22,7 @@ union unit_virtual_item_info
 };
 
 #include "AEVersion.hpp"
+#include "Server/ClientProtocol.hpp"
 #include "Utilities/LocationVector.hpp"
 #include <string_view>
 
@@ -99,24 +100,21 @@ enum HealthAndPowerIntervals : uint16_t
     REGENERATION_INTERVAL_HEALTH                = 2000,
     REGENERATION_INTERVAL_HEALTH_POLYMORPHED    = 1000, // while polymorphed health is regenerated faster
 
-#if VERSION_STRING < WotLK
+    // 1.x and 2.x
     REGENERATION_INTERVAL_MANA_ENERGY           = 2000,
     REGENERATION_INTERVAL_RAGE                  = 3000,
     REGENERATION_INTERVAL_FOCUS                 = 4000,
-#else
+
+    // 3.x+
     REGENERATION_INTERVAL_POWER                 = 100,
     REGENERATION_PACKET_UPDATE_INTERVAL         = 2000,
-#endif
 
-#if VERSION_STRING >= Cata
+    // 4.x+
     REGENERATION_INTERVAL_HOLY_POWER            = 10000,
-#endif
 
-    // Creature timers
-#if VERSION_STRING < WotLK
+    // Creature timers of 1.x and 2.x
     //\ todo: this actually is 4000 in retail classic, maybe same for tbc, but needs more research
     CREATURE_REGENERATION_INTERVAL_MANA_ENERGY  = 2000
-#endif
 };
 
 enum UnitBatchTimers : uint16_t
@@ -150,7 +148,7 @@ enum class VisualState : uint8_t
     DEFLECT
 };
 
-#if VERSION_STRING > TBC
+// the bits of 3.x+, 1.x and 2.x get theirs from toLegacyHitStatus
 enum HitStatus : uint32_t
 {
     HITSTATUS_NORMALSWING       = 0x00000000,
@@ -183,29 +181,30 @@ enum HitStatus : uint32_t
     HITSTATUS_ABSORBED          = HITSTATUS_ABSORB_FULL | HITSTATUS_ABSORB_PARTIAL,
     HITSTATUS_RESIST            = HITSTATUS_RESIST_FULL | HITSTATUS_RESIST_PARTIAL
 };
-#else
-enum HitStatus : uint32_t
-{
-    HITSTATUS_NORMALSWING       = 0x00000000,
-    HITSTATUS_UNK_00            = 0x00000001,
-    HITSTATUS_HITANIMATION      = 0x00000002,
-    HITSTATUS_DUALWIELD         = 0x00000004,
-    HITSTATUS_UNK_01            = 0x00000008,
-    HITSTATUS_MISS              = 0x00000010,
-    HITSTATUS_ABSORBED          = 0x00000020,
-    HITSTATUS_RESIST            = 0x00000040,
-    HITSTATUS_CRICTICAL         = 0x00000080,
-    HITSTATUS_BLOCK             = 0x00000800,
-    HITSTATUS_GLANCING          = 0x00004000,
-    HITSTATUS_CRUSHINGBLOW      = 0x00008000,
-    HITSTATUS_NOACTION          = 0x00010000,
-    HITSTATUS_SWINGNOHITSOUND   = 0x00080000,
 
-    //for compatibility not existant on <= TBC
-    HITSTATUS_RAGE_GAIN,
-    HITSTATUS_UNK_04,
-};
-#endif
+// the bits of the list above as 1.x and 2.x know them
+constexpr uint32_t toLegacyHitStatus(uint32_t hitStatus) noexcept
+{
+    // the first five bits are the same
+    uint32_t legacy = hitStatus & 0x0000001F;
+    if (hitStatus & HITSTATUS_ABSORBED)
+        legacy |= 0x00000020;
+    if (hitStatus & HITSTATUS_RESIST)
+        legacy |= 0x00000040;
+    if (hitStatus & HITSTATUS_CRICTICAL)
+        legacy |= 0x00000080;
+    if (hitStatus & HITSTATUS_BLOCK)
+        legacy |= 0x00000800;
+    if (hitStatus & HITSTATUS_GLANCING)
+        legacy |= 0x00004000;
+    if (hitStatus & HITSTATUS_CRUSHINGBLOW)
+        legacy |= 0x00008000;
+    if (hitStatus & HITSTATUS_NOACTION)
+        legacy |= 0x00010000;
+    if (hitStatus & HITSTATUS_SWINGNOHITSOUND)
+        legacy |= 0x00080000;
+    return legacy;
+}
 
 enum EnviromentalDamage : uint8_t
 {
@@ -1037,49 +1036,35 @@ enum UnitFieldFlags2 : uint32_t
     UNIT_FLAG2_ALLOW_CHEAT_SPELLS               = 0x0040000  // WotLK+: Allows casting spells with AttributesExG & SP_ATTR_EX_G_IS_CHEAT_SPELL
 };
 
-#if VERSION_STRING < Mop
-enum UnitDynamicFlags
+// one flag of the dynamic flags field, the clients moved the bits twice (0 = the client has no bit for it)
+struct UnitDynamicFlag
 {
-    U_DYN_FLAG_LOOTABLE             = 0x01,
-    U_DYN_FLAG_UNIT_TRACKABLE       = 0x02,
-    U_DYN_FLAG_TAGGED_BY_OTHER      = 0x04,
-    U_DYN_FLAG_TAPPED_BY_PLAYER     = 0x08,
-    U_DYN_FLAG_PLAYER_INFO          = 0x10,
-    U_DYN_FLAG_DEAD                 = 0x20,
+    uint16_t legacy;    // 1.x - 4.x
+    uint16_t mop;       // 5.x and 6.x
+    uint16_t modern;    // 7.x+
+
+    // the bit of the running server version
+    operator uint16_t() const noexcept
+    {
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+            return modern;
+
+        return WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) ? mop : legacy;
+    }
 };
-#elif VERSION_STRING < Legion
-enum UnitDynamicFlags
-{
-    // Mop 5.4.8 shifted every bit of this field one position left compared to
-    // Classic..Cata - bit 0 hides the unit's model entirely on this client and
-    // must never be set.
-    U_DYN_FLAG_HIDE_MODEL            = 0x0001,
-    U_DYN_FLAG_LOOTABLE              = 0x0002,
-    U_DYN_FLAG_UNIT_TRACKABLE        = 0x0004,
-    U_DYN_FLAG_TAGGED_BY_OTHER       = 0x0008,
-    U_DYN_FLAG_TAPPED_BY_PLAYER      = 0x0010,
-    U_DYN_FLAG_PLAYER_INFO           = 0x0020,
-    U_DYN_FLAG_DEAD                  = 0x0040,
-    U_DYN_FLAG_REFER_A_FRIEND        = 0x0080,
-    U_DYN_FLAG_TAPPED_BY_ALL_THREAT  = 0x0100,
-};
-#else
-enum UnitDynamicFlags
-{
-    // 7.x and later shifted the field once more: bit 0 is unused, the hide model bit moved to bit 1
-    // and so on. The "tapped by player" bit is gone, a corpse tapped by someone else only carries
-    // the tagged bit; from 9.x on the dead bit stands for "can skin".
-    U_DYN_FLAG_HIDE_MODEL            = 0x0002,
-    U_DYN_FLAG_LOOTABLE              = 0x0004,
-    U_DYN_FLAG_UNIT_TRACKABLE        = 0x0008,
-    U_DYN_FLAG_TAGGED_BY_OTHER       = 0x0010,
-    U_DYN_FLAG_TAPPED_BY_PLAYER      = 0x0000,
-    U_DYN_FLAG_PLAYER_INFO           = 0x0020,
-    U_DYN_FLAG_DEAD                  = 0x0040,
-    U_DYN_FLAG_REFER_A_FRIEND        = 0x0080,
-    U_DYN_FLAG_TAPPED_BY_ALL_THREAT  = 0x0000,
-};
-#endif
+
+// 5.x+: the hide model bit must never be set
+// 7.x+: a corpse tapped by someone else only carries the tagged bit, from 9.x on the dead bit stands for "can skin"
+//                                                                 1.x-4.x 5.x-6.x 7.x+
+inline constexpr UnitDynamicFlag U_DYN_FLAG_HIDE_MODEL           { 0x0000, 0x0001, 0x0002 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_LOOTABLE             { 0x0001, 0x0002, 0x0004 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_UNIT_TRACKABLE       { 0x0002, 0x0004, 0x0008 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_TAGGED_BY_OTHER      { 0x0004, 0x0008, 0x0010 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_TAPPED_BY_PLAYER     { 0x0008, 0x0010, 0x0000 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_PLAYER_INFO          { 0x0010, 0x0020, 0x0020 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_DEAD                 { 0x0020, 0x0040, 0x0040 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_REFER_A_FRIEND       { 0x0000, 0x0080, 0x0080 };
+inline constexpr UnitDynamicFlag U_DYN_FLAG_TAPPED_BY_ALL_THREAT { 0x0000, 0x0100, 0x0000 };
 
 enum DamageFlags
 {
@@ -1120,11 +1105,22 @@ struct UnitFlagNames
 {
     uint32_t Flag;
     std::string_view Name;
+    // the name of the bit before the expansion NameSince
+    std::string_view LegacyName = {};
+    WoW::Expansion NameSince = WoW::Expansion::_Vanilla;
+
+    std::string_view getName() const noexcept
+    {
+        if (!LegacyName.empty() && !WoW::isServerExpansionAtLeast(NameSince))
+            return LegacyName;
+
+        return Name;
+    }
 };
 
 struct UnitDynFlagNames
 {
-    uint32_t Flag;
+    UnitDynamicFlag Flag;
     std::string_view Name;
 };
 
@@ -1145,24 +1141,15 @@ static inline constexpr UnitFlagNames UnitFlagToName[] =
     { UNIT_FLAG_NON_ATTACKABLE, "UNIT_FLAG_NON_ATTACKABLE" },
     { UNIT_FLAG_LOCK_PLAYER, "UNIT_FLAG_LOCK_PLAYER" },
     { UNIT_FLAG_PVP_ATTACKABLE, "UNIT_FLAG_PVP_ATTACKABLE" },
-#if VERSION_STRING == Classic
-    { UNIT_FLAG_PET_CAN_BE_RENAMED, "UNIT_FLAG_PET_CAN_BE_RENAMED" },
-    { UNIT_FLAG_PET_CAN_BE_ABANDONED, "UNIT_FLAG_PET_CAN_BE_ABANDONED" },
-#else
-    { UNIT_FLAG_UNKNOWN_5, "UNIT_FLAG_UNKNOWN_5" },
-    { UNIT_FLAG_NO_REAGANT_COST, "UNIT_FLAG_NO_REAGANT_COST" },
-#endif
+    { UNIT_FLAG_UNKNOWN_5, "UNIT_FLAG_UNKNOWN_5", "UNIT_FLAG_PET_CAN_BE_RENAMED", WoW::Expansion::_TBC },
+    { UNIT_FLAG_NO_REAGANT_COST, "UNIT_FLAG_NO_REAGANT_COST", "UNIT_FLAG_PET_CAN_BE_ABANDONED", WoW::Expansion::_TBC },
     { UNIT_FLAG_PLUS_MOB, "UNIT_FLAG_PLUS_MOB" },
     { UNIT_FLAG_UNKNOWN_8, "UNIT_FLAG_UNKNOWN_8" },
     { UNIT_FLAG_IGNORE_PLAYER_COMBAT, "UNIT_FLAG_IGNORE_PLAYER_COMBAT" },
     { UNIT_FLAG_IGNORE_CREATURE_COMBAT, "UNIT_FLAG_IGNORE_CREATURE_COMBAT" },
     { UNIT_FLAG_LOOTING, "UNIT_FLAG_LOOTING" },
     { UNIT_FLAG_PET_IN_COMBAT, "UNIT_FLAG_PET_IN_COMBAT" },
-#if VERSION_STRING <= TBC
-    { UNIT_FLAG_PVP, "UNIT_FLAG_PVP" },
-#else
-    { UNIT_FLAG_UNKNOWN_13, "UNIT_FLAG_UNKNOWN_13" },
-#endif
+    { UNIT_FLAG_UNKNOWN_13, "UNIT_FLAG_UNKNOWN_13", "UNIT_FLAG_PVP", WoW::Expansion::_WotLK },
     { UNIT_FLAG_SILENCED, "UNIT_FLAG_SILENCED" },
     { UNIT_FLAG_DEAD, "UNIT_FLAG_DEAD" },
     { UNIT_FLAG_SWIMMING, "UNIT_FLAG_SWIMMING" },
@@ -1177,11 +1164,7 @@ static inline constexpr UnitFlagNames UnitFlagToName[] =
     { UNIT_FLAG_PLAYER_CONTROLLED_CREATURE, "UNIT_FLAG_PLAYER_CONTROLLED_CREATURE" },
     { UNIT_FLAG_NOT_SELECTABLE, "UNIT_FLAG_NOT_SELECTABLE" },
     { UNIT_FLAG_SKINNABLE, "UNIT_FLAG_SKINNABLE" },
-#if VERSION_STRING == Classic
-    { UNIT_FLAG_DETECT_AURAS, "UNIT_FLAG_DETECT_AURAS" },
-#else
-    { UNIT_FLAG_MOUNT, "UNIT_FLAG_MOUNT" },
-#endif
+    { UNIT_FLAG_MOUNT, "UNIT_FLAG_MOUNT", "UNIT_FLAG_DETECT_AURAS", WoW::Expansion::_TBC },
     { UNIT_FLAG_UNKNOWN_29, "UNIT_FLAG_UNKNOWN_29" },
     { UNIT_FLAG_FEIGN_DEATH, "UNIT_FLAG_FEIGN_DEATH" },
     { UNIT_FLAG_UNKNOWN_31, "UNIT_FLAG_UNKNOWN_31" },
