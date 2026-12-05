@@ -945,6 +945,12 @@ protected:
         std::unique_ptr<WorldPacket> buildQuestQueryResponse(QuestProperties const* qst);
 
     protected:
+        // one builder per client layout
+        std::unique_ptr<WorldPacket> buildQuestQueryResponseLegacy(QuestProperties const* qst);
+        std::unique_ptr<WorldPacket> buildQuestQueryResponseCata(QuestProperties const* qst);
+        std::unique_ptr<WorldPacket> buildQuestQueryResponseMop(QuestProperties const* qst);
+        std::unique_ptr<WorldPacket> buildQuestQueryResponseModern(QuestProperties const* qst);
+
         void handleQuestPushResultOpcode(WorldPacket& recvPacket);
         void handleQuestgiverAcceptQuestOpcode(WorldPacket& recvPacket);
         void handleQuestQueryOpcode(WorldPacket& recvPacket);

@@ -140,11 +140,12 @@ void WorldSession::handleCastSpellOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING >= Legion
-    // the client waits for the cast id of the server before it accepts start, go or failure of its cast
-    SmsgSpellPrepare spellPrepare(srlPacket.clientCastGuid, _player->getGuid(), srlPacket.spellId);
-    sendManagedPacket(spellPrepare);
-#endif
+    // 7.x and later: the client waits for the cast id of the server before it accepts start, go or failure of its cast
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    {
+        SmsgSpellPrepare spellPrepare(srlPacket.clientCastGuid, _player->getGuid(), srlPacket.spellId);
+        sendManagedPacket(spellPrepare);
+    }
 
     const auto spellInfo = getSpellInfo(srlPacket.spellId);
     if (spellInfo == nullptr)
@@ -156,69 +157,69 @@ void WorldSession::handleCastSpellOpcode(WorldPacket& recvPacket)
     Spell* spell = sSpellMgr.newSpell(_player, spellInfo, false, nullptr);
     spell->extra_cast_number = srlPacket.castCount;
 
-#if VERSION_STRING >= Cata
+    // sent from 4.x on, 0 before
     spell->m_glyphslot = srlPacket.glyphSlot;
-#endif
 
     // Some spell cast packets include more data
-#if VERSION_STRING >= Mop
-    // A location the request did not carry defaults to the caster for the missile math below. The
-    // 6.x and later clients play the impact at a destination they are sent, so the defaults stay out
-    // of the target flags there and the cast packets name only the targets of the request.
-    uint32_t const requestedTargetMask = srlPacket.targets.getTargetMask();
-    if (!srlPacket.hasSrcLocation)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
     {
-        if (_player->getTransGuid())
-            srlPacket.targets.setSource({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
-        else
-            srlPacket.targets.setSource(_player->GetPosition());
-    }
-
-    if (!srlPacket.hasDestLocation)
-    {
-        if (_player->getTransGuid())
-            srlPacket.targets.setDestination({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
-        else
-            srlPacket.targets.setDestination(_player->GetPosition());
-    }
-
-    if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
-        srlPacket.targets.setTargetMask(requestedTargetMask);
-
-    if (srlPacket.hasDestLocation)
-    {
-        LocationVector const spellDestination = srlPacket.targets.getDestination();
-        LocationVector const spellSource = srlPacket.targets.getSource();
-        float const deltaX = spellDestination.x - spellSource.x; // Calculate change of x position
-        float const deltaY = spellDestination.y - spellSource.y; // Calculate change of y position
-
-        uint32_t travelTime = 0;
-        if ((srlPacket.projectilePitch != AscEmu::Math::QuarterPiF) && (srlPacket.projectilePitch != -AscEmu::Math::QuarterPiF)) // No division by zero
+        // A location the request did not carry defaults to the caster for the missile math below. The
+        // 6.x and later clients play the impact at a destination they are sent, so the defaults stay out
+        // of the target flags there and the cast packets name only the targets of the request.
+        uint32_t const requestedTargetMask = srlPacket.targets.getTargetMask();
+        if (!srlPacket.hasSrcLocation)
         {
-            // Calculate projectile's travel time by using Pythagorean theorem to get distance from delta X and delta Y, and divide that with the projectile's velocity
-            travelTime = static_cast<uint32_t>((sqrtf(deltaX * deltaX + deltaY * deltaY) / (cosf(srlPacket.projectilePitch) * srlPacket.projectileSpeed)) * 1000);
+            if (_player->getTransGuid())
+                srlPacket.targets.setSource({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
+            else
+                srlPacket.targets.setSource(_player->GetPosition());
         }
 
-        spell->m_missilePitch = srlPacket.projectilePitch;
-        spell->m_missileTravelTime = travelTime;
-    }
-    else if (spellInfo->getSpeed() > 0.0f)
-    {
-        // Client didn't send explicit ground-target coordinates (plain "cast on selected unit").
-        // Real Mop protocol still computes the missile travel time server-side from caster-to-target
-        // distance in this case - without it the client never animates the missile flying to the target.
-        const auto unitTarget = _player->getWorldMapUnit(srlPacket.targets.getUnitTargetGuid());
-        if (unitTarget != nullptr && unitTarget != _player)
+        if (!srlPacket.hasDestLocation)
         {
-            float dist = sqrtf(_player->getDistanceSq(unitTarget));
-            if (dist < 5.0f)
-                dist = 5.0f;
+            if (_player->getTransGuid())
+                srlPacket.targets.setDestination({_player->GetTransOffsetX(), _player->GetTransOffsetY(), _player->GetTransOffsetZ()});
+            else
+                srlPacket.targets.setDestination(_player->GetPosition());
+        }
 
-            spell->m_missileTravelTime = static_cast<uint32_t>((dist / spellInfo->getSpeed()) * 1000);
+        if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
+            srlPacket.targets.setTargetMask(requestedTargetMask);
+
+        if (srlPacket.hasDestLocation)
+        {
+            LocationVector const spellDestination = srlPacket.targets.getDestination();
+            LocationVector const spellSource = srlPacket.targets.getSource();
+            float const deltaX = spellDestination.x - spellSource.x; // Calculate change of x position
+            float const deltaY = spellDestination.y - spellSource.y; // Calculate change of y position
+
+            uint32_t travelTime = 0;
+            if ((srlPacket.projectilePitch != AscEmu::Math::QuarterPiF) && (srlPacket.projectilePitch != -AscEmu::Math::QuarterPiF)) // No division by zero
+            {
+                // Calculate projectile's travel time by using Pythagorean theorem to get distance from delta X and delta Y, and divide that with the projectile's velocity
+                travelTime = static_cast<uint32_t>((sqrtf(deltaX * deltaX + deltaY * deltaY) / (cosf(srlPacket.projectilePitch) * srlPacket.projectileSpeed)) * 1000);
+            }
+
+            spell->m_missilePitch = srlPacket.projectilePitch;
+            spell->m_missileTravelTime = travelTime;
+        }
+        else if (spellInfo->getSpeed() > 0.0f)
+        {
+            // Client didn't send explicit ground-target coordinates (plain "cast on selected unit").
+            // Real Mop protocol still computes the missile travel time server-side from caster-to-target
+            // distance in this case - without it the client never animates the missile flying to the target.
+            const auto unitTarget = _player->getWorldMapUnit(srlPacket.targets.getUnitTargetGuid());
+            if (unitTarget != nullptr && unitTarget != _player)
+            {
+                float dist = sqrtf(_player->getDistanceSq(unitTarget));
+                if (dist < 5.0f)
+                    dist = 5.0f;
+
+                spell->m_missileTravelTime = static_cast<uint32_t>((dist / spellInfo->getSpeed()) * 1000);
+            }
         }
     }
-#else   // < Mop
-    if (srlPacket.hasAdditionalData)
+    else if (srlPacket.hasAdditionalData)
     {
         LocationVector const spellDestination = srlPacket.targets.getDestination();
         LocationVector const spellSource = srlPacket.targets.getSource();
@@ -242,7 +243,6 @@ void WorldSession::handleCastSpellOpcode(WorldPacket& recvPacket)
         spell->m_missilePitch = srlPacket.projectilePitch;
         spell->m_missileTravelTime = travelTime;
     }
-#endif
 
     spell->prepare(&srlPacket.targets);
 }
@@ -250,34 +250,40 @@ void WorldSession::handleCastSpellOpcode(WorldPacket& recvPacket)
 void WorldSession::handleCancelCastOpcode(WorldPacket& recvPacket)
 {
     uint32_t spellId = 0;
-#if VERSION_STRING == WoD
-    // spell, cast count
-    recvPacket >> spellId;
-    recvPacket.readSkip<uint8_t>();
-#elif VERSION_STRING >= Legion
-    // cast guid, spell
-    WoWGuid128 castGuid;
-    recvPacket >> castGuid >> spellId;
-#elif VERSION_STRING == Mop
-    uint8_t counter = 0;
-
-    bool hasCounter = !recvPacket.readBit();
-    bool hasSpellId = !recvPacket.readBit();
-
-    recvPacket.flushBits();
-
-    if (hasSpellId)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    {
+        // cast guid, spell
+        WoWGuid128 castGuid;
+        recvPacket >> castGuid >> spellId;
+    }
+    else if (WoW::isServerExpansion(WoW::Expansion::_WoD))
+    {
+        // spell, cast count
         recvPacket >> spellId;
+        recvPacket.readSkip<uint8_t>();
+    }
+    else if (WoW::isServerExpansion(WoW::Expansion::_Mop))
+    {
+        uint8_t counter = 0;
 
-    if (hasCounter)
-        recvPacket >> counter;
+        bool hasCounter = !recvPacket.readBit();
+        bool hasSpellId = !recvPacket.readBit();
 
-#else
-#if VERSION_STRING > TBC
-    recvPacket.readSkip<uint8_t>(); // Increments with every HandleCancelCast packet, unused
-#endif
-    recvPacket >> spellId;
-#endif
+        recvPacket.flushBits();
+
+        if (hasSpellId)
+            recvPacket >> spellId;
+
+        if (hasCounter)
+            recvPacket >> counter;
+    }
+    else
+    {
+        // 3.x and 4.x: a counter that increments with every cancel, unused
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            recvPacket.readSkip<uint8_t>();
+        recvPacket >> spellId;
+    }
 
     if (_player->isCastingSpell())
     {
@@ -494,10 +500,8 @@ void WorldSession::handleUpdateProjectilePosition(WorldPacket& recvPacket)
     // Relocate spell
     curSpell->m_targets.setDestination(LocationVector(x, y, z));
 
-#if VERSION_STRING > TBC
     SmsgSetProjectilePosition managedPacket(casterGuid, castCount, x, y, z);
     PacketBroadcast::sendToSet(*caster, managedPacket, true);
-#endif
 }
 
 void WorldSession::handleRequestCategoryCooldownsOpcode(WorldPacket& recvPacket)

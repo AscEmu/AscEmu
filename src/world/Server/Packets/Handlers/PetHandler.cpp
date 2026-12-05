@@ -397,12 +397,11 @@ void WorldSession::handleBuyStableSlot(WorldPacket& /*recvPacket*/)
 {
     uint32_t stable_cost = 0;
 
-#if VERSION_STRING < Cata
+    // the price table ends with 3.x
     const auto stableSlotPrices = sStableSlotPricesStore.lookupEntry(_player->getStableSlotCount() + 1);
 
     if (stableSlotPrices != nullptr)
         stable_cost = stableSlotPrices->price;
-#endif
 
     if (!_player->hasEnoughCoinage(stable_cost))
     {
@@ -488,11 +487,11 @@ void WorldSession::handlePetRename(WorldPacket& recvPacket)
     pet->rename(newName);
 
     pet->setSheathType(SHEATH_STATE_MELEE);
-#if VERSION_STRING == Classic
-    pet->removeUnitFlags(UNIT_FLAG_PET_CAN_BE_RENAMED);
-#else
-    pet->removePetFlags(PET_FLAG_CAN_BE_RENAMED);
-#endif
+    // 1.x keeps the rename permission in the unit flags
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        pet->removePetFlags(PET_FLAG_CAN_BE_RENAMED);
+    else
+        pet->removeUnitFlags(UNIT_FLAG_PET_CAN_BE_RENAMED);
 
     if (pet->getPlayerOwner() != nullptr)
     {
@@ -532,21 +531,26 @@ void WorldSession::handlePetUnlearn(WorldPacket& recvPacket)
     if (pet == nullptr || pet->getGuid() != srlPacket.guid.getRawGuid())
         return;
 
-#if VERSION_STRING < Mop
-    const uint32_t untrainCost = pet->getUntrainCost();
-    if (!_player->hasEnoughCoinage(untrainCost))
+    // 5.x resets for free
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
     {
-        sendBuyFailed(_player->getGuid(), 0, 2);
-        return;
+        const uint32_t untrainCost = pet->getUntrainCost();
+        if (!_player->hasEnoughCoinage(untrainCost))
+        {
+            sendBuyFailed(_player->getGuid(), 0, 2);
+            return;
+        }
+        _player->modCoinage(-static_cast<int32_t>(untrainCost));
     }
-    _player->modCoinage(-static_cast<int32_t>(untrainCost));
-#endif
 
     pet->WipeTalents();
-#if VERSION_STRING == WotLK || VERSION_STRING == Cata
-    pet->setPetTalentPoints(pet->getTotalTalentPoints());
-    pet->SendTalentsToOwner();
-#endif
+
+    // pet talent points exist in 3.x and 4.x
+    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
+    {
+        pet->setPetTalentPoints(pet->getTotalTalentPoints());
+        pet->SendTalentsToOwner();
+    }
 }
 
 void WorldSession::handlePetSpellAutocast(WorldPacket& recvPacket)
@@ -584,10 +588,8 @@ void WorldSession::handlePetCancelAura(WorldPacket& recvPacket)
         creature->removeAllAurasById(srlPacket.spellId);
 }
 
-void WorldSession::handlePetLearnTalent([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handlePetLearnTalent(WorldPacket& recvPacket)
 {
-#if VERSION_STRING < Cata
-#if VERSION_STRING > TBC
     CmsgPetLearnTalent srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -596,60 +598,8 @@ void WorldSession::handlePetLearnTalent([[maybe_unused]] WorldPacket& recvPacket
     if (pet == nullptr)
         return;
 
-    if (pet->getPetTalentPoints() < 1)
-        return;
-
-    const auto talent = sTalentStore.lookupEntry(srlPacket.talentId);
-    if (talent == nullptr)
-        return;
-
-    if (talent->dependsOn > 0)
-    {
-        const auto depends_talent = sTalentStore.lookupEntry(talent->dependsOn);
-        if (depends_talent == nullptr)
-            return;
-
-        bool req_ok = false;
-        for (unsigned int i : depends_talent->rankId)
-        {
-            if (i != 0)
-            {
-                if (pet->hasSpell(i))
-                {
-                    req_ok = true;
-                    break;
-                }
-            }
-        }
-        if (!req_ok)
-            return;
-    }
-
-    if (pet->getSpentTalentPoints() < (talent->row * 3))
-        return;
-
-    const auto spellInfo = sSpellMgr.getSpellInfo(talent->rankId[srlPacket.talentCol]);
-    if (spellInfo != nullptr)
-    {
-        pet->addSpell(spellInfo);
-        pet->setPetTalentPoints(pet->getPetTalentPoints() - 1);
-    }
-
-    pet->SendTalentsToOwner();
-
-#endif
-#else
-
-#if VERSION_STRING < Mop
-    CmsgPetLearnTalent srlPacket;
-    if (!parsePacket(recvPacket, srlPacket))
-        return;
-
-    const auto pet = _player->getPet();
-    if (pet == nullptr)
-        return;
-
-    if (srlPacket.guid != pet->getGuid())
+    // 4.x checks the pet the client names
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && srlPacket.guid != pet->getGuid())
         return;
 
     if (pet->getPetTalentPoints() < 1)
@@ -692,13 +642,10 @@ void WorldSession::handlePetLearnTalent([[maybe_unused]] WorldPacket& recvPacket
     }
 
     pet->SendTalentsToOwner();
-#endif
-#endif
 }
 
-void WorldSession::handleDismissCritter([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleDismissCritter(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgDismissCritter srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -720,5 +667,4 @@ void WorldSession::handleDismissCritter([[maybe_unused]] WorldPacket& recvPacket
         unit->destroy();
 
     _player->setCritterGuid(0);
-#endif
 }

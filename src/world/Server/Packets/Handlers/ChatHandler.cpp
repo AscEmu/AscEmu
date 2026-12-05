@@ -38,9 +38,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/WDB/WDBStructures.hpp"
 #include "Server/PacketBroadcast.hpp"
 
-#if VERSION_STRING >= Cata
 #include "Spell/SpellAura.hpp"
-#endif
 
 using namespace AscEmu::Packets;
 
@@ -95,21 +93,15 @@ std::vector<LanguageSkillSpell> languageSpellSkillStore =
     ,{ LANG_GNOMISH,             SKILL_LANG_GNOMISH,               7340 }
     ,{ LANG_TROLL,               SKILL_LANG_TROLL,                 7341 }
     ,{ LANG_GUTTERSPEAK,         SKILL_LANG_GUTTERSPEAK,          17737 }
-#if VERSION_STRING >= TBC
     ,{ LANG_DRAENEI,             SKILL_LANG_DRAENEI,              29932 }
-#if VERSION_STRING >= Cata
     ,{ LANG_ZOMBIE,              0,                                   0 }
     ,{ LANG_GNOMISH_BINARY,      0,                                   0 }
     ,{ LANG_GOBLIN_BINARY,       0,                                   0 }
     ,{ LANG_WORGEN,              SKILL_LANG_GILNEAN,              69270 }
     ,{ LANG_GOBLIN,              SKILL_LANG_GOBLIN,               69269 }
-#if VERSION_STRING >= Mop
     ,{ LANG_PANDAREN_NEUTRAL,    SKILL_LANG_PANDAREN_NEUTRAL,    108127 }
     ,{ LANG_PANDAREN_ALLIANCE,   SKILL_LANG_PANDAREN_ALLIANCE,   108130 }
     ,{ LANG_PANDAREN_HORDE,      SKILL_LANG_PANDAREN_HORDE,      108131 }
-#endif
-#endif
-#endif
 };
 
 LanguageSkillSpell getLanguageSkillSpell(uint8_t language)
@@ -241,15 +233,13 @@ void WorldSession::handleMessageChatOpcode(WorldPacket& recvPacket)
             if (!player_can_speak_language)
                 break;
 
-#if VERSION_STRING >= Cata
-            // Use correct type for group/raid leader
-            if (srlPacket.type == CHAT_MSG_PARTY || srlPacket.type == CHAT_MSG_RAID)
+            // 4.x and later: the server picks the type of the group/raid leader
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && (srlPacket.type == CHAT_MSG_PARTY || srlPacket.type == CHAT_MSG_RAID))
             {
                 if (auto const group = _player->getGroup())
                     if (group->GetLeader() == _player->getPlayerInfo())
                         srlPacket.type = srlPacket.type == CHAT_MSG_PARTY ? CHAT_MSG_PARTY_LEADER : CHAT_MSG_RAID_LEADER;
             }
-#endif
 
             const uint64_t groupGuidForChat = _player->getGroup() ? WoWGuid(_player->getGroup()->GetID(), 0, HIGHGUID_TYPE_GROUP).getRawGuid() : 0;
             SmsgMessageChat send_packet(static_cast<uint8_t>(srlPacket.type), messageLanguage, gmFlag, srlPacket.message, _player->getGuid(), "", 0, "", 0, groupGuidForChat);
@@ -383,12 +373,11 @@ void WorldSession::handleMessageChatOpcode(WorldPacket& recvPacket)
                 if (!player_can_speak_language || !_player->m_bg)
                     break;
 
-#if VERSION_STRING >= Cata
-                // Use correct type for group leader
-                if (auto const group = _player->getGroup())
-                    if (group->GetLeader() == _player->getPlayerInfo())
-                        srlPacket.type = CHAT_MSG_BATTLEGROUND_LEADER;
-#endif
+                // 4.x and later: the server picks the type of the group leader
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                    if (auto const group = _player->getGroup())
+                        if (group->GetLeader() == _player->getPlayerInfo())
+                            srlPacket.type = CHAT_MSG_BATTLEGROUND_LEADER;
 
                 SmsgMessageChat bgChatPacket(static_cast<uint8_t>(srlPacket.type), messageLanguage, gmFlag, srlPacket.message, _player->getGuid());
                 PacketBroadcast::sendFromBattlegroundTeam(*_player->m_bg, _player->getTeam(), bgChatPacket);
@@ -449,43 +438,46 @@ void WorldSession::handleTextEmoteOpcode(WorldPacket& recvPacket)
                 dynamic_cast<Creature*>(unit)->GetScript()->OnEmote(_player, static_cast<EmoteType>(primaryTextId));
         }
 
-    #if VERSION_STRING < Cata
-        switch (primaryTextId)
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
         {
-            case EMOTE_STATE_SLEEP:
-            case EMOTE_STATE_SIT:
-            case EMOTE_STATE_KNEEL:
-            case EMOTE_STATE_DANCE:
-                {
-                    _player->setEmoteState(primaryTextId);
-                } break;
-            default:
-                break;
-        }
-    #else // >=Cata
-        switch (primaryTextId)
-        {
-            case EMOTE_STATE_READ:
-            case EMOTE_STATE_DANCE:
-                {
-                    _player->setEmoteState(primaryTextId);
-                } break;
-            case EMOTE_STATE_SLEEP:
-            case EMOTE_STATE_SIT:
-            case EMOTE_STATE_KNEEL:
-            case EMOTE_ONESHOT_NONE:
-                break;
-            default:
-                {
-                    _player->emote(static_cast<EmoteType>(primaryTextId));
-                } break;
-        }
-    #endif
+            switch (primaryTextId)
+            {
+                case EMOTE_STATE_SLEEP:
+                case EMOTE_STATE_SIT:
+                case EMOTE_STATE_KNEEL:
+                case EMOTE_STATE_DANCE:
+                    {
+                        _player->setEmoteState(primaryTextId);
+                    } break;
+                default:
+                    break;
+            }
 
-    #if VERSION_STRING < Cata
-        SmsgEmote sendEmote(primaryTextId, _player->getGuid());
-        PacketBroadcast::sendToSet(*_player, sendEmote, true);
-    #endif
+            // up to 3.x the emote goes out in its own packet
+            SmsgEmote sendEmote(primaryTextId, _player->getGuid());
+            PacketBroadcast::sendToSet(*_player, sendEmote, true);
+        }
+        else
+        {
+            switch (primaryTextId)
+            {
+                case EMOTE_STATE_READ:
+                case EMOTE_STATE_DANCE:
+                    {
+                        _player->setEmoteState(primaryTextId);
+                    } break;
+                case EMOTE_STATE_SLEEP:
+                case EMOTE_STATE_SIT:
+                case EMOTE_STATE_KNEEL:
+                case EMOTE_ONESHOT_NONE:
+                    break;
+                default:
+                    {
+                        _player->emote(static_cast<EmoteType>(primaryTextId));
+                    } break;
+            }
+        }
+
         SmsgTextEmote sendTextEmote(nameLength, unitName, srlPacket.text_emote, _player->getGuid(), srlPacket.numEmote, targetGuid);
         PacketBroadcast::sendToSet(*_player, sendTextEmote, true);
 

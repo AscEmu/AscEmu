@@ -16,9 +16,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-void WorldSession::handleDismissVehicle([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleDismissVehicle(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     uint64_t vehicleGUID = _player->getCharmGuid();
 
     if (!vehicleGUID) // something wrong here...
@@ -29,12 +28,10 @@ void WorldSession::handleDismissVehicle([[maybe_unused]] WorldPacket& recvPacket
 
     _player->obj_movement_info.read(recvPacket, getClientProtocol());
     _player->callExitVehicle();
-#endif
 }
 
-void WorldSession::handleRequestVehiclePreviousSeat([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRequestVehiclePreviousSeat(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     if (GetPlayer()->getVehicleBase() == nullptr)
     {
         recvPacket.rfinish();
@@ -49,12 +46,10 @@ void WorldSession::handleRequestVehiclePreviousSeat([[maybe_unused]] WorldPacket
     }
 
     GetPlayer()->callChangeSeat(-1, false);
-#endif
 }
 
-void WorldSession::handleRequestVehicleNextSeat([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRequestVehicleNextSeat(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     if (GetPlayer()->getVehicleBase() == nullptr)
     {
         recvPacket.rfinish();
@@ -69,12 +64,10 @@ void WorldSession::handleRequestVehicleNextSeat([[maybe_unused]] WorldPacket& re
     }
 
     GetPlayer()->callChangeSeat(-1, true);
-#endif
 }
 
-void WorldSession::handleRequestVehicleSwitchSeat([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRequestVehicleSwitchSeat(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     Unit* vehicle_base = GetPlayer()->getVehicleBase();
     if (!vehicle_base)
         return;
@@ -103,12 +96,10 @@ void WorldSession::handleRequestVehicleSwitchSeat([[maybe_unused]] WorldPacket& 
             }
         }
     }
-#endif
 }
 
-void WorldSession::handleChangeSeatsOnControlledVehicle([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleChangeSeatsOnControlledVehicle(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     Unit* vehicle_base = GetPlayer()->getVehicleBase();
     if (!vehicle_base)
         return;
@@ -121,18 +112,14 @@ void WorldSession::handleChangeSeatsOnControlledVehicle([[maybe_unused]] WorldPa
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-#if VERSION_STRING < Cata
-    uint64_t guid = srlPacket.sourceGuid; // current vehicle guid
-#endif
     uint64_t accessory = srlPacket.destinationGuid; // accessory guid
 
     vehicle_base->obj_movement_info = srlPacket.movementInfo;
     int8_t seatId = srlPacket.seat;
 
-#if VERSION_STRING < Cata
-    if (vehicle_base->getGuid() != guid)
+    // 3.x names the vehicle the seat is changed on
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && vehicle_base->getGuid() != srlPacket.sourceGuid.getRawGuid())
         return;
-#endif
 
     if (!accessory)
     {
@@ -150,13 +137,10 @@ void WorldSession::handleChangeSeatsOnControlledVehicle([[maybe_unused]] WorldPa
             if (vehicle_base->getVehicle()->hasEmptySeat(seatId))
                 vehicle_base->getVehicleBase()->handleSpellClick(GetPlayer(), seatId);
     }
-
-#endif
 }
 
-void WorldSession::handleRemoveVehiclePassenger([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRemoveVehiclePassenger(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     Vehicle* vehicle = _player->getVehicleKit();
     if (!vehicle)
     {
@@ -181,12 +165,10 @@ void WorldSession::handleRemoveVehiclePassenger([[maybe_unused]] WorldPacket& re
     if (auto seat = vehicle->getSeatForPassenger(passengerUnit))
         if (seat->isEjectable())
             passengerUnit->callExitVehicle();
-#endif
 }
 
 void WorldSession::handleLeaveVehicle(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING > TBC
     if (Vehicle* vehicle = GetPlayer()->getVehicle())
     {
         if (WDB::Structures::VehicleSeatEntry const* seat = vehicle->getSeatForPassenger(GetPlayer()))
@@ -195,12 +177,10 @@ void WorldSession::handleLeaveVehicle(WorldPacket& /*recvPacket*/)
                 GetPlayer()->callExitVehicle();
         }
     }
-#endif
 }
 
-void WorldSession::handleEnterVehicle([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleEnterVehicle(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgPlayerVehicleEnter srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -216,5 +196,4 @@ void WorldSession::handleEnterVehicle([[maybe_unused]] WorldPacket& recvPacket)
         return;
 
     _player->callEnterVehicle(unit);
-#endif
 }

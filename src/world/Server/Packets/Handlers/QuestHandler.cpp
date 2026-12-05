@@ -48,9 +48,11 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-#if VERSION_STRING < Cata
-std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperties const* qst)
+std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestProperties const* qst)
 {
+    // the 3.x layout holds more fields than the ones of 1.x and 2.x
+    const bool wotlkLayout = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+
     // 2048 bytes should be more than enough. The fields cost ~200 bytes.
     // better to allocate more at startup than have to realloc the buffer later on.
 
@@ -61,9 +63,8 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
     *data << uint32_t(qst->id);                                       // Quest ID
     *data << uint32_t(2);                                             // Unknown, always seems to be 2
 
-#if VERSION_STRING > TBC
-    *data << int32_t(qst->questlevel);                                // Quest level
-#endif
+    if (wotlkLayout)
+        *data << int32_t(qst->questlevel);                                // Quest level
 
     *data << uint32_t(qst->min_level);                                // Quest required level
 
@@ -83,37 +84,40 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
     *data << uint32_t(0);                                             // Unknown (always 0)
 
     *data << uint32_t(qst->next_quest_id);                            // Next Quest ID
-#if VERSION_STRING > TBC
-    *data << uint32_t(0);                                             // Column id +1 from QuestXp.dbc, entry is quest level
+    if (wotlkLayout)
+    {
+        *data << uint32_t(0);                                             // Column id +1 from QuestXp.dbc, entry is quest level
 
-    *data << uint32_t(sQuestMgr.GenerateRewardMoney(_player, qst));   // Copper reward
-    *data << uint32_t(qst->reward_money < 0 ? -qst->reward_money : 0);    // Required Money
+        *data << uint32_t(sQuestMgr.GenerateRewardMoney(_player, qst));   // Copper reward
+        *data << uint32_t(qst->reward_money < 0 ? -qst->reward_money : 0);    // Required Money
 
-    *data << uint32_t(qst->reward_spell);                             // Spell added to spellbook upon completion
-    *data << uint32_t(qst->effect_on_player);                         // Spell casted on player upon completion
+        *data << uint32_t(qst->reward_spell);                             // Spell added to spellbook upon completion
+        *data << uint32_t(qst->effect_on_player);                         // Spell casted on player upon completion
 
-    *data << uint32_t(qst->bonushonor);                               // 2.3.0 - bonus honor
-    *data << float(0);                                                // 3.3.0 - some multiplier for honor
-    *data << uint32_t(qst->srcitem);                                  // Item given at the start of a quest (srcitem)
-    *data << uint32_t(qst->quest_flags);                              // Quest Flags
-    *data << qst->rewardtitleid;                                      // 2.4.0 unk
-    *data << uint32_t(0);                                             // playerkillcount
-    *data << qst->rewardtalents;
-    *data << uint32_t(0);                                             // 3.3.0 Unknown
-    *data << uint32_t(0);                                             // 3.3.0 Unknown
-#else
-    *data << uint32_t(sQuestMgr.GenerateRewardMoney(_player, qst));   // Copper reward
-    *data << uint32_t(qst->reward_money < 0 ? -qst->reward_money : 0);    // Required Money
+        *data << uint32_t(qst->bonushonor);                               // 2.3.0 - bonus honor
+        *data << float(0);                                                // 3.3.0 - some multiplier for honor
+        *data << uint32_t(qst->srcitem);                                  // Item given at the start of a quest (srcitem)
+        *data << uint32_t(qst->quest_flags);                              // Quest Flags
+        *data << qst->rewardtitleid;                                      // 2.4.0 unk
+        *data << uint32_t(0);                                             // playerkillcount
+        *data << qst->rewardtalents;
+        *data << uint32_t(0);                                             // 3.3.0 Unknown
+        *data << uint32_t(0);                                             // 3.3.0 Unknown
+    }
+    else
+    {
+        *data << uint32_t(sQuestMgr.GenerateRewardMoney(_player, qst));   // Copper reward
+        *data << uint32_t(qst->reward_money < 0 ? -qst->reward_money : 0);    // Required Money
 
-    *data << uint32_t(qst->effect_on_player);                         // Spell casted on player upon completion
-    *data << uint32_t(qst->reward_spell);                             // Spell added to spellbook upon completion
+        *data << uint32_t(qst->effect_on_player);                         // Spell casted on player upon completion
+        *data << uint32_t(qst->reward_spell);                             // Spell added to spellbook upon completion
 
-    *data << uint32_t(qst->bonushonor);                               // 2.3.0 - bonus honor
+        *data << uint32_t(qst->bonushonor);                               // 2.3.0 - bonus honor
 
-    *data << uint32_t(qst->srcitem);                                  // Item given at the start of a quest (srcitem)
-    *data << uint32_t(qst->quest_flags);                              // Quest Flags
-    *data << qst->rewardtitleid;                                      // 2.4.0 unk
-#endif
+        *data << uint32_t(qst->srcitem);                                  // Item given at the start of a quest (srcitem)
+        *data << uint32_t(qst->quest_flags);                              // Quest Flags
+        *data << qst->rewardtitleid;                                      // 2.4.0 unk
+    }
 
     // (loop 4 times)
     for (i = 0; i < 4; ++i)
@@ -129,17 +133,18 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
         *data << qst->reward_choiceitemcount[i];    // Choice Reward Item Count [i]
     }
 
-#if VERSION_STRING > TBC
-    // (loop 5 times) - these 3 loops are here to allow displaying rep rewards in client (not handled in core yet)
-    for (i = 0; i < 5; ++i)
-        *data << uint32_t(qst->reward_repfaction[i]); // reward factions ids
+    if (wotlkLayout)
+    {
+        // (loop 5 times) - these 3 loops are here to allow displaying rep rewards in client (not handled in core yet)
+        for (i = 0; i < 5; ++i)
+            *data << uint32_t(qst->reward_repfaction[i]); // reward factions ids
 
-    for (i = 0; i < 5; ++i)
-        *data << uint32_t(0);                         // column index in QuestFactionReward.dbc but use unknown
+        for (i = 0; i < 5; ++i)
+            *data << uint32_t(0);                         // column index in QuestFactionReward.dbc but use unknown
 
-    for (i = 0; i < 5; ++i)                         // Unknown
-        *data << uint32_t(0);
-#endif
+        for (i = 0; i < 5; ++i)                         // Unknown
+            *data << uint32_t(0);
+    }
 
     *data << qst->point_mapid;
     *data << qst->point_x;
@@ -152,9 +157,8 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
         *data << lci->objectives;
         *data << lci->details;
         *data << lci->endText;
-#if VERSION_STRING > TBC
-        *data << uint8_t(0);
-#endif
+        if (wotlkLayout)
+            *data << uint8_t(0);
     }
     else
     {
@@ -162,31 +166,34 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
         *data << qst->objectives;                   // Objectives / description
         *data << qst->details;                      // Details
         *data << qst->endtext;                      // Subdescription
-#if VERSION_STRING > TBC
-        *data << uint8_t(0);                          // most 3.3.0 quests i seen have something like "Return to NPCNAME"
-#endif
+        if (wotlkLayout)
+            *data << uint8_t(0);                          // most 3.3.0 quests i seen have something like "Return to NPCNAME"
     }
 
     for (i = 0; i < 4; ++i)
     {
         *data << qst->required_mob_or_go[i];              // Kill mob entry ID [i]
         *data << qst->required_mob_or_go_count[i];         // Kill mob count [i]
-#if VERSION_STRING > TBC
-        *data << uint32_t(0);                         // Unknown
-        *data << uint32_t(0);                         // 3.3.0 Unknown
-#else
-        *data << qst->required_item[i];             // Collect item [i]
-        *data << qst->required_itemcount[i];        // Collect item count [i]
-#endif
+        if (wotlkLayout)
+        {
+            *data << uint32_t(0);                         // Unknown
+            *data << uint32_t(0);                         // 3.3.0 Unknown
+        }
+        else
+        {
+            *data << qst->required_item[i];             // Collect item [i]
+            *data << qst->required_itemcount[i];        // Collect item count [i]
+        }
     }
 
-#if VERSION_STRING > TBC
-    for (i = 0; i < MAX_REQUIRED_QUEST_ITEM; ++i)
+    if (wotlkLayout)
     {
-        *data << qst->required_item[i];             // Collect item [i]
-        *data << qst->required_itemcount[i];        // Collect item count [i]
+        for (i = 0; i < MAX_REQUIRED_QUEST_ITEM; ++i)
+        {
+            *data << qst->required_item[i];             // Collect item [i]
+            *data << qst->required_itemcount[i];        // Collect item count [i]
+        }
     }
-#endif
 
     if (lci != nullptr)
     {
@@ -205,8 +212,8 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
 
     return data;
 }
-#elif VERSION_STRING == Cata
-std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperties const* qst)
+
+std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseCata(QuestProperties const* qst)
 {
     auto data = std::make_unique<WorldPacket>(SMSG_QUEST_QUERY_RESPONSE, 100);
     MySQLStructure::LocalesQuest const* lci = (language > 0) ? sMySQLStore.getLocalizedQuest(qst->id, language) : nullptr;
@@ -342,8 +349,8 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
 
     return data;
 }
-#elif VERSION_STRING >= WoD
-std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperties const* qst)
+
+std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseModern(QuestProperties const* qst)
 {
     MySQLStructure::LocalesQuest const* lci = (language > 0) ? sMySQLStore.getLocalizedQuest(qst->id, language) : nullptr;
     const bool hiddenReward = qst->HasFlag(QUEST_FLAGS_HIDDEN_REWARDS);
@@ -412,7 +419,7 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
     SmsgQueryQuestInfoResponse managedPacket(std::move(input));
     return buildPacket(managedPacket);
 }
-#else
+
 namespace
 {
     struct QuestQueryObjective
@@ -487,7 +494,7 @@ namespace
     }
 }
 
-std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperties const* qst)
+std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseMop(QuestProperties const* qst)
 {
     auto data = std::make_unique<WorldPacket>(SMSG_QUEST_QUERY_RESPONSE, 400);
     MySQLStructure::LocalesQuest const* lci = (language > 0) ? sMySQLStore.getLocalizedQuest(qst->id, language) : nullptr;
@@ -635,7 +642,17 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperti
 
     return data;
 }
-#endif
+
+std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponse(QuestProperties const* qst)
+{
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+        return buildQuestQueryResponseModern(qst);
+    if (WoW::isServerExpansion(WoW::Expansion::_Mop))
+        return buildQuestQueryResponseMop(qst);
+    if (WoW::isServerExpansion(WoW::Expansion::_Cata))
+        return buildQuestQueryResponseCata(qst);
+    return buildQuestQueryResponseLegacy(qst);
+}
 
 void WorldSession::handleQuestPushResultOpcode(WorldPacket& recvPacket)
 {
@@ -686,9 +703,8 @@ void WorldSession::handleQuestQueryOpcode(WorldPacket& recvPacket)
 }
 
 
-void WorldSession::handleQuestPOIQueryOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleQuestPOIQueryOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING > TBC
     CmsgQuestPoiQuery srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -704,12 +720,10 @@ void WorldSession::handleQuestPOIQueryOpcode([[maybe_unused]] WorldPacket& recvP
 
     SmsgQuestPoiQueryResponse managedPacket(srlPacket.questCount, srlPacket.questIds);
     sendManagedPacket(managedPacket);
-#endif
 }
 
-void WorldSession::handleQuestNpcQueryOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleQuestNpcQueryOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Mop
     CmsgQuestNpcQuery srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -736,7 +750,6 @@ void WorldSession::handleQuestNpcQueryOpcode([[maybe_unused]] WorldPacket& recvP
 
     SmsgQuestNpcQueryResponse responsePacket(std::move(quests));
     sendManagedPacket(responsePacket);
-#endif
 }
 
 void WorldSession::handleQuestgiverCancelOpcode(WorldPacket& /*recvPacket*/)
@@ -819,11 +832,7 @@ void WorldSession::handleQuestgiverStatusQueryOpcode(WorldPacket& recvPacket)
         return;
     }
 
-#if VERSION_STRING < Cata
-    const auto questStatus = static_cast<uint8_t>(sQuestMgr.CalcStatus(qst_giver, _player));
-#else
     const auto questStatus = sQuestMgr.CalcStatus(qst_giver, _player);
-#endif
 
     SmsgQuestgiverStatus managedPacket(srlPacket.questGiverGuid.getRawGuid(), questStatus);
     sendManagedPacket(managedPacket);

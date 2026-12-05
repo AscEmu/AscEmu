@@ -25,13 +25,11 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Creatures/Creature.h"
 #include "Storage/MySQLDataStore.hpp"
 
-#if VERSION_STRING >= Cata
 #include "Server/Packets/CmsgRequestRatedBgInfo.h"
 #include "Server/Packets/SmsgPvpOptionsEnabled.h"
 #include "Server/Packets/SmsgRatedBgInfo.h"
 #include "Server/Packets/SmsgRatedBgStats.h"
 #include "Server/Packets/SmsgRequestPvpRewardsResponse.h"
-#endif
 
 using namespace AscEmu::Packets;
 
@@ -53,27 +51,12 @@ void WorldSession::handleInspectHonorStatsOpcode(WorldPacket& recvPacket)
     if (player == nullptr)
         return;
 
-    uint8_t honorCurrency = 0;
-
-#if VERSION_STRING > Classic
-#if VERSION_STRING < Cata
-    honorCurrency = static_cast<uint8_t>(player->getHonorCurrency());
-#endif
-#endif
-
+    // a field the client version lacks reads as 0
+    const auto honorCurrency = static_cast<uint8_t>(player->getHonorCurrency());
     const uint32_t lifetimeKills = player->getLifetimeHonorableKills();
-
-    uint32_t kills = 0;
-    uint32_t todayContrib = 0;
-    uint32_t yesterdayContrib = 0;
-
-#if VERSION_STRING != Classic
-    kills = player->getFieldKills();
-#if VERSION_STRING < Cata
-    todayContrib = player->getContributionToday();
-    yesterdayContrib = player->getContributionYesterday();
-#endif
-#endif
+    const uint32_t kills = player->getFieldKills();
+    const uint32_t todayContrib = player->getContributionToday();
+    const uint32_t yesterdayContrib = player->getContributionYesterday();
 
     MsgInspectHonorStats sendPacket(player->getGuid(), honorCurrency, kills, todayContrib, yesterdayContrib, lifetimeKills);
     sendManagedPacket(sendPacket);
@@ -336,9 +319,8 @@ void WorldSession::sendBattlegroundList(Creature* creature, uint32_t mapId)
     sBattlegroundManager.handleBattlegroundListPacket(guid, this, battlegroundType);
 }
 
-void WorldSession::handleRequestRatedBgInfoOpcode([[maybe_unused]] WorldPacket& recvPacket)
+void WorldSession::handleRequestRatedBgInfoOpcode(WorldPacket& recvPacket)
 {
-#if VERSION_STRING >= Cata
     CmsgRequestRatedBgInfo srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
         return;
@@ -347,22 +329,18 @@ void WorldSession::handleRequestRatedBgInfoOpcode([[maybe_unused]] WorldPacket& 
 
     SmsgRatedBgInfo managedPacket(0);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleRequestRatedBgStatsOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_REQUEST_RATED_BG_STATS received.");
 
     SmsgRatedBgStats managedPacket(3);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleRequestPvPRewardsOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_REQUEST_RATED_BG_STATS received.");
 
     // 8.x+ clients get no answer
@@ -371,16 +349,13 @@ void WorldSession::handleRequestPvPRewardsOpcode(WorldPacket& /*recvPacket*/)
 
     SmsgRequestPvpRewardsResponse managedPacket(0, 0, 0, 0, 0, 0);
     sendManagedPacket(managedPacket);
-#endif
 }
 
 void WorldSession::handleRequestPvpOptionsOpcode(WorldPacket& /*recvPacket*/)
 {
-#if VERSION_STRING >= Cata
     sLogger.debugOpcode("Received CMSG_REQUEST_RATED_BG_STATS received.");
 
     SmsgPvpOptionsEnabled managedPacket(true, true, true);
     sendManagedPacket(managedPacket);
-#endif
 }
 
