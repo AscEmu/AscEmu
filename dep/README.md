@@ -24,7 +24,7 @@
 
 ## Folder: zlib
 - Web: http://www.zlib.net
-- Version: 1.3.2 (2026/02/17)
+- Version: 1.4 (2026/11/05)
 
 ## Folder: lualib
 - Web: https://www.lua.org
