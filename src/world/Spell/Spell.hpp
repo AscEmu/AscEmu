@@ -42,8 +42,8 @@ struct CreatureProperties;
 class GameObject;
 class Spell;
 
-typedef void(Spell::*pSpellEffect)(uint8_t effectIndex);
-typedef void(Spell::*pSpellTarget)(uint32_t i, uint32_t j);
+typedef void (Spell::*pSpellEffect)(uint8_t effectIndex);
+typedef void (Spell::*pSpellTarget)(uint32_t i, uint32_t j);
 
 #define GO_FISHING_BOBBER 35591
 
@@ -53,7 +53,7 @@ class SERVER_DECL Spell
 {
 public:
     Spell(Object* _caster, SpellInfo const* _spellInfo, bool _triggered, Aura* _aura);
-    ~Spell();
+    virtual ~Spell();
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Main control flow
@@ -67,7 +67,7 @@ public:
     // Handles missed targets and effects
     void handleMissedTarget(SpellTargetMod const missedTarget);
     void handleMissedEffect(SpellTargetMod const missedTarget, bool reCheckTarget = false);
-    // Finishes the casted spell
+    // Finishes the cast spell
     void finish(bool successful = true);
 
     // Update spell state based on time difference
@@ -324,8 +324,8 @@ private:
     int32_t m_duration = 0;
     bool isDurationSet = false;
 
-    float_t m_effectRadius[MAX_SPELL_EFFECTS] = { 0.0f };
-    bool m_isEffectRadiusSet[MAX_SPELL_EFFECTS] = { false };
+    float_t m_effectRadius[MAX_SPELL_EFFECTS] = {0.0f};
+    bool m_isEffectRadiusSet[MAX_SPELL_EFFECTS] = {false};
 
     // Spell proc
     DamageInfo m_casterDamageInfo = DamageInfo();
@@ -352,7 +352,7 @@ private:
     std::map<AuraEffectModifier const*, bool> m_usedModifiers;
 
     SpellState m_spellState = SPELL_STATE_NULL;
-    bool m_executingEffects = false;                // castMe is applying the effects to the targets
+    bool m_executingEffects = false; // castMe is applying the effects to the targets
     SpellCastResult cancastresult = SPELL_CAST_SUCCESS;
 
     bool m_triggeredSpell = false;

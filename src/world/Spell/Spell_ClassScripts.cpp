@@ -37,9 +37,9 @@
 class FirestarterTalent : public Spell
 {
 public:
-    FirestarterTalent(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    FirestarterTalent(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new FirestarterTalent(Caster, info, triggered, aur); }
+    static Spell* Create(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) { return new FirestarterTalent(Caster, info, triggered, aur); }
 
     void DoAfterHandleEffect(Unit* target, uint32_t /*i*/) override
     {
@@ -77,41 +77,39 @@ public:
 class FireNova : public Spell
 {
 public:
-    FireNova(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    FireNova(Object* caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new FireNova(Caster, info, triggered, aur); }
+    static Spell* Create(Object* caster, SpellInfo* info, bool triggered, Aura* aur) { return new FireNova(caster, info, triggered, aur); }
 
-    bool HasFireTotem = false;
-    SpellCastResult canCast(const bool tolerate, uint32_t* parameter1, uint32_t* parameter2)
+    SpellCastResult canCast(const bool tolerate, uint32_t* parameter1, uint32_t* parameter2) override
     {
         auto result = Spell::canCast(tolerate, parameter1, parameter2);
 
-#if VERSION_STRING >= WotLK
-        if (result == SPELL_CAST_SUCCESS)
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && result == SPELL_CAST_SUCCESS)
         {
-            if (u_caster)
+            if (u_caster != nullptr)
             {
-                auto* totem = u_caster->getTotem(SUMMON_SLOT_TOTEM_FIRE);
-                if (totem != nullptr)
+                if (auto* const totem = u_caster->getTotem(SUMMON_SLOT_TOTEM_FIRE); totem != nullptr)
                 {
                     CastSpell(totem);
                 }
                 else
                 {
-                    *parameter1 = SPELL_EXTRA_ERROR_MUST_HAVE_FIRE_TOTEM;
+                    if (parameter1 != nullptr)
+                        *parameter1 = SPELL_EXTRA_ERROR_MUST_HAVE_FIRE_TOTEM;
+
                     result = SPELL_FAILED_CUSTOM_ERROR;
                 }
             }
         }
-#endif
+
         return result;
     }
 
     void CastSpell(Unit* totem)
     {
-        uint32_t fireNovaSpells = Spell::getSpellInfo()->getId();
-        //Cast spell. NOTICE All ranks are linked with a extra spell in HackFixes.cpp
-        totem->castSpellLoc(totem->GetPosition(), sSpellMgr.getSpellInfo(fireNovaSpells), true);
+        // All ranks are linked with an extra damage spell in HackFixes.cpp
+        totem->castSpellLoc(totem->GetPosition(), getSpellInfo(), true);
     }
 };
 
@@ -120,9 +118,9 @@ public:
 class DispersionSpell : public Spell
 {
 public:
-    DispersionSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    DispersionSpell(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new DispersionSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) { return new DispersionSpell(Caster, info, triggered, aur); }
 
     void DoAfterHandleEffect(Unit* target, uint32_t /*i*/)
     {
@@ -275,9 +273,9 @@ public:
 class DeathCoilSpell : public Spell
 {
 public:
-    DeathCoilSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    DeathCoilSpell(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new DeathCoilSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) { return new DeathCoilSpell(Caster, info, triggered, aur); }
 
     SpellCastResult canCast(const bool tolerate, uint32_t* parameter1, uint32_t* parameter2)
     {
@@ -301,9 +299,9 @@ public:
 class RuneStrileSpell : public Spell
 {
 public:
-    RuneStrileSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    RuneStrileSpell(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new RuneStrileSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* Caster, SpellInfo* info, bool triggered, Aura* aur) { return new RuneStrileSpell(Caster, info, triggered, aur); }
 
     void DoAfterHandleEffect(Unit* /*target*/, uint32_t /*i*/)
     {
@@ -315,27 +313,36 @@ public:
 class BloodwormSpell : public Spell
 {
 public:
-    BloodwormSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    BloodwormSpell(Object* caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new BloodwormSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* caster, SpellInfo* info, bool triggered, Aura* aur) { return new BloodwormSpell(caster, info, triggered, aur); }
 
-    int32_t DoCalculateEffect(uint32_t /*i*/, Unit* /*target*/, int32_t /*value*/)
+    int32_t DoCalculateEffect(uint32_t i, Unit* /*target*/, int32_t value) override
     {
-        return 2 + Util::getRandomUInt(2);
+        // In WotLK, Bloodworms spawns 2-4 worms per proc; from Cataclysm onward (Blood Parasite), it spawns 1 (DBC default)
+        if (i == 0 && !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            return static_cast<int32_t>(2u + Util::getRandomUInt(2));
+
+        return value;
     }
 };
 
 class VampiricBloodSpell : public Spell
 {
 public:
-    VampiricBloodSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    VampiricBloodSpell(Object* caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new VampiricBloodSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* caster, SpellInfo* info, bool triggered, Aura* aur) { return new VampiricBloodSpell(caster, info, triggered, aur); }
 
     int32_t DoCalculateEffect(uint32_t i, Unit* /*target*/, int32_t value) override
     {
-        if (i == 1 && p_caster != NULL)
-            value = p_caster->getMaxHealth() * (getSpellInfo()->getEffectBasePoints(static_cast<uint8_t>(i)) + 1) / 100;
+        // In WotLK, Effect 1 is flat SPELL_AURA_MOD_INCREASE_HEALTH calculated from max HP;
+        // from Cataclysm onward, it uses percentage-based SPELL_AURA_MOD_INCREASE_HEALTH_PERCENT directly
+        if (i == 1 && u_caster != nullptr && !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        {
+            const int64_t pct = static_cast<int64_t>(getSpellInfo()->getEffectBasePoints(static_cast<uint8_t>(i))) + 1;
+            value = static_cast<int32_t>(static_cast<int64_t>(u_caster->getMaxHealth()) * pct / 100);
+        }
 
         return value;
     }
@@ -344,73 +351,77 @@ public:
 class HeartStrikeSpell : public Spell
 {
 public:
-    HeartStrikeSpell(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) : Spell(Caster, info, triggered, aur) {}
+    HeartStrikeSpell(Object* caster, SpellInfo* info, bool triggered, Aura* aur) : Spell(caster, info, triggered, aur) {}
 
-    static Spell* Create(Object* Caster, SpellInfo *info, bool triggered, Aura* aur) { return new HeartStrikeSpell(Caster, info, triggered, aur); }
+    static Spell* Create(Object* caster, SpellInfo* info, bool triggered, Aura* aur) { return new HeartStrikeSpell(caster, info, triggered, aur); }
 
-    void DoAfterHandleEffect(Unit* target, uint32_t i)
+protected:
+    void DoAfterHandleEffect(Unit* target, uint32_t i) override
     {
-        if (p_caster == NULL || i != 1)
+        if (p_caster == nullptr || target == nullptr || i != 1)
             return;
 
-        uint32_t suddenDoom[] =
+        // Sudden Doom (WotLK talent): Heart Strike has a chance to trigger a free Death Coil
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            return;
+
+        std::array<uint32_t, 4> suddenDoomRanks =
         {
-            // SPELL_HASH_SUDDEN_DOOM
-            49018,
-            49529,
-            49530,
+            49018, // Rank 1
+            49529, // Rank 2
+            49530, // Rank 3
             0
         };
 
-        Aura* aur = p_caster->getAuraWithId(suddenDoom);
-        if (aur == NULL)
+        const auto* const aur = p_caster->getAuraWithId(suddenDoomRanks.data());
+        if (aur == nullptr)
             return;
 
         if (!Util::checkChance(aur->getSpellInfo()->getProcChance()))
             return;
 
-        p_caster->castSpell(target, 47632, false);
+        constexpr uint32_t SPELL_DEATH_COIL_TRIGGERED = 47632;
+        p_caster->castSpell(target, SPELL_DEATH_COIL_TRIGGERED, true);
     }
 };
 
 void SpellMgr::setupSpellClassScripts()
 {
+    const auto addSpells = [this](auto creator, std::initializer_list<uint32_t> spellIds)
+    {
+        for (const uint32_t spellId : spellIds)
+            addSpellById(spellId, creator);
+    };
+
+    const bool isAtLeastTbc = WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC);
+    const bool isWotlk = WoW::isServerExpansion(WoW::Expansion::_WotLK);
+    const bool isBeforeCata = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
+    const bool isBeforeLegion = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion);
+    const bool isBeforeShadowlands = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands);
+
     //////////////////////////////////////////////////////////////////////////////////////////
     // Mage
-    addSpellById(2120, FirestarterTalent::Create);      // Rank 1
-#if VERSION_STRING < Cata
-    addSpellById(2121, FirestarterTalent::Create);      // Rank 2
-    addSpellById(8422, FirestarterTalent::Create);      // Rank 3
-    addSpellById(8423, FirestarterTalent::Create);      // Rank 4
-    addSpellById(10215, FirestarterTalent::Create);     // Rank 5
-    addSpellById(10216, FirestarterTalent::Create);     // Rank 6
-#if VERSION_STRING >= TBC
-    addSpellById(27086, FirestarterTalent::Create);     // Rank 7
-#if VERSION_STRING == WotLK
-    addSpellById(42925, FirestarterTalent::Create);     // Rank 8
-    addSpellById(42926, FirestarterTalent::Create);     // Rank 9
-#endif
-#endif
-#endif
-    addSpellById(5143, MissileBarrage::Create);         // Rank 1
-#if VERSION_STRING < Cata
-    addSpellById(5144, MissileBarrage::Create);         // Rank 2
-    addSpellById(5145, MissileBarrage::Create);         // Rank 3
-    addSpellById(8416, MissileBarrage::Create);         // Rank 4
-    addSpellById(8417, MissileBarrage::Create);         // Rank 5
-    addSpellById(10211, MissileBarrage::Create);        // Rank 6
-    addSpellById(10212, MissileBarrage::Create);        // Rank 7
-    addSpellById(25345, MissileBarrage::Create);        // Rank 8
-    addSpellById(27075, MissileBarrage::Create);        // Rank 9
-#if VERSION_STRING >= TBC
-    addSpellById(38699, MissileBarrage::Create);        // Rank 10
-    addSpellById(38704, MissileBarrage::Create);        // Rank 11
-#if VERSION_STRING == WotLK
-    addSpellById(42843, MissileBarrage::Create);        // Rank 12
-    addSpellById(42846, MissileBarrage::Create);        // Rank 13
-#endif
-#endif
-#endif
+    addSpellById(2120, FirestarterTalent::Create); // Rank 1
+
+    if (isBeforeCata)
+    {
+        addSpells(&FirestarterTalent::Create, {2121, 8422, 8423, 10215, 10216}); // Ranks 2-6
+        if (isAtLeastTbc)
+            addSpellById(27086, &FirestarterTalent::Create); // Rank 7
+        if (isWotlk)
+            addSpells(&FirestarterTalent::Create, {42925, 42926}); // Ranks 8-9
+    }
+
+    addSpellById(5143, MissileBarrage::Create); // Rank 1
+
+    if (isBeforeCata)
+    {
+        addSpells(&MissileBarrage::Create, {5144, 5145, 8416, 8417, 10211, 10212, 25345, 27075}); // Ranks 2-9
+        if (isAtLeastTbc)
+            addSpells(&MissileBarrage::Create, {38699, 38704}); // Ranks 10-11
+        if (isWotlk)
+            addSpells(&MissileBarrage::Create, {42843, 42846}); // Ranks 12-13
+    }
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Warrior
@@ -420,23 +431,16 @@ void SpellMgr::setupSpellClassScripts()
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Shaman
-#if VERSION_STRING < Shadowlands
-    addSpellById(1535, FireNova::Create);   // Rank 1
-#endif
-#if VERSION_STRING < Cata
-    addSpellById(8498, FireNova::Create);   // Rank 2
-    addSpellById(8499, FireNova::Create);   // Rank 3
-    addSpellById(11314, FireNova::Create);  // Rank 4
-    addSpellById(11315, FireNova::Create);  // Rank 5
-#if VERSION_STRING >= TBC
-    addSpellById(25546, FireNova::Create);  // Rank 6
-    addSpellById(25547, FireNova::Create);  // Rank 7
-#if VERSION_STRING == WotLK
-    addSpellById(61649, FireNova::Create);  // Rank 8
-    addSpellById(61657, FireNova::Create);  // Rank 9
-#endif
-#endif
-#endif
+    if (isBeforeShadowlands)
+        addSpellById(1535, &FireNova::Create); // Rank 1
+    if (isBeforeCata)
+    {
+        addSpells(&FireNova::Create, {8498, 8499, 11314, 11315}); // Ranks 2-5
+        if (isAtLeastTbc)
+            addSpells(&FireNova::Create, {25546, 25547}); // Ranks 6-7
+        if (isWotlk)
+            addSpells(&FireNova::Create, {61649, 61657}); // Ranks 8-9
+    }
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Priest
@@ -449,52 +453,25 @@ void SpellMgr::setupSpellClassScripts()
     //////////////////////////////////////////////////////////////////////////////////////////
     // DeathKnight
     addSpellById(55078, &BloodPlagueSpell::Create);
-#if VERSION_STRING < Legion
-    addSpellById(45477, &IcyTouchSpell::Create);
-#endif
     addSpellById(55095, &FrostFeverSpell::Create);
-
-#if VERSION_STRING < Legion
-    addSpellById(48721, &BloodBoilSpell::Create);           // Rank 1
-#endif
-#if VERSION_STRING == WotLK
-    addSpellById(49939, &BloodBoilSpell::Create);           // Rank 2
-    addSpellById(49940, &BloodBoilSpell::Create);           // Rank 3
-    addSpellById(49941, &BloodBoilSpell::Create);           // Rank 4
-#endif
-    addSpellById(45902, &BloodStrikeSpell::Create);         // Rank 1
-#if VERSION_STRING == WotLK
-    addSpellById(49926, &BloodStrikeSpell::Create);         // Rank 2
-    addSpellById(49927, &BloodStrikeSpell::Create);         // Rank 3
-    addSpellById(49928, &BloodStrikeSpell::Create);         // Rank 4
-    addSpellById(49929, &BloodStrikeSpell::Create);         // Rank 5
-    addSpellById(49930, &BloodStrikeSpell::Create);         // Rank 6
-#endif
-    addSpellById(47541, &DeathCoilSpell::Create);           // Rank 1
-#if VERSION_STRING == WotLK
-    addSpellById(49892, &DeathCoilSpell::Create);           // Rank 2
-    addSpellById(49893, &DeathCoilSpell::Create);           // Rank 3
-    addSpellById(49894, &DeathCoilSpell::Create);           // Rank 4
-    addSpellById(49895, &DeathCoilSpell::Create);           // Rank 5
-#endif
-#if VERSION_STRING < Legion
-    addSpellById(56815, &RuneStrileSpell::Create);
-#endif
-
-#if VERSION_STRING < Legion
-    addSpellById(50452, &BloodwormSpell::Create);
-#endif
-
+    addSpellById(45902, &BloodStrikeSpell::Create); // Rank 1
+    addSpellById(47541, &DeathCoilSpell::Create); // Rank 1
     addSpellById(55233, &VampiricBloodSpell::Create);
 
-#if VERSION_STRING < Legion
-    addSpellById(55050, &HeartStrikeSpell::Create);         // Rank 1
-#endif
-#if VERSION_STRING == WotLK
-    addSpellById(55258, &HeartStrikeSpell::Create);         // Rank 2
-    addSpellById(55259, &HeartStrikeSpell::Create);         // Rank 3
-    addSpellById(55260, &HeartStrikeSpell::Create);         // Rank 4
-    addSpellById(55261, &HeartStrikeSpell::Create);         // Rank 5
-    addSpellById(55262, &HeartStrikeSpell::Create);         // Rank 6
- #endif
+    if (isBeforeLegion)
+    {
+        addSpellById(45477, &IcyTouchSpell::Create);
+        addSpellById(48721, &BloodBoilSpell::Create); // Rank 1
+        addSpellById(56815, &RuneStrileSpell::Create);
+        addSpellById(50452, &BloodwormSpell::Create);
+        addSpellById(55050, &HeartStrikeSpell::Create); // Rank 1
+    }
+
+    if (isWotlk)
+    {
+        addSpells(&BloodBoilSpell::Create, {49939, 49940, 49941}); // Ranks 2-4
+        addSpells(&BloodStrikeSpell::Create, {49926, 49927, 49928, 49929, 49930}); // Ranks 2-6
+        addSpells(&DeathCoilSpell::Create, {49892, 49893, 49894, 49895}); // Ranks 2-5
+        addSpells(&HeartStrikeSpell::Create, {55258, 55259, 55260, 55261, 55262}); // Ranks 2-6
+    }
 }
