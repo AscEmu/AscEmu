@@ -184,7 +184,6 @@ void SpellMgr::loadSpellDataFromDatabase()
     loadSkillLineAbilityMap();
 }
 
-#if VERSION_STRING < WotLK
 void SpellMgr::calculateSpellCoefficients()
 {
     for (auto& itr : mSpellInfoMapStore)
@@ -196,7 +195,6 @@ void SpellMgr::calculateSpellCoefficients()
     // Free map completely with a swap
     CalculatedCoefficients().swap(m_calculatedCoefficients);
 }
-#endif
 
 void SpellMgr::loadSpellScripts()
 {
@@ -1121,7 +1119,6 @@ void SpellMgr::loadSkillLineAbilityMap()
     sLogger.info("SpellMgr : Loaded {} skill abilities in {} ms", count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
 }
 
-#if VERSION_STRING < Mop
 void SpellMgr::loadTalentRanks()
 {
     const auto startTime = Util::TimeNow();
@@ -1264,7 +1261,6 @@ void SpellMgr::loadTalentRanks()
 
     sLogger.info("SpellMgr : Loaded {} talent rank chains in {} ms", count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
 }
-#endif
 
 static float_t modifyCoefficientForChanneledSpell(float_t coeff, SpellInfo const* spellInfo, uint8_t effIndex)
 {
@@ -2078,7 +2074,6 @@ void SpellMgr::loadSpellRanks()
     sLogger.info("SpellMgr : Loaded {} spell rank chains from `spell_ranks` table", totalSpellRankChains);
 }
 
-#if VERSION_STRING < WotLK
 void SpellMgr::setSpellCoefficient(SpellInfo* sp)
 {
     const auto baseDuration = static_cast<float>(getDuration(sSpellDurationStore.lookupEntry(sp->getDurationIndex())));
@@ -2345,7 +2340,6 @@ void SpellMgr::setSpellCoefficient(SpellInfo* sp)
         m_calculatedCoefficients.emplace(sp->getId(), effIndex);
     }
 }
-#endif
 
 SpellInfo* SpellMgr::getMutableSpellInfo(const uint32_t spellId) const
 {

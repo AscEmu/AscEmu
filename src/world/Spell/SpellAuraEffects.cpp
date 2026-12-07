@@ -3,6 +3,8 @@ Copyright (c) 2014-2026 AscEmu Team <http://www.ascemu.org>
 This file is released under the MIT license. See README-MIT for more information.
 */
 
+#include <algorithm>
+
 #include "Spell/Spell.hpp"
 #include "SpellAura.hpp"
 #include "Spell/SpellInfo.hpp"
@@ -1028,16 +1030,20 @@ void Aura::spellAuraEffectPeriodicDamage(AuraEffectModifier* aurEff, bool apply)
     }
     else
     {
-#if VERSION_STRING < Cata
         // Prior to cata periodic timer was resetted on refresh
-        aurEff->setEffectPeriodicTimer(0);
-#endif
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            aurEff->setEffectPeriodicTimer(0);
 
-        if (m_spellInfo->custom_BGR_one_buff_on_target & SPELL_TYPE_WARLOCK_IMMOLATE)
+        if ((m_spellInfo->custom_BGR_one_buff_on_target & SPELL_TYPE_WARLOCK_IMMOLATE) != 0)
+        {
             m_target->removeAuraStateAndAuras(AURASTATE_FLAG_CONFLAGRATE);
-        //maybe poison aurastate should get triggered on other spells too ?
-        else if (m_spellInfo->custom_c_is_flags & SPELL_FLAG_IS_POISON)  //deadly poison
+        }
+
+        else if ((m_spellInfo->custom_c_is_flags & SPELL_FLAG_IS_POISON) != 0)  //deadly poison
+        {
+            // maybe poison aurastate should get triggered on other spells too ?
             m_target->removeAuraStateAndAuras(AURASTATE_FLAG_ENVENOM);
+        }
     }
 }
 
@@ -1069,7 +1075,7 @@ void Aura::spellAuraEffectPeriodicHeal(AuraEffectModifier* aurEff, bool apply)
                 heal = casterUnit->applySpellHealingBonusDone(casterUnit, getSpellInfo(), aurEff->getEffectIndex(), aurEff->getEffectFloatDamage(), false, nullptr, aurEff);
         }
 
-        if (heal <= 0)
+        if (heal <= 0.0f)
             return;
 
         aurEff->setEffectDamage(heal);
@@ -1091,10 +1097,9 @@ void Aura::spellAuraEffectPeriodicHeal(AuraEffectModifier* aurEff, bool apply)
     }
     else
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
-        aurEff->setEffectPeriodicTimer(0);
-#endif
+        // Prior to Cataclysm, the periodic timer was reset on refresh
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+            aurEff->setEffectPeriodicTimer(0);
     }
 }
 
@@ -1106,18 +1111,17 @@ void Aura::spellAuraEffectPeriodicHealPct(AuraEffectModifier* aurEff, bool apply
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cataclysm, the periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
 void Aura::spellAuraEffectPeriodicPowerPct(AuraEffectModifier* aurEff, bool apply)
 {
-    if (aurEff->getEffectMiscValue() < POWER_TYPE_MANA || aurEff->getEffectMiscValue() >= TOTAL_PLAYER_POWER_TYPES)
+    const auto powerType = aurEff->getEffectMiscValue();
+    if (powerType < POWER_TYPE_MANA || powerType >= TOTAL_PLAYER_POWER_TYPES)
         return;
 
     if (apply)
@@ -1126,41 +1130,26 @@ void Aura::spellAuraEffectPeriodicPowerPct(AuraEffectModifier* aurEff, bool appl
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cataclysm, the periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
 void Aura::spellAuraEffectPeriodicTriggerSpell(AuraEffectModifier* aurEff, bool apply)
 {
-    // Hackfixes from legacy methods
+    // Legacy hackfixes: skip periodic timer setup for broken/custom trigger spells
     switch (m_spellInfo->getId())
     {
-        case 23493:
-        case 24379:
-        {
-            Unit* caster = m_target;
-            if (caster != nullptr)
-            {
-                ///\ todo: fix this
-                //sEventMgr.AddEvent(this, &Aura::EventPeriodicHealPct, 10.0f , EVENT_AURA_PERIODIC_HEALPERC, 1000, 10, EVENT_FLAG_DO_NOT_EXECUTE_IN_WORLD_CONTEXT);
-
-                if (caster->getMaxPower(POWER_TYPE_MANA))
-                {
-                    //sEventMgr.AddEvent(this, &Aura::EventPeriodicManaPct, 10.0f, EVENT_AURA_PERIOCIC_MANA, 1000, 10, EVENT_FLAG_DO_NOT_EXECUTE_IN_WORLD_CONTEXT);
-                }
-            }
+        case 23493: // Restoration (BG powerup)
+        case 24379: // Restoration (BG powerup)
+            //\ todo: Implement 10% HP/Mana restore per second (10s) via DBC-triggered sub-spells or a SpellScript
             return;
-        }
-        case 57550: //Tirion Aggro
-        {
-            //Zyres: prevent server crash by invalid caster spells/amplitude
+        case 57550: // Tirion Aggro (invalid caster spell/amplitude)
             return;
-        }
+        default:
+            break;
     }
 
     if (apply)
@@ -1169,18 +1158,17 @@ void Aura::spellAuraEffectPeriodicTriggerSpell(AuraEffectModifier* aurEff, bool 
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cataclysm, the periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
 void Aura::spellAuraEffectPeriodicEnergize(AuraEffectModifier* aurEff, bool apply)
 {
-    if (aurEff->getEffectMiscValue() < POWER_TYPE_MANA || aurEff->getEffectMiscValue() >= TOTAL_PLAYER_POWER_TYPES)
+    const auto powerType = aurEff->getEffectMiscValue();
+    if (powerType < POWER_TYPE_MANA || powerType >= TOTAL_PLAYER_POWER_TYPES)
         return;
 
     if (apply)
@@ -1189,12 +1177,10 @@ void Aura::spellAuraEffectPeriodicEnergize(AuraEffectModifier* aurEff, bool appl
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cataclysm, the periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
@@ -1560,86 +1546,55 @@ void Aura::spellAuraEffectPeriodicLeech(AuraEffectModifier* aurEff, bool apply)
         if (casterUnit != nullptr && !aurEff->isEffectDamageStatic())
             damage = casterUnit->applySpellDamageBonusDone(casterUnit, m_target, getSpellInfo(), aurEff->getEffectIndex(), aurEff->getEffectFloatDamage(), false, nullptr, aurEff);
 
-        if (casterUnit != nullptr)
+        // Apply bonus from [Warlock] Soul Siphon (Vanilla - Cataclysm)
+        if (casterUnit != nullptr && m_target != nullptr &&
+            !WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) &&
+            casterUnit->m_soulSiphon.m_amount != 0)
         {
-#if VERSION_STRING <= Cata
-            // Hackfix from legacy method
-            // Apply bonus from [Warlock] Soul Siphon
-            if (casterUnit->m_soulSiphon.m_amount)
+            // Group distinct Affliction spell IDs by caster GUID to avoid double-counting stacked effects
+            std::unordered_map<uint64_t, std::unordered_set<uint32_t>> aurasByCaster;
+
+            for (const auto& aura : m_target->getAuraList())
             {
-                // Use std::map to prevent counting duplicate auras (stacked ones, from the same unit)
-                std::map<uint64_t, std::unique_ptr<std::set<uint32_t>>> auras;
-                std::map<uint64_t, std::unique_ptr<std::set<uint32_t>>>::iterator itx, itx2;
-                int32_t pct;
-                int32_t count = 0;
+                if (aura == nullptr || aura->getSpellInfo() == nullptr)
+                    continue;
 
-                auras.clear();
-                for (const auto& aura : m_target->getAuraList())
-                {
-                    if (aura == nullptr)
-                        continue;
+                if (aura->getSpellInfo()->getSpellFamilyName() != SPELLFAMILY_WARLOCK)
+                    continue;
 
-                    if (aura->getSpellInfo()->getSpellFamilyName() != 5)
-                        continue;
-
-                    auto _continue = false;
-                    const auto spellSkillRange = sSpellMgr.getSkillEntryRangeForSpell(aura->getSpellId());
-                    for (const auto& [_, skill_line_ability] : spellSkillRange)
+                const bool isAfflictionOnly = std::ranges::all_of(
+                    sSpellMgr.getSkillEntryRangeForSpell(aura->getSpellId()) | std::views::values,
+                    [](const auto* skillLineAbility)
                     {
-                        if (skill_line_ability->skilline != SKILL_AFFLICTION)
-                        {
-                            _continue = true;
-                            break;
-                        }
-                    }
+                        return skillLineAbility == nullptr || skillLineAbility->skilline == SKILL_AFFLICTION;
+                    });
 
-                    if (_continue)
-                        continue;
+                if (!isAfflictionOnly)
+                    continue;
 
-                    itx = auras.find(aura->getCasterGuid());
-                    if (itx == auras.end())
-                    {
-                        const auto [insertItr, _] = auras.emplace(aura->getCasterGuid(), std::make_unique<std::set<uint32_t>>());
-                        itx = insertItr;
-                    }
-
-                    const auto& ids = itx->second;
-                    if (ids->find(aura->getSpellId()) == ids->end())
-                    {
-                        ids->insert(aura->getSpellId());
-                    }
-                }
-
-                if (auras.size())
-                {
-                    itx = auras.begin();
-                    while (itx != auras.end())
-                    {
-                        itx2 = itx++;
-                        count += (int32_t)itx2->second->size();
-                    }
-                }
-
-                pct = count * casterUnit->m_soulSiphon.m_amount;
-                if (pct > casterUnit->m_soulSiphon.m_max)
-                    pct = casterUnit->m_soulSiphon.m_max;
-                damage += aurEff->getEffectFloatDamage() * pct / 100;
+                aurasByCaster[aura->getCasterGuid()].insert(aura->getSpellId());
             }
-#endif
+
+            int32_t count = 0;
+            for (const auto& spellIds : aurasByCaster | std::views::values)
+                count += static_cast<int32_t>(spellIds.size());
+
+            int32_t pct = count * casterUnit->m_soulSiphon.m_amount;
+            pct = std::min(pct, casterUnit->m_soulSiphon.m_max);
+
+            damage += aurEff->getEffectFloatDamage() * static_cast<float_t>(pct) / 100.0f;
         }
 
         aurEff->setEffectDamage(damage);
 
-        // Set periodic timer only if timer was resetted
+        // Set periodic timer only if timer was reset
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cataclysm, the periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
@@ -1703,6 +1658,9 @@ void Aura::spellAuraEffectTransform(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::spellAuraEffectPeriodicHealthFunnel(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
     if (apply)
     {
         // Get bonus damage from spell power and attack power
@@ -1714,29 +1672,29 @@ void Aura::spellAuraEffectPeriodicHealthFunnel(AuraEffectModifier* aurEff, bool 
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cata periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
+//\todo: Consolidate identical pre-Cata periodic timer setup/reset logic across spellAuraEffectPeriodic* handlers into a shared helper
 void Aura::spellAuraEffectPeriodicManaLeech(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
     if (apply)
     {
-        // Set periodic timer only if timer was resetted
+        // Set periodic timer only if timer was reset
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cata periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
@@ -1761,7 +1719,11 @@ void Aura::spellAuraEffectModSpellCritChanceSchool(AuraEffectModifier* /*aurEff*
 
 void Aura::spellAuraEffectModPowerRegen(AuraEffectModifier* aurEff, bool /*apply*/)
 {
-    if (aurEff->getEffectDamage() == 0)
+    if (aurEff == nullptr || aurEff->getEffectDamage() == 0)
+        return;
+
+    const auto owner = getOwner();
+    if (owner == nullptr)
         return;
 
     // Update only necessary powers, the rest are handled in regeneratePower
@@ -1769,28 +1731,26 @@ void Aura::spellAuraEffectModPowerRegen(AuraEffectModifier* aurEff, bool /*apply
     {
         case POWER_TYPE_MANA:
             // TODO: missing update for creatures
-            if (getPlayerOwner() == nullptr)
-                break;
-            getPlayerOwner()->updateManaRegeneration();
+            if (const auto playerOwner = getPlayerOwner())
+                playerOwner->updateManaRegeneration();
             break;
         case POWER_TYPE_RAGE:
-            if (getPlayerOwner() == nullptr)
-                break;
-            getPlayerOwner()->updateRageRegeneration();
+            if (const auto playerOwner = getPlayerOwner())
+                playerOwner->updateRageRegeneration();
             break;
         case POWER_TYPE_FOCUS:
-            getOwner()->updateFocusRegeneration();
+            owner->updateFocusRegeneration();
             break;
         case POWER_TYPE_ENERGY:
-            getOwner()->updateEnergyRegeneration();
+            owner->updateEnergyRegeneration();
             break;
-#if VERSION_STRING >= WotLK
         case POWER_TYPE_RUNIC_POWER:
-            if (getPlayerOwner() == nullptr)
-                break;
-            getPlayerOwner()->updateRunicPowerRegeneration();
+            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            {
+                if (const auto playerOwner = getPlayerOwner())
+                    playerOwner->updateRunicPowerRegeneration();
+            }
             break;
-#endif
         default:
             break;
     }
@@ -1798,18 +1758,19 @@ void Aura::spellAuraEffectModPowerRegen(AuraEffectModifier* aurEff, bool /*apply
 
 void Aura::spellAuraEffectPeriodicDamagePercent(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
     if (apply)
     {
-        // Set periodic timer only if timer was resetted
+        // Set periodic timer only if timer was reset
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cata periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
@@ -1839,7 +1800,7 @@ static void applySpellModifierToPermanentAuras(Unit* target, AuraEffectModifier 
     {
         if (aur == nullptr)
             continue;
-        // Only self casted auras
+        // Only self cast auras
         if (aur->getCasterGuid() != aurEff->getAura()->getCasterGuid())
             continue;
         if (!aur->isPassive() && aur->getMaxDuration() > 0)
@@ -1852,42 +1813,19 @@ static void applySpellModifierToPermanentAuras(Unit* target, AuraEffectModifier 
             case SPELLMOD_EFFECT_1:
             case SPELLMOD_EFFECT_2:
             case SPELLMOD_EFFECT_3:
-            {
-                uint8_t index = 0;
-                if (aurEff->getEffectMiscValue() == SPELLMOD_EFFECT_2)
-                    index = 1;
-                else if (aurEff->getEffectMiscValue() == SPELLMOD_EFFECT_3)
-                    index = 2;
-
-                auto* existingEff = aur->getModifiableAuraEffect(index);
-                if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
-                    break;
-
-                // Recalculate single effect fully with a temp spell
-                auto* const tmpSpell = sSpellMgr.newSpell(target, aur->getSpellInfo(), true, nullptr);
-                const auto recalculatedValue = tmpSpell->calculateEffect(index);
-
-                existingEff->clearAreaAuraEffectTargets();
-                existingEff->applyEffect(false);
-                existingEff->setEffectDamage(recalculatedValue * aur->getStackCount());
-                existingEff->setEffectBaseDamage(recalculatedValue);
-                existingEff->setEffectPercentModifier(tmpSpell->getEffectPctModifier(index));
-                existingEff->setEffectDamageStatic(tmpSpell->isEffectDamageStatic(index));
-                existingEff->applyEffect(true);
-
-                target->addGarbageSpell(tmpSpell);
-            } break;
-            case SPELLMOD_ALL_EFFECTS:
-            case SPELLMOD_EFFECT_BONUS:
-            {
-                // Recalculate all effects fully with a temp spell
-                auto* const tmpSpell = sSpellMgr.newSpell(target, aur->getSpellInfo(), true, nullptr);
-                for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
                 {
+                    uint8_t index = 0;
+                    if (aurEff->getEffectMiscValue() == SPELLMOD_EFFECT_2)
+                        index = 1;
+                    else if (aurEff->getEffectMiscValue() == SPELLMOD_EFFECT_3)
+                        index = 2;
+
                     auto* existingEff = aur->getModifiableAuraEffect(index);
                     if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
-                        continue;
+                        break;
 
+                    // Recalculate single effect fully with a temp spell
+                    auto* const tmpSpell = sSpellMgr.newSpell(target, aur->getSpellInfo(), true, nullptr);
                     const auto recalculatedValue = tmpSpell->calculateEffect(index);
 
                     existingEff->clearAreaAuraEffectTargets();
@@ -1897,50 +1835,73 @@ static void applySpellModifierToPermanentAuras(Unit* target, AuraEffectModifier 
                     existingEff->setEffectPercentModifier(tmpSpell->getEffectPctModifier(index));
                     existingEff->setEffectDamageStatic(tmpSpell->isEffectDamageStatic(index));
                     existingEff->applyEffect(true);
-                }
-                target->addGarbageSpell(tmpSpell);
-            } break;
+
+                    target->addGarbageSpell(tmpSpell);
+                } break;
+            case SPELLMOD_ALL_EFFECTS:
+            case SPELLMOD_EFFECT_BONUS:
+                {
+                    // Recalculate all effects fully with a temp spell
+                    auto* const tmpSpell = sSpellMgr.newSpell(target, aur->getSpellInfo(), true, nullptr);
+                    for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+                    {
+                        auto* existingEff = aur->getModifiableAuraEffect(index);
+                        if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
+                            continue;
+
+                        const auto recalculatedValue = tmpSpell->calculateEffect(index);
+
+                        existingEff->clearAreaAuraEffectTargets();
+                        existingEff->applyEffect(false);
+                        existingEff->setEffectDamage(recalculatedValue * aur->getStackCount());
+                        existingEff->setEffectBaseDamage(recalculatedValue);
+                        existingEff->setEffectPercentModifier(tmpSpell->getEffectPctModifier(index));
+                        existingEff->setEffectDamageStatic(tmpSpell->isEffectDamageStatic(index));
+                        existingEff->applyEffect(true);
+                    }
+                    target->addGarbageSpell(tmpSpell);
+                } break;
             case SPELLMOD_DAMAGE_DONE:
             case SPELLMOD_THREAT_REDUCED:
             case SPELLMOD_CRITICAL_DAMAGE:
             case SPELLMOD_PERIODIC_DAMAGE:
             case SPELLMOD_PENALTY:
-            {
-                for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
                 {
-                    auto* existingEff = aur->getModifiableAuraEffect(index);
-                    if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
-                        continue;
+                    for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+                    {
+                        auto* existingEff = aur->getModifiableAuraEffect(index);
+                        if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
+                            continue;
 
-                    existingEff->clearAreaAuraEffectTargets();
-                    existingEff->applyEffect(false);
-                    existingEff->applyEffect(true);
-                }
-            } break;
+                        existingEff->clearAreaAuraEffectTargets();
+                        existingEff->applyEffect(false);
+                        existingEff->applyEffect(true);
+                    }
+                } break;
             case SPELLMOD_CRITICAL:
-            {
-                aur->calculateCritChance();
-            } break;
-            case SPELLMOD_AMPTITUDE:
-            {
-                for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
                 {
-                    auto* existingEff = aur->getModifiableAuraEffect(index);
-                    if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
-                        continue;
+                    aur->calculateCritChance();
+                } break;
+            case SPELLMOD_AMPTITUDE:
+                {
+                    for (uint8_t index = 0; index < MAX_SPELL_EFFECTS; ++index)
+                    {
+                        auto* existingEff = aur->getModifiableAuraEffect(index);
+                        if (existingEff == nullptr || existingEff->getAuraEffectType() == SPELL_AURA_NONE)
+                            continue;
 
-                    existingEff->calculateEffectAmplitude();
-                }
-            } break;
+                        existingEff->calculateEffectAmplitude();
+                    }
+                } break;
             case SPELLMOD_RESIST_DISPEL:
-            {
-                // todo: not implemented yet
-            } break;
+                {
+                    // todo: not implemented yet
+                } break;
             default:
-            {
-                sLogger.debugAuraEffect("applySpellModifierToPermanentAuras : Unknown spell modifier type {} not handled from spell id {}",
-                    aurEff->getEffectMiscValue(), aurEff->getAura()->getSpellId());
-            } break;
+                {
+                    sLogger.debugAuraEffect("applySpellModifierToPermanentAuras : Unknown spell modifier type {} not handled from spell id {}",
+                                            aurEff->getEffectMiscValue(), aurEff->getAura()->getSpellId());
+                } break;
         }
     }
 }
@@ -2112,66 +2073,82 @@ void Aura::spellAuraEffectRetainComboPoints(AuraEffectModifier* aurEff, bool app
 
 void Aura::spellAuraEffectPeriodicPowerBurn(AuraEffectModifier* aurEff, bool apply)
 {
-    if (aurEff->getEffectMiscValue() < POWER_TYPE_MANA || aurEff->getEffectMiscValue() >= TOTAL_PLAYER_POWER_TYPES)
+    if (aurEff == nullptr)
         return;
 
-    const auto powerType = static_cast<PowerType>(aurEff->getEffectMiscValue());
-    if (getOwner()->getMaxPower(powerType) == 0)
+    const auto owner = getOwner();
+    if (owner == nullptr)
+        return;
+
+    const auto miscValue = aurEff->getEffectMiscValue();
+    if (miscValue < POWER_TYPE_MANA || miscValue >= TOTAL_PLAYER_POWER_TYPES)
         return;
 
     if (apply)
     {
-        // Set periodic timer only if timer was resetted
+        const auto powerType = static_cast<PowerType>(miscValue);
+        if (owner->getMaxPower(powerType) == 0)
+            return;
+
+        // Set periodic timer only if timer was reset
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cata periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
 void Aura::spellAuraEffectPeriodicTriggerDummy(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
     if (apply)
     {
-        // Set periodic timer only if timer was resetted
+        // Set periodic timer only if timer was reseted
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
     else
     {
+        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+        {
+            // Prior to Cata periodic timer was reset on refresh
+            aurEff->setEffectPeriodicTimer(0);
+        }
+
+        //\todo: Verify whether CallScriptedDummyAura(..., false) and debug logging on aura removal are intentional or a copy - paste remnant causing log spam
         if (!sScriptMgr.CallScriptedDummyAura(getSpellId(), aurEff->getEffectIndex(), this, false))
             sLogger.debugAuraEffect("Spell aura {} has a periodic trigger dummy effect but no handler for it.", getSpellId());
-
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
-        aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 
 void Aura::spellAuraEffectPeriodicTriggerSpellWithValue(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
     if (apply)
     {
-        const auto triggeredInfo = sSpellMgr.getSpellInfo(getSpellInfo()->getEffectTriggerSpell(aurEff->getEffectIndex()));
-        if (triggeredInfo == nullptr)
+        const auto spellInfo = getSpellInfo();
+        if (spellInfo == nullptr)
             return;
 
-        // Set periodic timer only if timer was resetted
+        const auto triggerSpellId = spellInfo->getEffectTriggerSpell(aurEff->getEffectIndex());
+        if (triggerSpellId == 0 || sSpellMgr.getSpellInfo(triggerSpellId) == nullptr)
+            return;
+
+        // Set periodic timer only if timer was reset
         if (aurEff->getEffectPeriodicTimer() == 0)
             aurEff->setEffectPeriodicTimer(aurEff->getEffectAmplitude());
     }
-    else
+    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-#if VERSION_STRING < Cata
-        // Prior to cata periodic timer was resetted on refresh
+        // Prior to Cata periodic timer was reset on refresh
         aurEff->setEffectPeriodicTimer(0);
-#endif
     }
 }
 

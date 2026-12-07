@@ -463,6 +463,7 @@ public:
         // TODO check if this is in BC
         uint8_t GetTransSeat() const { return obj_movement_info.transport_seat; }
 
+        //\todo: Move implementation to Object.cpp using static_cast instead of reinterpret_cast / C-style cast (and rename to toPlayer)
         Player* ToPlayer() { if (isPlayer()) return reinterpret_cast<Player*>(this); else return nullptr; }
         Player const* ToPlayer() const { if (isPlayer()) return (Player*)this; else return nullptr; }
         Creature* ToCreature() { if (isCreature()) return reinterpret_cast<Creature*>(this); else return nullptr; }

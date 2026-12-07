@@ -829,9 +829,9 @@ bool World::setInitialWorldSettings()
     logEntitySize();
 
     sSpellMgr.loadSpellDataFromDatabase();
-#if VERSION_STRING < WotLK
-    sSpellMgr.calculateSpellCoefficients();
-#endif
+
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        sSpellMgr.calculateSpellCoefficients();
 
     sLogger.info("World : Starting Achievement System...");
     Conditions::initializeWorldStateExpressions();

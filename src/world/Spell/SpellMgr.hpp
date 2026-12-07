@@ -68,7 +68,6 @@ typedef std::pair<SpellAreaForAreaMap::const_iterator, SpellAreaForAreaMap::cons
 // This class loads spells from Spell.dbc and stores them as SpellInfo objects
 class SERVER_DECL SpellMgr
 {
-private:
     SpellMgr();
     ~SpellMgr();
 
@@ -120,7 +119,7 @@ public:
     WDB::Structures::SkillLineAbilityEntry const* getFirstSkillEntryForSpell(uint32_t spellId, Player const* forPlayer = nullptr) const;
 
     SpellTargetConstraint const* getSpellTargetConstraintForSpell(uint32_t spellId) const;
-    
+
     // Spell area maps
     SpellAreaMapBounds getSpellAreaMapBounds(uint32_t spellId) const;
     SpellAreaForAreaMapBounds getSpellAreaForAreaMapBounds(uint32_t areaId) const;

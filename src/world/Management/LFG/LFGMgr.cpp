@@ -141,9 +141,6 @@ void LfgMgr::LoadRewards()
             otherQuestId = 0;
         }
 
-//#if VERSION_STRING < Cata
-        //WDB::Structures::LFGDungeonEntry const* dungeon = sLFGDungeonStore.lookupEntry(dungeonId);
-//#endif
         m_RewardMap.emplace(dungeonId, std::make_unique<LfgReward>(maxLevel, firstQuestId, firstMoneyVar, firstXPVar, otherQuestId, otherMoneyVar, otherXPVar));
         ++count;
     }

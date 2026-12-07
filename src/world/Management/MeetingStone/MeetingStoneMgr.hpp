@@ -21,7 +21,7 @@ This file is released under the MIT license. See README-MIT for more information
 // Verified independently for both Classic and TBC (not assumed identical): Classic's meeting
 // stones use a completely different, simpler group+area-id queueing mechanic with no per-player
 // LFG/LFM slot selection at all - it is not implemented in AscEmu. This whole system is
-// registered for TBC only (WorldSession.cpp, #if VERSION_STRING == TBC).
+// registered for TBC only (WorldSession.cpp, isServerExpansion(WoW::Expansion::_TBC)).
 static constexpr uint8_t MEETINGSTONE_MAX_LFG_SLOTS = 3;
 
 enum class MeetingStoneLfgType : uint16_t
@@ -87,6 +87,7 @@ struct MeetingStonePlayerInfo
                 return true;
         return false;
     }
+
     [[nodiscard]] bool isEmpty() const { return !isLFM() && !isLFG(); }
 
     [[nodiscard]] bool isLFG() const
@@ -133,7 +134,6 @@ struct MeetingStonePlayerInfo
 
 class MeetingStoneQueue
 {
-private:
     MeetingStoneQueue() = default;
     ~MeetingStoneQueue() = default;
 
