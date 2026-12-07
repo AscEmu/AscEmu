@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
 #include "Definitions/AuraEffects.hpp"
 #include "Definitions/PowerType.hpp"
 #include "SpellDefines.hpp"
@@ -65,7 +64,6 @@ struct SERVER_DECL SpellRankInfo
 {
     friend class SpellMgr;
 
-public:
     // Returns nullptr from the first rank in rank chain
     SpellInfo const* getPreviousSpell() const;
     // Returns nullptr from the last rank in rank chain
@@ -161,7 +159,7 @@ public:
     bool canKnowOnlySingleRank() const;
 
     int32_t calculateEffectValue(uint8_t effIndex, Unit* unitCaster = nullptr, Item* itemCaster = nullptr, SpellForcedBasePoints forcedBasePoints = SpellForcedBasePoints()) const;
-    float_t calculateEffectRadius(uint8_t effIndex, Unit* unitCaster = nullptr, Spell* spell = nullptr, Aura* aur = nullptr) const;
+    float calculateEffectRadius(uint8_t effIndex, Unit* unitCaster = nullptr, Spell* spell = nullptr, Aura* aur = nullptr) const;
 
     bool doesEffectApplyAura(uint8_t effIndex) const;
 
@@ -171,8 +169,8 @@ public:
 
     bool isTriggerSpellCastedByCaster(SpellInfo const* triggeringSpell) const;
 
-    float_t getMinRange(bool friendly = false) const;
-    float_t getMaxRange(bool friendly = false, Object* caster = nullptr, Spell* spell = nullptr) const;
+    float getMinRange(bool friendly = false) const;
+    float getMaxRange(bool friendly = false, Object* caster = nullptr, Spell* spell = nullptr) const;
 
     // Getters for spell data
     uint32_t getId() const { return Id; }
@@ -601,21 +599,21 @@ private:
 
 public:
     // DBC links
-    uint32_t SpellScalingId = 0;                              // SpellScaling.dbc
-    uint32_t SpellAuraOptionsId = 0;                          // SpellAuraOptions.dbc
-    uint32_t SpellAuraRestrictionsId = 0;                     // SpellAuraRestrictions.dbc
-    uint32_t SpellCastingRequirementsId = 0;                  // SpellCastingRequirements.dbc
-    uint32_t SpellCategoriesId = 0;                           // SpellCategories.dbc
-    uint32_t SpellClassOptionsId = 0;                         // SpellClassOptions.dbc
-    uint32_t SpellCooldownsId = 0;                            // SpellCooldowns.dbc
-    uint32_t SpellEquippedItemsId = 0;                        // SpellEquippedItems.dbc
-    uint32_t SpellInterruptsId = 0;                           // SpellInterrupts.dbc
-    uint32_t SpellLevelsId = 0;                               // SpellLevels.dbc
-    uint32_t SpellPowerId = 0;                                // SpellPower.dbc
-    uint32_t SpellReagentsId = 0;                             // SpellReagents.dbc
-    uint32_t SpellShapeshiftId = 0;                           // SpellShapeshift.dbc
-    uint32_t SpellTargetRestrictionsId = 0;                   // SpellTargetRestrictions.dbc
-    uint32_t SpellTotemsId = 0;                               // SpellTotems.dbc
+    uint32_t SpellScalingId = 0; // SpellScaling.dbc
+    uint32_t SpellAuraOptionsId = 0; // SpellAuraOptions.dbc
+    uint32_t SpellAuraRestrictionsId = 0; // SpellAuraRestrictions.dbc
+    uint32_t SpellCastingRequirementsId = 0; // SpellCastingRequirements.dbc
+    uint32_t SpellCategoriesId = 0; // SpellCategories.dbc
+    uint32_t SpellClassOptionsId = 0; // SpellClassOptions.dbc
+    uint32_t SpellCooldownsId = 0; // SpellCooldowns.dbc
+    uint32_t SpellEquippedItemsId = 0; // SpellEquippedItems.dbc
+    uint32_t SpellInterruptsId = 0; // SpellInterrupts.dbc
+    uint32_t SpellLevelsId = 0; // SpellLevels.dbc
+    uint32_t SpellPowerId = 0; // SpellPower.dbc
+    uint32_t SpellReagentsId = 0; // SpellReagents.dbc
+    uint32_t SpellShapeshiftId = 0; // SpellShapeshift.dbc
+    uint32_t SpellTargetRestrictionsId = 0; // SpellTargetRestrictions.dbc
+    uint32_t SpellTotemsId = 0; // SpellTotems.dbc
 
 
     //////////////////////////////////////////////////////////////////////////////////////////

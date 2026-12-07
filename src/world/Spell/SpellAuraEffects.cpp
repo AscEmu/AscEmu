@@ -1184,12 +1184,75 @@ void Aura::spellAuraEffectPeriodicEnergize(AuraEffectModifier* aurEff, bool appl
     }
 }
 
+//\todo: Check for correct display ID for each form and faction
+static uint32_t getShapeshiftModelId(Unit const* unit, WDB::Structures::SpellShapeshiftFormEntry const* shapeshiftForm)
+{
+    if (unit == nullptr || shapeshiftForm == nullptr)
+        return 0;
+
+    const auto* const player = unit->ToPlayer();
+    const bool isHorde = (player != nullptr)
+                             ? (player->getTeam() == TEAM_HORDE)
+                             : (unit->getRace() == RACE_TAUREN || unit->getRace() == RACE_TROLL);
+
+    // TBC+: Read primary (Alliance/shared) and secondary (Horde) display IDs from SpellShapeshiftForm.dbc
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    {
+        if (isHorde)
+        {
+            if (shapeshiftForm->modelId2 != 0)
+                return shapeshiftForm->modelId2;
+
+            // Fallback if CreatureDisplayID[1] is skipped in WDBFormat
+            switch (shapeshiftForm->id)
+            {
+                case FORM_CAT:      return 8571;
+                case FORM_BEAR:
+                case FORM_DIREBEAR: return 2289;
+                case FORM_FLIGHT:   return 20872;
+                case FORM_SWIFT:    return 21244;
+                case FORM_MOONKIN:  return 15375;
+                default:            break;
+            }
+        }
+
+        if (shapeshiftForm->modelId != 0)
+            return shapeshiftForm->modelId;
+    }
+
+    // Fallback for Classic (DBC has no display ID columns) and forms with 0 in DBC (e.g. MoP Travel Form)
+    switch (shapeshiftForm->id)
+    {
+        case FORM_CAT:      return isHorde ? 8571 : 892;
+        case FORM_TREE:     return 864;
+        case FORM_TRAVEL:   return 632;
+        case FORM_AQUA:     return 2428;
+        case FORM_BEAR:
+        case FORM_DIREBEAR: return isHorde ? 2289 : 2281;
+        case FORM_FLIGHT:   return isHorde ? 20872 : 20857;
+        case FORM_SWIFT:    return isHorde ? 21244 : 21243;
+        case FORM_MOONKIN:  return isHorde ? 15375 : 15374;
+        default:            return 0;
+    }
+}
+
+// TODO: Move to Unit::getModelForForm() and read both faction display IDs (modelId[2])
+// from DBC once SpellShapeshiftForm.dbc is migrated to WDBStore.
 void Aura::spellAuraEffectModShapeshift(AuraEffectModifier* aurEff, bool apply)
 {
+    if (aurEff == nullptr)
+        return;
+
+    auto* const owner = getOwner();
+    if (owner == nullptr)
+        return;
+
+    const auto miscValue = aurEff->getEffectMiscValue();
+
     // Dismount
     if (p_target != nullptr)
     {
-        switch (aurEff->getEffectMiscValue())
+        switch (miscValue)
         {
             case FORM_BATTLESTANCE:
             case FORM_DEFENSIVESTANCE:
@@ -1201,269 +1264,280 @@ void Aura::spellAuraEffectModShapeshift(AuraEffectModifier* aurEff, bool apply)
         }
     }
 
-    const auto shapeshiftForm = sSpellShapeshiftFormStore.lookupEntry(static_cast<uint32_t>(aurEff->getEffectMiscValue()));
+    const auto* const shapeshiftForm = sSpellShapeshiftFormStore.lookupEntry(static_cast<uint32_t>(miscValue));
     if (shapeshiftForm == nullptr)
         return;
 
-    const auto oldForm = getOwner()->getShapeShiftForm();
-    const uint8_t newForm = apply ? static_cast<uint8_t>(aurEff->getEffectMiscValue()) : FORM_NORMAL;
+    const auto oldForm = owner->getShapeShiftForm();
+    const uint8_t newForm = apply ? static_cast<uint8_t>(miscValue) : FORM_NORMAL;
 
     // Remove previous shapeshift aura on apply
     if (apply)
-        getOwner()->removeAllAurasByAuraEffect(SPELL_AURA_MOD_SHAPESHIFT, getSpellId());
+        owner->removeAllAurasByAuraEffect(SPELL_AURA_MOD_SHAPESHIFT, getSpellId());
 
-    // Some forms have two additional hidden passive aura
-    uint32_t passiveSpellId = 0, secondaryPassiveSpell = 0;
-#if VERSION_STRING > Classic
-    auto modelId = shapeshiftForm->modelId;
-#else
-    uint32_t modelId = 0;
-#endif
-    auto freeMovements = false, removePolymorph = false;
+    // Some forms have up to two additional hidden passive auras
+    uint32_t passiveSpellId = 0;
+    uint32_t secondaryPassiveSpell = 0;
+
+    bool freeMovements = false;
+    bool removePolymorph = false;
+
+    auto* const playerOwner = getPlayerOwner();
+
+    const uint32_t modelId = getShapeshiftModelId(owner, shapeshiftForm);
 
     switch (shapeshiftForm->id)
     {
         case FORM_CAT:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 3025;
-
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 8571;
-
-            if (apply)
             {
-                getOwner()->setPowerType(POWER_TYPE_ENERGY);
-                getOwner()->setMaxPower(POWER_TYPE_ENERGY, 100);
-                getOwner()->setPower(POWER_TYPE_ENERGY, 0);
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 3025;
+
+                if (apply)
+                {
+                    owner->setPowerType(POWER_TYPE_ENERGY);
+                    owner->setMaxPower(POWER_TYPE_ENERGY, 100);
+                    owner->setPower(POWER_TYPE_ENERGY, 0);
+                }
+                else
+                {
+                    owner->setPowerType(POWER_TYPE_MANA);
+                    // Remove Prowl
+                    owner->removeAllAurasByAuraEffect(SPELL_AURA_MOD_STEALTH);
+                }
+                break;
             }
-            else
-            {
-                getOwner()->setPowerType(POWER_TYPE_MANA);
-                // Remove Prowl
-                getOwner()->removeAllAurasByAuraEffect(SPELL_AURA_MOD_STEALTH);
-            }
-        } break;
         case FORM_TREE:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 5420;
-            secondaryPassiveSpell = 34123;
-        } break;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 5420;
+                secondaryPassiveSpell = 34123;
+            }
+            break;
         case FORM_TRAVEL:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 5419;
-        } break;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 5419;
+            }
+            break;
         case FORM_AQUA:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 5421;
-        } break;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 5421;
+            }
+            break;
         case FORM_BEAR:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 1178;
-            secondaryPassiveSpell = 21178;
-
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 2289;
-
-            if (apply)
             {
-                getOwner()->setPowerType(POWER_TYPE_RAGE);
-                getOwner()->setMaxPower(POWER_TYPE_RAGE, 1000);
-                getOwner()->setPower(POWER_TYPE_RAGE, 0);
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 1178;
+                secondaryPassiveSpell = 21178;
+
+                if (apply)
+                {
+                    owner->setPowerType(POWER_TYPE_RAGE);
+                    owner->setMaxPower(POWER_TYPE_RAGE, 1000);
+                    owner->setPower(POWER_TYPE_RAGE, 0);
+                }
+                else
+                {
+                    owner->setPowerType(POWER_TYPE_MANA);
+                }
+                break;
             }
-            else
-            {
-                getOwner()->setPowerType(POWER_TYPE_MANA);
-            }
-        } break;
         case FORM_GHOUL:
         case FORM_SKELETON:
         case FORM_ZOMBIE:
-        {
-            if (getPlayerOwner() != nullptr)
-                getPlayerOwner()->sendAvailSpells(shapeshiftForm, apply);
-        } break;
+            {
+                if (playerOwner != nullptr)
+                    playerOwner->sendAvailSpells(shapeshiftForm, apply);
+            }
+            break;
         case FORM_DIREBEAR:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 9635;
-            // Same spell as in Bear Form, increases threat generate
-            secondaryPassiveSpell = 21178;
-
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 2289;
-
-            if (apply)
             {
-                getOwner()->setPowerType(POWER_TYPE_RAGE);
-                getOwner()->setMaxPower(POWER_TYPE_RAGE, 1000);
-                getOwner()->setPower(POWER_TYPE_RAGE, 0);
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 9635;
+                // Same spell as in Bear Form, increases threat generate
+                secondaryPassiveSpell = 21178;
+
+                if (apply)
+                {
+                    owner->setPowerType(POWER_TYPE_RAGE);
+                    owner->setMaxPower(POWER_TYPE_RAGE, 1000);
+                    owner->setPower(POWER_TYPE_RAGE, 0);
+                }
+                else
+                {
+                    owner->setPowerType(POWER_TYPE_MANA);
+                }
+                break;
             }
-            else
-            {
-                getOwner()->setPowerType(POWER_TYPE_MANA);
-            }
-        } break;
         case FORM_BATTLESTANCE:
         case FORM_DEFENSIVESTANCE:
         case FORM_BERSERKERSTANCE:
-        {
-            if (shapeshiftForm->id == FORM_BATTLESTANCE)
-                passiveSpellId = 21156;
-            else if (shapeshiftForm->id == FORM_DEFENSIVESTANCE)
-                passiveSpellId = 7376;
-            else if (shapeshiftForm->id == FORM_BERSERKERSTANCE)
-                passiveSpellId = 7381;
+            {
+                if (shapeshiftForm->id == FORM_BATTLESTANCE)
+                    passiveSpellId = 21156;
+                else if (shapeshiftForm->id == FORM_DEFENSIVESTANCE)
+                    passiveSpellId = 7376;
+                else if (shapeshiftForm->id == FORM_BERSERKERSTANCE)
+                    passiveSpellId = 7381;
 
-            // Check retained rage
-            if (apply && getPlayerOwner() != nullptr && getPlayerOwner()->isClassWarrior())
-            {
-                if (getPlayerOwner()->getPower(POWER_TYPE_RAGE) > getPlayerOwner()->m_retaineDrage)
-                    getPlayerOwner()->setPower(POWER_TYPE_RAGE, getPlayerOwner()->m_retaineDrage);
+                // Check retained rage
+                if (apply && playerOwner != nullptr && playerOwner->isClassWarrior())
+                {
+                    if (playerOwner->getPower(POWER_TYPE_RAGE) > playerOwner->m_retaineDrage)
+                        playerOwner->setPower(POWER_TYPE_RAGE, playerOwner->m_retaineDrage);
+                }
+                break;
             }
-        } break;
-#if VERSION_STRING >= WotLK
         case FORM_METAMORPHOSIS:
-        {
-            // This form has a lot of passive auras
-            if (apply)
             {
-                // Stun and slow reduction
-                getOwner()->castSpell(getOwner(), 54817, true);
-                // Demonic language
-                getOwner()->castSpell(getOwner(), 54879, true);
-                // Enslave immunity
-                getOwner()->castSpell(getOwner(), 61610, true);
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                {
+                    // This form has several passive auras
+                    if (apply)
+                    {
+                        // Stun and slow reduction
+                        owner->castSpell(owner, 54817, true);
+                        // Demonic language
+                        owner->castSpell(owner, 54879, true);
+                        // Enslave immunity
+                        owner->castSpell(owner, 61610, true);
+                    }
+                    else
+                    {
+                        owner->removeAllAurasById(54817);
+                        owner->removeAllAurasById(54879);
+                        owner->removeAllAurasById(61610);
+                    }
+                }
+                break;
             }
-            else
-            {
-                getOwner()->removeAllAurasById(54817);
-                getOwner()->removeAllAurasById(54879);
-                getOwner()->removeAllAurasById(61610);
-            }
-        } break;
-#endif
         // Druid's epic flying form
         case FORM_SWIFT:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 40121;
-            secondaryPassiveSpell = 40122;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 40121;
+                secondaryPassiveSpell = 40122;
 
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 21244;
-        } break;
+                break;
+            }
         case FORM_SHADOW:
-        {
-#if VERSION_STRING >= WotLK
-            passiveSpellId = 49868;
-#endif
-            // todo: is this needed?
-            if (apply && getPlayerOwner() != nullptr)
-                getPlayerOwner()->sendSpellCooldownEventPacket(getSpellId());
-        } break;
+            {
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                    passiveSpellId = 49868;
+
+                // todo: is this needed?
+                if (apply && playerOwner != nullptr)
+                    playerOwner->sendSpellCooldownEventPacket(getSpellId());
+
+                break;
+            }
         case FORM_FLIGHT:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 33948;
-            secondaryPassiveSpell = 34764;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 33948;
+                secondaryPassiveSpell = 34764;
 
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 20872;
-        } break;
+                break;
+            }
         case FORM_MOONKIN:
-        {
-            freeMovements = true;
-            removePolymorph = true;
-            passiveSpellId = 24905;
+            {
+                freeMovements = true;
+                removePolymorph = true;
+                passiveSpellId = 24905;
 
-            // todo: there should be other model ids as well
-            if (getOwner()->getRace() == RACE_TAUREN)
-                modelId = 15375;
-        } break;
+                break;
+            }
         case FORM_SPIRITOFREDEMPTION:
-        {
-            passiveSpellId = 27795;
-        } break;
+            {
+                passiveSpellId = 27795;
+                break;
+            }
+        default:
+            break;
     }
 
     if (freeMovements)
     {
-        getOwner()->removeAllAurasByAuraEffect(SPELL_AURA_MOD_DECREASE_SPEED, true);
-        getOwner()->removeAllAurasByAuraEffect(SPELL_AURA_MOD_ROOT);
+        owner->removeAllAurasByAuraEffect(SPELL_AURA_MOD_DECREASE_SPEED, true);
+        owner->removeAllAurasByAuraEffect(SPELL_AURA_MOD_ROOT);
     }
 
     if (apply)
     {
-        if (removePolymorph && getOwner()->hasUnitStateFlag(UNIT_STATE_POLYMORPHED))
-            getOwner()->removeAllAurasById(getOwner()->getTransformAura());
+        if (removePolymorph && owner->hasUnitStateFlag(UNIT_STATE_POLYMORPHED))
+        {
+            if (const auto transformAura = owner->getTransformAura(); transformAura != 0)
+                owner->removeAllAurasById(transformAura);
+        }
 
         if (modelId != 0)
         {
-            // By default shapeshifting overwrites transforms
-            auto overWriteDisplay = true;
+            // By default, shapeshifting overwrites transforms
+            bool overWriteDisplay = true;
 
-            const auto transformSpell = sSpellMgr.getSpellInfo(getOwner()->getTransformAura());
+            const auto* const transformSpell = sSpellMgr.getSpellInfo(owner->getTransformAura());
             if (transformSpell != nullptr)
             {
                 // Check if the transform spell has higher priority
-                // Also, check for skeleton transforms (i.e. Noggenfogger Elixir) which overwrite shapeshifting in Classic
-                const auto takePriority = (transformSpell->getAttributes() & ATTRIBUTES_IGNORE_INVULNERABILITY && transformSpell->getAttributesEx() & ATTRIBUTESEX_NO_INITIAL_AGGRO) || transformSpell->getAttributesExC() & ATTRIBUTESEXC_HIGH_PRIORITY;
-                if (takePriority || transformSpell->isNegativeAura()
-#if VERSION_STRING == Classic
-                    || transformSpell->getAttributes() == 0x28000000
-#endif
-                    )
+                // Also check for skeleton transforms (e.g. Noggenfogger Elixir) which overwrite shapeshifting in Classic
+                const bool isClassic = !WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC);
+                const bool takePriority = ((transformSpell->getAttributes() & ATTRIBUTES_IGNORE_INVULNERABILITY) != 0 &&
+                        (transformSpell->getAttributesEx() & ATTRIBUTESEX_NO_INITIAL_AGGRO) != 0) ||
+                    (transformSpell->getAttributesExC() & ATTRIBUTESEXC_HIGH_PRIORITY) != 0;
+
+                if (takePriority || transformSpell->isNegativeAura() || (isClassic && transformSpell->getAttributes() == 0x28000000))
                     overWriteDisplay = false;
             }
 
             if (overWriteDisplay)
             {
-                getOwner()->setDisplayId(modelId);
-                getOwner()->eventModelChange();
+                owner->setDisplayId(modelId);
+                owner->eventModelChange();
             }
 
             // Save model id for later use
-            aurEff->setEffectExtraField(modelId);
+            aurEff->setEffectExtraField(static_cast<int32_t>(modelId));
         }
 
-        getOwner()->setShapeShiftForm(newForm);
+        owner->setShapeShiftForm(newForm);
 
         if (passiveSpellId != 0)
-            getOwner()->castSpell(getOwner(), passiveSpellId, true);
+            owner->castSpell(owner, passiveSpellId, true);
         if (secondaryPassiveSpell != 0)
-            getOwner()->castSpell(getOwner(), secondaryPassiveSpell, true);
+            owner->castSpell(owner, secondaryPassiveSpell, true);
     }
     else
     {
-        getOwner()->setShapeShiftForm(newForm);
-        getOwner()->restoreDisplayId();
+        owner->setShapeShiftForm(newForm);
+        if (modelId != 0)
+            owner->restoreDisplayId();
 
         if (passiveSpellId != 0)
-            getOwner()->removeAllAurasById(passiveSpellId);
+            owner->removeAllAurasById(passiveSpellId);
         if (secondaryPassiveSpell != 0)
-            getOwner()->removeAllAurasById(secondaryPassiveSpell);
+            owner->removeAllAurasById(secondaryPassiveSpell);
     }
 
+    auto getFormMask = [](uint8_t form) -> uint32_t
+    {
+        return (form > FORM_NORMAL && form <= 32) ? (1U << (form - 1)) : 0U;
+    };
+
+    const uint32_t oldFormMask = getFormMask(oldForm);
+    const uint32_t newFormMask = getFormMask(newForm);
+
     // Remove auras which unit should not have anymore
-    for (const auto& aur : getOwner()->getPassiveAndPositiveAuraRange())
+    for (const auto& aur : owner->getPassiveAndPositiveAuraRange())
     {
         if (aur == nullptr)
             continue;
@@ -1473,10 +1547,8 @@ void Aura::spellAuraEffectModShapeshift(AuraEffectModifier* aurEff, bool apply)
         {
             if (oldForm != FORM_NORMAL && oldForm != FORM_SHADOW && oldForm != FORM_STEALTH)
             {
-                const uint32_t oldFormMask = 1U << (oldForm - 1);
-                const uint32_t newFormMask = 1U << (newForm - 1);
-                // Check if the aura is usable in new form
-                if (oldFormMask & requiredForm && !(newFormMask & requiredForm))
+                // Check if the aura is usable in the new form
+                if ((oldFormMask & requiredForm) != 0 && (newFormMask & requiredForm) == 0)
                 {
                     aur->removeAura();
                     continue;
@@ -1485,53 +1557,60 @@ void Aura::spellAuraEffectModShapeshift(AuraEffectModifier* aurEff, bool apply)
         }
     }
 
-    if (getPlayerOwner() != nullptr)
+    if (playerOwner != nullptr)
     {
         // Apply talents and spells that require this form
-        for (const auto& spell : getPlayerOwner()->getSpellSet())
+        for (const auto& spell : playerOwner->getSpellSet())
         {
-            const auto spellInfo = sSpellMgr.getSpellInfo(spell);
+            const auto* const spellInfo = sSpellMgr.getSpellInfo(spell);
             if (spellInfo == nullptr)
                 continue;
 
             if (spellInfo->isPassive() && spellInfo->getRequiredShapeShift() > 0)
             {
-                const uint32_t newFormMask = 1U << (newForm - 1);
-                if (newFormMask & spellInfo->getRequiredShapeShift())
-                    getPlayerOwner()->castSpell(getPlayerOwner(), spellInfo, true);
+                if ((newFormMask & spellInfo->getRequiredShapeShift()) != 0)
+                    playerOwner->castSpell(playerOwner, spellInfo, true);
             }
         }
 
         // Feral attack power
-        if (getPlayerOwner()->isClassDruid())
+        if (playerOwner->isClassDruid())
         {
+            auto isFeralForm = [](uint8_t form) -> bool
+            {
+                return form == FORM_MOONKIN || form == FORM_CAT || form == FORM_BEAR || form == FORM_DIREBEAR;
+            };
+
+            const bool wasFeral = isFeralForm(oldForm);
+            const bool isFeral = isFeralForm(newForm);
+
             // Change from normal form to feral form
-            if (!(oldForm == FORM_MOONKIN || oldForm == FORM_CAT || oldForm == FORM_BEAR || oldForm == FORM_DIREBEAR) &&
-                (newForm == FORM_MOONKIN || newForm == FORM_CAT || newForm == FORM_BEAR || newForm == FORM_DIREBEAR))
-                getPlayerOwner()->applyFeralAttackPower(true);
-            // Change from feral form to normal form
-            else if ((oldForm == FORM_MOONKIN || oldForm == FORM_CAT || oldForm == FORM_BEAR || oldForm == FORM_DIREBEAR) &&
-                !(newForm == FORM_MOONKIN || newForm == FORM_CAT || newForm == FORM_BEAR || newForm == FORM_DIREBEAR))
-                getPlayerOwner()->applyFeralAttackPower(false);
+            if (!wasFeral && isFeral)
+            {
+                playerOwner->applyFeralAttackPower(true);
+            }
+            else if (wasFeral && !isFeral) // Change from feral form to normal form
+            {
+                playerOwner->applyFeralAttackPower(false);
+            }
         }
 
         // Apply dummy shapeshift spells
-        for (const auto& spell : getPlayerOwner()->getShapeshiftSpells())
+        for (const auto& spell : playerOwner->getShapeshiftSpells())
         {
-            const auto spellInfo = sSpellMgr.getSpellInfo(spell);
+            const auto* const spellInfo = sSpellMgr.getSpellInfo(spell);
             if (spellInfo == nullptr)
                 continue;
 
-            const uint32_t newFormMask = 1U << (newForm - 1);
-            if (spellInfo->getRequiredShapeShift() > 0 && (newFormMask & spellInfo->getRequiredShapeShift()))
-                getPlayerOwner()->castSpell(getPlayerOwner(), spellInfo, true);
+            if (spellInfo->getRequiredShapeShift() > 0 && (newFormMask & spellInfo->getRequiredShapeShift()) != 0)
+                playerOwner->castSpell(playerOwner, spellInfo, true);
         }
 
         // Hackfix - Heart of the Wild talent
-        getPlayerOwner()->eventTalentHearthOfWildChange(apply);
+        playerOwner->eventTalentHearthOfWildChange(apply);
 
-        getPlayerOwner()->updateStats();
-        getPlayerOwner()->updateAttackSpeed();
+        playerOwner->updateStats();
+        playerOwner->updateAttackSpeed();
     }
 }
 

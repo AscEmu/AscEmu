@@ -66,80 +66,77 @@ bool SpellRankInfo::isSpellPartOfThisSpellRankChain(SpellInfo const* providedSpe
 
 SpellInfo::SpellInfo()
 {
-    for (uint8_t i = 0; i < MAX_SPELL_TOTEMS; ++i)
-        Totem[i] = 0;
+    std::ranges::fill(Totem, 0);
 
-    for (uint8_t i = 0; i < MAX_SPELL_REAGENTS; ++i)
-    {
-        Reagent[i] = 0;
-        ReagentCount[i] = 0;
-    }
+    std::ranges::fill(Reagent, 0);
+    std::ranges::fill(ReagentCount, 0);
 
-    for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
-    {
-        Effect[i] = 0;
-        EffectDieSides[i] = 0;
-        EffectRealPointsPerLevel[i] = 0.0f;
-        EffectBasePoints[i] = 0;
-        EffectMechanic[i] = 0;
-        EffectImplicitTargetA[i] = 0;
-        EffectImplicitTargetB[i] = 0;
-        EffectRadiusIndex[i] = 0;
-        EffectApplyAuraName[i] = 0;
-        EffectAmplitude[i] = 0;
-        EffectMultipleValue[i] = 0.0f;
-        EffectChainTarget[i] = 0;
-        EffectItemType[i] = 0;
-        EffectMiscValue[i] = 0;
-        EffectMiscValueB[i] = 0;
-        EffectTriggerSpell[i] = 0;
-        EffectPointsPerComboPoint[i] = 0.0f;
-        for (uint8_t u = 0; u < MAX_SPELL_EFFECTS; ++u)
-            EffectSpellClassMask[i][u] = 0;
-        EffectRadiusMaxIndex[i] = 0;
-        EffectSpellId[i] = 0;
-        EffectIndex[i] = 0;
-        SpellFamilyFlags[i] = 0;
-        EffectDamageMultiplier[i] = 0.0f;
-        EffectSpellPowerCoefficient[i] = 0.0f;
-    }
+    std::ranges::fill(Effect, 0);
+    std::ranges::fill(EffectDieSides, 0);
+    std::ranges::fill(EffectRealPointsPerLevel, 0.0f);
+    std::ranges::fill(EffectBasePoints, 0);
+    std::ranges::fill(EffectMechanic, 0);
+    std::ranges::fill(EffectImplicitTargetA, 0);
+    std::ranges::fill(EffectImplicitTargetB, 0);
+    std::ranges::fill(EffectRadiusIndex, 0);
+    std::ranges::fill(EffectApplyAuraName, 0);
+    std::ranges::fill(EffectAmplitude, 0);
+    std::ranges::fill(EffectMultipleValue, 0.0f);
+    std::ranges::fill(EffectChainTarget, 0);
+    std::ranges::fill(EffectItemType, 0);
+    std::ranges::fill(EffectMiscValue, 0);
+    std::ranges::fill(EffectMiscValueB, 0);
+    std::ranges::fill(EffectTriggerSpell, 0);
+    std::ranges::fill(EffectPointsPerComboPoint, 0.0f);
 
-    for (uint8_t i = 0; i < 2; ++i)
-        SpellVisual[i] = 0;
+    for (auto& classMasks : EffectSpellClassMask)
+        std::ranges::fill(classMasks, 0);
 
-    for (uint8_t i = 0; i < MAX_SPELL_TOTEM_CATEGORIES; ++i)
-        TotemCategory[i] = 0;
+    std::ranges::fill(EffectRadiusMaxIndex, 0);
+    std::ranges::fill(EffectSpellId, 0);
+    std::ranges::fill(EffectIndex, 0);
+    std::ranges::fill(SpellFamilyFlags, 0);
+    std::ranges::fill(EffectDamageMultiplier, 0.0f);
+    std::ranges::fill(EffectSpellPowerCoefficient, 0.0f);
+
+    std::ranges::fill(SpellVisual, 0);
+    std::ranges::fill(TotemCategory, 0);
 
     // Custom values
-    for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
-        EffectCustomFlag[i] = 0;
+    std::ranges::fill(EffectCustomFlag, 0);
 }
 
 bool SpellInfo::hasEffect(uint32_t effect) const
 {
-    for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
-    {
-        if (Effect[i] == effect)
-            return true;
-    }
-
-    return false;
+    return std::ranges::find(Effect, effect) != std::ranges::end(Effect);
 }
 
 bool SpellInfo::hasEffectApplyAuraName(uint32_t auraType) const
 {
     for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
     {
-        if (Effect[i] != SPELL_EFFECT_APPLY_AURA && Effect[i] != SPELL_EFFECT_PERSISTENT_AREA_AURA && Effect[i] != SPELL_EFFECT_APPLY_ENEMY_AREA_AURA &&
-            Effect[i] != SPELL_EFFECT_APPLY_FRIEND_AREA_AURA && Effect[i] != SPELL_EFFECT_APPLY_GROUP_AREA_AURA &&
-#if VERSION_STRING >= TBC
-            Effect[i] != SPELL_EFFECT_APPLY_OWNER_AREA_AURA &&
-#endif
-            Effect[i] != SPELL_EFFECT_APPLY_PET_AREA_AURA && Effect[i] != SPELL_EFFECT_APPLY_RAID_AREA_AURA)
+        if (EffectApplyAuraName[i] != auraType)
             continue;
 
-        if (EffectApplyAuraName[i] == auraType)
-            return true;
+        switch (Effect[i])
+        {
+            case SPELL_EFFECT_APPLY_AURA:
+            case SPELL_EFFECT_PERSISTENT_AREA_AURA:
+            case SPELL_EFFECT_APPLY_ENEMY_AREA_AURA:
+            case SPELL_EFFECT_APPLY_FRIEND_AREA_AURA:
+            case SPELL_EFFECT_APPLY_GROUP_AREA_AURA:
+            case SPELL_EFFECT_APPLY_PET_AREA_AURA:
+            case SPELL_EFFECT_APPLY_RAID_AREA_AURA:
+                return true;
+
+            case SPELL_EFFECT_APPLY_OWNER_AREA_AURA:
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+                    return true;
+                break;
+
+            default:
+                break;
+        }
     }
 
     return false;
@@ -161,13 +158,13 @@ bool SpellInfo::isDamagingSpell() const
     if (hasDamagingEffect())
         return true;
 
-    if (hasEffect(SPELL_EFFECT_HEALTH_LEECH)           ||
-        hasEffect(SPELL_EFFECT_ADD_EXTRA_ATTACKS)      ||
+    if (hasEffect(SPELL_EFFECT_HEALTH_LEECH) ||
+        hasEffect(SPELL_EFFECT_ADD_EXTRA_ATTACKS) ||
         hasEffect(SPELL_EFFECT_ATTACK))
         return true;
 
-    if (hasEffectApplyAuraName(SPELL_AURA_PERIODIC_DAMAGE)         ||
-        hasEffectApplyAuraName(SPELL_AURA_PROC_TRIGGER_DAMAGE)     ||
+    if (hasEffectApplyAuraName(SPELL_AURA_PERIODIC_DAMAGE) ||
+        hasEffectApplyAuraName(SPELL_AURA_PROC_TRIGGER_DAMAGE) ||
         hasEffectApplyAuraName(SPELL_AURA_PERIODIC_DAMAGE_PERCENT) ||
         hasEffectApplyAuraName(SPELL_AURA_PERIODIC_POWER_BURN))
         return true;
@@ -199,17 +196,17 @@ int SpellInfo::firstBeneficialEffect() const
             case SPELL_EFFECT_APPLY_AURA:
             case SPELL_EFFECT_APPLY_GROUP_AREA_AURA:
             case SPELL_EFFECT_APPLY_RAID_AREA_AURA:
-            {
-                switch (EffectApplyAuraName[i])
                 {
-                    case SPELL_AURA_PERIODIC_HEAL:
-                    case SPELL_AURA_PERIODIC_HEALTH_FUNNEL:
-                        return i;
-                    default:
-                        break;
+                    switch (EffectApplyAuraName[i])
+                    {
+                        case SPELL_AURA_PERIODIC_HEAL:
+                        case SPELL_AURA_PERIODIC_HEALTH_FUNNEL:
+                            return i;
+                        default:
+                            break;
+                    }
+                    break;
                 }
-                break;
-            }
             default:
                 break;
         }
@@ -252,44 +249,49 @@ bool SpellInfo::isDamagingEffect(uint8_t effIndex) const
 
 bool SpellInfo::isHealingEffect(uint8_t effIndex) const
 {
-    if (effIndex < MAX_SPELL_EFFECTS)
-    {
-        if (getEffect(effIndex) == SPELL_EFFECT_HEAL ||
-            getEffect(effIndex) == SPELL_EFFECT_HEAL_MAX_HEALTH ||
-            getEffect(effIndex) == SPELL_EFFECT_HEAL_MECHANICAL)
-            return true;
-
-#if VERSION_STRING == Classic
-        // In classic these spells have SPELL_EFFECT_SCRIPT_EFFECT instead of heal effect
-        switch (Id)
-        {
-        case 635:   // Holy Light Rank 1
-        case 639:   // Holy Light Rank 2
-        case 647:   // Holy Light Rank 3
-        case 1026:  // Holy Light Rank 4
-        case 1042:  // Holy Light Rank 5
-        case 3472:  // Holy Light Rank 6
-        case 10328: // Holy Light Rank 7
-        case 10329: // Holy Light Rank 8
-        case 25292: // Holy Light Rank 9
-        case 19750: // Flash of Light Rank 1
-        case 19939: // Flash of Light Rank 2
-        case 19940: // Flash of Light Rank 3
-        case 19941: // Flash of Light Rank 4
-        case 19942: // Flash of Light Rank 5
-        case 19943: // Flash of Light Rank 6
-            return true;
-        default:
-            break;
-        }
-#endif
-        return false;
-    }
-    else
+    if (effIndex >= MAX_SPELL_EFFECTS)
     {
         sLogger.failure("SpellInfo::isHealingEffect called with invalid effIndex {}", static_cast<uint32_t>(effIndex));
         return false;
     }
+
+    switch (getEffect(effIndex))
+    {
+        case SPELL_EFFECT_HEAL:
+        case SPELL_EFFECT_HEAL_MAX_HEALTH:
+        case SPELL_EFFECT_HEAL_MECHANICAL:
+            return true;
+        default:
+            break;
+    }
+
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    {
+        // In Classic, Holy Light and Flash of Light use SPELL_EFFECT_SCRIPT_EFFECT instead of a heal effect
+        switch (Id)
+        {
+            case 635: // Holy Light Rank 1
+            case 639: // Holy Light Rank 2
+            case 647: // Holy Light Rank 3
+            case 1026: // Holy Light Rank 4
+            case 1042: // Holy Light Rank 5
+            case 3472: // Holy Light Rank 6
+            case 10328: // Holy Light Rank 7
+            case 10329: // Holy Light Rank 8
+            case 25292: // Holy Light Rank 9
+            case 19750: // Flash of Light Rank 1
+            case 19939: // Flash of Light Rank 2
+            case 19940: // Flash of Light Rank 3
+            case 19941: // Flash of Light Rank 4
+            case 19942: // Flash of Light Rank 5
+            case 19943: // Flash of Light Rank 6
+                return true;
+            default:
+                break;
+        }
+    }
+
+    return false;
 }
 
 bool SpellInfo::hasDamagingEffect() const
@@ -384,52 +386,68 @@ int32_t SpellInfo::getBasePowerCost(Unit* caster) const
     if (caster == nullptr)
         return 0;
 
-    int32_t powerCost = 0;
-    if (getAttributesEx() & ATTRIBUTESEX_DRAIN_WHOLE_POWER)
+    const auto spellPowerType = getPowerType();
+
+    if ((getAttributesEx() & ATTRIBUTESEX_DRAIN_WHOLE_POWER) != 0)
     {
         if (!hasValidPowerType())
         {
-            sLogger.failure("SpellInfo::getBasePowerCost : Unknown power type {} for spell id {}", getPowerType(), getId());
+            sLogger.failure("SpellInfo::getBasePowerCost : Unknown power type {} for spell id {}", spellPowerType, getId());
             return 0;
         }
 
-        if (getPowerType() == POWER_TYPE_HEALTH)
-            powerCost = static_cast<int32_t>(caster->getHealth());
-        else
-            powerCost = static_cast<int32_t>(caster->getPower(getPowerType()));
+        if (spellPowerType == POWER_TYPE_HEALTH)
+            return static_cast<int32_t>(caster->getHealth());
+
+        return static_cast<int32_t>(caster->getPower(spellPowerType));
     }
-    else
+
+    int32_t powerCost = static_cast<int32_t>(getManaCost());
+
+    // Check if spell costs a percentage of caster's power
+    if (const auto manaCostPct = getManaCostPercentage(); manaCostPct > 0)
     {
-        powerCost = getManaCost();
-        // Check if spell costs percentage of caster's power
-        if (getManaCostPercentage() > 0)
+        const auto logUnknownPowerType = [this, spellPowerType]() -> int32_t
         {
-            switch (getPowerType())
-            {
-                case POWER_TYPE_HEALTH:
-                    powerCost += static_cast<int32_t>(caster->getBaseHealth() * getManaCostPercentage() / 100);
-                    break;
-                case POWER_TYPE_MANA:
-                    powerCost += static_cast<int32_t>(caster->getBaseMana() * getManaCostPercentage() / 100);
-                    break;
-                case POWER_TYPE_RAGE:
-                case POWER_TYPE_FOCUS:
-                case POWER_TYPE_ENERGY:
-#if VERSION_STRING < Cata
-                case POWER_TYPE_HAPPINESS:
-#endif
-                    powerCost += static_cast<int32_t>(caster->getMaxPower(getPowerType()) * getManaCostPercentage() / 100);
-                    break;
-#if VERSION_STRING >= WotLK
-                case POWER_TYPE_RUNES:
-                case POWER_TYPE_RUNIC_POWER:
-                    // In 3.3.5a only obsolete spells use these and have a non-null getManaCostPercentage
-                    break;
-#endif
-                default:
-                    sLogger.failure("SpellInfo::getBasePowerCost() : Unknown power type {} for spell id {}", getPowerType(), getId());
-                    return 0;
-            }
+            sLogger.failure("SpellInfo::getBasePowerCost() : Unknown power type {} for spell id {}", spellPowerType, getId());
+            return 0;
+        };
+
+        switch (spellPowerType)
+        {
+            case POWER_TYPE_HEALTH:
+                powerCost += static_cast<int32_t>((static_cast<int64_t>(caster->getBaseHealth()) * manaCostPct) / 100);
+                break;
+
+            case POWER_TYPE_MANA:
+                powerCost += static_cast<int32_t>((static_cast<int64_t>(caster->getBaseMana()) * manaCostPct) / 100);
+                break;
+
+            case POWER_TYPE_RAGE:
+            case POWER_TYPE_FOCUS:
+            case POWER_TYPE_ENERGY:
+                powerCost += static_cast<int32_t>((static_cast<int64_t>(caster->getMaxPower(powerType)) * manaCostPct) /
+                    100);
+                break;
+
+            case POWER_TYPE_HAPPINESS:
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                    return logUnknownPowerType();
+
+                powerCost += static_cast<int32_t>((static_cast<int64_t>(caster->getMaxPower(powerType)) * manaCostPct) /
+                    100);
+                break;
+
+            case POWER_TYPE_RUNES:
+            case POWER_TYPE_RUNIC_POWER:
+                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                    return logUnknownPowerType();
+
+                // Only obsolete spells use these with a non-zero manaCostPercentage
+                break;
+
+            default:
+                return logUnknownPowerType();
         }
     }
 
@@ -438,56 +456,53 @@ int32_t SpellInfo::getBasePowerCost(Unit* caster) const
 
 bool SpellInfo::isNegativeAura() const
 {
-    if (custom_c_is_flags & SPELL_FLAG_IS_FORCEDDEBUFF)
+    if ((custom_c_is_flags & SPELL_FLAG_IS_FORCEDDEBUFF) != 0)
         return true;
 
-    if (custom_c_is_flags & SPELL_FLAG_IS_FORCEDBUFF)
+    if ((custom_c_is_flags & SPELL_FLAG_IS_FORCEDBUFF) != 0)
         return false;
 
-    if (getAttributes() & ATTRIBUTES_NEGATIVE)
+    if ((getAttributes() & ATTRIBUTES_NEGATIVE) != 0)
         return true;
 
     // Custom checks based on spell family name to override default result from below
     switch (getSpellFamilyName())
     {
         case SPELLFAMILY_WARRIOR:
-        {
-#if VERSION_STRING >= TBC
-            // Death Wish was made positive in late TBC
-            if (getSpellFamilyFlags(0) == 0x100000)
-                return false;
-#endif
-            // Recklessness should be positive
-            if (getSpellFamilyFlags(0) == 0x10)
-                return false;
-        } break;
-        case SPELLFAMILY_PALADIN:
-        {
-            // Divine Shield should be positive
-            if (getSpellFamilyFlags(0) == 0x400000)
-                return false;
+            {
+                // Death Wish was made positive in late TBC
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && getSpellFamilyFlags(0) == 0x100000)
+                    return false;
 
-            // Judgement effects should be negative
-            if (getSpellFamilyFlags(0) == 0x80000)
-                return true;
-        } break;
+                // Recklessness should be positive
+                if (getSpellFamilyFlags(0) == 0x10)
+                    return false;
+            }
+            break;
+
+        case SPELLFAMILY_PALADIN:
+            {
+                // Divine Shield should be positive
+                if (getSpellFamilyFlags(0) == 0x400000)
+                    return false;
+
+                // Judgement effects should be negative
+                if (getSpellFamilyFlags(0) == 0x80000)
+                    return true;
+            }
+            break;
+
         default:
             break;
     }
 
-    // Custom checks based on spell id to override default result from below
-    // Use id only if spell has no family flags
+    // Custom checks based on spell ID (only for spells without family flags)
     switch (getId())
     {
-        // Deathbringer Saurfang - Mark of the Fallen Champion
-        case 72293:
-        // Deathbringer Saurfang - Rune of Blood
-        case 72410:
-        // Lady Deathwhisper trash - Darkreckoning
-        case 69483:
-        // Trial Of Champion - Dreadscale and Acidmaw - Burning Bile
-        case 66869:
-            // These should be negative
+        case 72293: // Deathbringer Saurfang - Mark of the Fallen Champion
+        case 72410: // Deathbringer Saurfang - Rune of Blood
+        case 69483: // Lady Deathwhisper trash - Darkreckoning
+        case 66869: // Trial of the Champion - Dreadscale and Acidmaw - Burning Bile
             return true;
         default:
             break;
@@ -497,12 +512,11 @@ bool SpellInfo::isNegativeAura() const
     // TODO: missing cata and mop effects
     for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
     {
-        if (getEffectApplyAuraName(i) == SPELL_AURA_NONE)
+        const auto auraName = getEffectApplyAuraName(i);
+        if (auraName == SPELL_AURA_NONE)
             continue;
 
-        // Using just spell base points could give false results
-        const auto effValue = calculateEffectValue(i);
-        switch (getEffectApplyAuraName(i))
+        switch (auraName)
         {
             case SPELL_AURA_MOD_POSSESS:
             case SPELL_AURA_PERIODIC_DAMAGE:
@@ -524,17 +538,14 @@ bool SpellInfo::isNegativeAura() const
             case SPELL_AURA_GHOST:
             case SPELL_AURA_PERIODIC_POWER_BURN:
             case SPELL_AURA_AREA_CHARM:
-#if VERSION_STRING >= TBC
             case SPELL_AURA_MOD_DISARM_OFFHAND:
-#endif
-#if VERSION_STRING >= WotLK
             case SPELL_AURA_MOD_DISARM_RANGED:
             case SPELL_AURA_298:
             case SPELL_AURA_301:
             case SPELL_AURA_PREVENT_RESURRECTION:
-#endif
-                // No need to do other checks, definitely negative
+                // Definitely negative
                 return true;
+
             case SPELL_AURA_MOD_ATTACKSPEED:
             case SPELL_AURA_MOD_DAMAGE_DONE:
             case SPELL_AURA_MOD_RESISTANCE:
@@ -567,32 +578,28 @@ bool SpellInfo::isNegativeAura() const
             case SPELL_AURA_MOD_HASTE:
             case SPELL_AURA_MOD_RANGED_HASTE:
             case SPELL_AURA_MOD_ATTACK_POWER_PCT:
-#if VERSION_STRING >= TBC
             case SPELL_AURA_MELEE_SLOW_PCT:
             case SPELL_AURA_INCREASE_TIME_BETWEEN_ATTACKS:
             case SPELL_AURA_INCREASE_CASTING_TIME_PCT:
             case SPELL_AURA_252:
             case SPELL_AURA_259:
-#endif
                 // Negative if effect value is negative
-                if (effValue < 0)
+                if (calculateEffectValue(i) < 0)
                     return true;
                 break;
+
             case SPELL_AURA_MOD_DAMAGE_TAKEN:
             case SPELL_AURA_MOD_POWER_COST:
             case SPELL_AURA_MOD_DAMAGE_PERCENT_TAKEN:
             case SPELL_AURA_INCREASE_ATTACKER_SPELL_CRIT:
-#if VERSION_STRING >= TBC
             case SPELL_AURA_REDUCE_ATTACKER_CRICTICAL_HIT_CHANCE_PCT:
             case SPELL_AURA_MOD_MECHANIC_DAMAGE_TAKEN_PERCENT:
-#endif
-#if VERSION_STRING >= WotLK
             case SPELL_AURA_INCREASE_SPELL_DOT_DAMAGE_PCT:
-#endif
                 // Negative if effect value is positive
-                if (effValue > 0)
+                if (calculateEffectValue(i) > 0)
                     return true;
                 break;
+
             case SPELL_AURA_MOD_STEALTH:
             case SPELL_AURA_MOD_INVISIBILITY:
             case SPELL_AURA_EFFECT_IMMUNITY:
@@ -604,8 +611,9 @@ bool SpellInfo::isNegativeAura() const
             case SPELL_AURA_FAR_SIGHT:
             case SPELL_AURA_MECHANIC_IMMUNITY:
             case SPELL_AURA_MOUNTED:
-                // No need to do other checks, definitely positive
+                // Definitely positive
                 return false;
+
             default:
                 break;
         }
@@ -647,6 +655,9 @@ bool SpellInfo::hasTargetType(uint32_t type) const
 
 uint32_t SpellInfo::getRequiredTargetMaskForEffectTarget(uint32_t implicitTarget, uint8_t effectIndex) const
 {
+    if (effectIndex >= MAX_SPELL_EFFECTS)
+        return 0;
+
     uint32_t targetMask = 0;
     switch (implicitTarget)
     {
@@ -680,21 +691,15 @@ uint32_t SpellInfo::getRequiredTargetMaskForEffectTarget(uint32_t implicitTarget
                 case SPELL_EFFECT_SUMMON_MULTIPLE_TOTEMS:
                 case SPELL_EFFECT_DESTROY_ALL_TOTEMS:
                 case SPELL_EFFECT_SKILL:
-#if VERSION_STRING >= TBC
                 case SPELL_EFFECT_UNKNOWN_131:
                 case SPELL_EFFECT_KILL_CREDIT:
-#if VERSION_STRING >= WotLK
                 case SPELL_EFFECT_DUAL_WIELD_2H:
-#endif
-#endif
                     targetMask = SPELL_TARGET_OBJECT_SELF;
                     break;
                 // TODO: possibly wotlk only
                 case SPELL_EFFECT_SUMMON_GUARDIAN:
-#if VERSION_STRING >= Cata
                 case SPELL_EFFECT_UNKNOWN_171:
                 case SPELL_EFFECT_UNKNOWN_179:
-#endif
                     targetMask = SPELL_TARGET_AREA;
                     break;
                 default:
@@ -898,26 +903,26 @@ uint32_t SpellInfo::getRequiredTargetMaskForEffectTarget(uint32_t implicitTarget
 
 uint32_t SpellInfo::getRequiredTargetMaskForEffect(uint8_t effectIndex, bool getExplicitMask/* = false*/) const
 {
+    if (effectIndex >= MAX_SPELL_EFFECTS)
+        return 0;
+
     auto targetMask = getRequiredTargetMaskForEffectTarget(getEffectImplicitTargetA(effectIndex), effectIndex);
 
-    // Do not get target mask from B if it's not set
-    if (getEffectImplicitTargetB(effectIndex) != EFF_TARGET_NONE)
-        targetMask |= getRequiredTargetMaskForEffectTarget(getEffectImplicitTargetB(effectIndex), effectIndex);
+    // Do not get target mask from B if it is not set
+    if (const auto implicitTargetB = getEffectImplicitTargetB(effectIndex); implicitTargetB != EFF_TARGET_NONE)
+        targetMask |= getRequiredTargetMaskForEffectTarget(implicitTargetB, effectIndex);
 
     // Remove explicit object target masks if spell has no max range
     if (getExplicitMask)
     {
-        const auto rangeEntry = sSpellRangeStore.lookupEntry(getRangeIndex());
-        if (rangeEntry != nullptr)
+        if (const auto* const rangeEntry = sSpellRangeStore.lookupEntry(getRangeIndex()); rangeEntry != nullptr)
         {
-#if VERSION_STRING >= WotLK
-            if (rangeEntry->maxRangeFriendly == 0.0f && rangeEntry->maxRange == 0.0f)
-#else
-            if (rangeEntry->maxRange == 0.0f)
-#endif
-            {
+            const bool hasNoMaxRange = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK)
+                                           ? (rangeEntry->maxRangeFriendly == 0.0f && rangeEntry->maxRange == 0.0f)
+                                           : (rangeEntry->maxRange == 0.0f);
+
+            if (hasNoMaxRange)
                 targetMask &= ~(SPELL_TARGET_REQUIRE_GAMEOBJECT | SPELL_TARGET_REQUIRE_UNIT);
-            }
         }
     }
 
@@ -1029,8 +1034,8 @@ bool SpellInfo::isTargetingStealthed() const
     switch (Id)
     {
                     // SPELL_HASH_MAGMA_TOTEM
-        case 8187:  // Magma Totem Rank 1
-        case 8190:  // Magma Totem Rank 1
+        case 8187: // Magma Totem Rank 1
+        case 8190: // Magma Totem Rank 1
         case 10579: // Magma Totem Rank 2
         case 10580: // Magma Totem Rank 3
         case 10581: // Magma Totem Rank 4
@@ -1220,92 +1225,92 @@ int32_t SpellInfo::calculateEffectValue(uint8_t effIndex, Unit* unitCaster/* = n
     if (effIndex >= MAX_SPELL_EFFECTS)
         return 0;
 
-    const float_t basePointsPerLevel = getEffectRealPointsPerLevel(effIndex);
+    const float basePointsPerLevel = getEffectRealPointsPerLevel(effIndex);
     const auto randomPoints = getEffectDieSides(effIndex);
     int32_t basePoints = 0;
 
     // Random suffix value calculation
-    if (itemCaster != nullptr && static_cast<int32_t>(itemCaster->getRandomPropertiesId()) < 0)
+    if (itemCaster != nullptr)
     {
-        const auto randomSuffix = sItemRandomSuffixStore.lookupEntry(std::abs(static_cast<int32_t>(itemCaster->getRandomPropertiesId())));
-        if (randomSuffix != nullptr)
+        if (const auto randomPropsId = static_cast<int32_t>(itemCaster->getRandomPropertiesId()); randomPropsId < 0)
         {
-            auto faulty = false;
-            for (uint8_t i = 0; i < 3; ++i)
+            const auto suffixId = static_cast<uint32_t>(-static_cast<int64_t>(randomPropsId));
+            if (const auto* const randomSuffix = sItemRandomSuffixStore.lookupEntry(suffixId); randomSuffix != nullptr)
             {
-                if (randomSuffix->enchantments[i] == 0)
-                    continue;
-
-                const auto spellItemEnchant = sSpellItemEnchantmentStore.lookupEntry(randomSuffix->enchantments[i]);
-                if (spellItemEnchant == nullptr)
-                    continue;
-
-                for (uint8_t j = 0; j < 3; ++j)
+                bool faulty = false;
+                for (uint8_t i = 0; i < 3; ++i)
                 {
-                    if (spellItemEnchant->spell[j] != getId())
+                    if (randomSuffix->enchantments[i] == 0)
                         continue;
 
-                    if (randomSuffix->prefixes[j] == 0)
+                    const auto* const spellItemEnchant = sSpellItemEnchantmentStore.lookupEntry(randomSuffix->enchantments[i]);
+                    if (spellItemEnchant == nullptr)
+                        continue;
+
+                    for (uint8_t j = 0; j < 3; ++j)
                     {
-                        faulty = true;
-                        break;
+                        if (spellItemEnchant->spell[j] != getId())
+                            continue;
+
+                        if (randomSuffix->prefixes[i] == 0)
+                        {
+                            faulty = true;
+                            break;
+                        }
+
+                        basePoints = RANDOM_SUFFIX_MAGIC_CALCULATION(randomSuffix->prefixes[i], itemCaster->getPropertySeed());
+                        if (basePoints == 0)
+                        {
+                            faulty = true;
+                            break;
+                        }
+
+                        // Value OK
+                        return basePoints;
                     }
 
-                    basePoints = RANDOM_SUFFIX_MAGIC_CALCULATION(randomSuffix->prefixes[i], itemCaster->getPropertySeed());
-                    if (basePoints == 0)
-                    {
-                        faulty = true;
+                    if (faulty)
                         break;
-                    }
-
-                    // Value OK
-                    return basePoints;
                 }
-
-                if (faulty)
-                    break;
             }
         }
     }
 
-#if VERSION_STRING >= Cata
-    basePoints = getEffectBasePoints(effIndex);
-#else
-    basePoints = getEffectBasePoints(effIndex) + 1;
-#endif
+    basePoints = WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata)
+                     ? getEffectBasePoints(effIndex)
+                     : (getEffectBasePoints(effIndex) + 1);
 
     forcedBasePoints.get(effIndex, &basePoints);
 
     // Check if value increases with level
     if (unitCaster != nullptr)
     {
-        auto diff = -static_cast<int32_t>(getBaseLevel());
-        if (getMaxLevel() != 0 && unitCaster->getLevel() > getMaxLevel())
-            diff += getMaxLevel();
-        else
-            diff += unitCaster->getLevel();
+        const auto casterLevel = static_cast<int32_t>(unitCaster->getLevel());
+        const auto spellBaseLevel = static_cast<int32_t>(getBaseLevel());
+        const auto spellMaxLevel = static_cast<int32_t>(getMaxLevel());
 
-        diff = Util::float2int32(diff * basePointsPerLevel);
-        // Should not happen but just in case do not make total value negative
-        if (diff > 0)
-            basePoints += diff;
+        int32_t levelDiff = ((spellMaxLevel != 0 && casterLevel > spellMaxLevel) ? spellMaxLevel : casterLevel) - spellBaseLevel;
+        levelDiff = Util::float2int32(static_cast<float>(levelDiff) * basePointsPerLevel);
+
+        // Guard against negative level scaling reducing total base points
+        if (levelDiff > 0)
+            basePoints += levelDiff;
     }
 
     if (randomPoints > 1)
         basePoints += Util::getRandomInt(randomPoints);
 
     // Check if value increases with combo points
-    const auto comboDamage = getEffectPointsPerComboPoint(effIndex);
-    if (comboDamage > 0.0f && unitCaster != nullptr && unitCaster->isPlayer())
+    if (const float comboDamage = getEffectPointsPerComboPoint(effIndex); comboDamage > 0.0f && unitCaster != nullptr)
     {
-        const auto plrCaster = static_cast<Player*>(unitCaster);
-        basePoints += Util::float2int32(comboDamage * plrCaster->getComboPoints());
+        if (const auto* const plrCaster = unitCaster->ToPlayer(); plrCaster != nullptr)
+            basePoints += Util::float2int32(comboDamage * static_cast<float>(plrCaster->getComboPoints()));
     }
 
     return basePoints;
 }
 
-float_t SpellInfo::calculateEffectRadius(uint8_t effIndex, Unit* unitCaster/* = nullptr*/, Spell* spell/* = nullptr*/, Aura* aur/* = nullptr*/) const
+float SpellInfo::calculateEffectRadius(uint8_t effIndex, Unit* unitCaster/* = nullptr*/, Spell* spell/* = nullptr*/, Aura* aur/* = nullptr*/) const
 {
     const auto radiusInfo = sSpellRadiusStore.lookupEntry(getEffectRadiusIndex(effIndex));
     if (radiusInfo == nullptr)
@@ -1314,7 +1319,7 @@ float_t SpellInfo::calculateEffectRadius(uint8_t effIndex, Unit* unitCaster/* = 
     auto radius = radiusInfo->radius_min;
     if (unitCaster != nullptr)
     {
-        radius += radiusInfo->radius_per_level * unitCaster->getLevel();
+        radius += radiusInfo->radius_per_level * static_cast<float>(unitCaster->getLevel());
         radius = std::min(radius, radiusInfo->radius_max);
 
         // Apply radius modifiers
@@ -1337,26 +1342,24 @@ bool SpellInfo::isAreaAuraEffect(uint8_t effIndex, bool includePersistent/* = tr
     if (effIndex >= MAX_SPELL_EFFECTS)
         return false;
 
-    switch (Effect[effIndex])
+    switch (getEffect(effIndex))
     {
         case SPELL_EFFECT_PERSISTENT_AREA_AURA:
-            if (!includePersistent)
-                break;
-            [[fallthrough]];
+            return includePersistent;
+
         case SPELL_EFFECT_APPLY_GROUP_AREA_AURA:
         case SPELL_EFFECT_APPLY_RAID_AREA_AURA:
         case SPELL_EFFECT_APPLY_PET_AREA_AURA:
         case SPELL_EFFECT_APPLY_FRIEND_AREA_AURA:
         case SPELL_EFFECT_APPLY_ENEMY_AREA_AURA:
-#if VERSION_STRING >= TBC
-        case SPELL_EFFECT_APPLY_OWNER_AREA_AURA:
-#endif
             return true;
-        default:
-            break;
-    }
 
-    return false;
+        case SPELL_EFFECT_APPLY_OWNER_AREA_AURA:
+            return WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC);
+
+        default:
+            return false;
+    }
 }
 
 bool SpellInfo::hasAreaAuraEffect(bool includePersistent/* = true*/) const
@@ -1414,36 +1417,30 @@ bool SpellInfo::isTriggerSpellCastedByCaster(SpellInfo const* triggeringSpell) c
     return false;
 }
 
-float_t SpellInfo::getMinRange([[maybe_unused]]bool friendly/* = false*/) const
+float SpellInfo::getMinRange(bool friendly/* = false*/) const
 {
     const auto* const rangeEntry = sSpellRangeStore.lookupEntry(getRangeIndex());
     if (rangeEntry == nullptr)
         return 0.0f;
 
-#if VERSION_STRING > TBC
-    if (friendly)
+    if (friendly && WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
         return rangeEntry->minRangeFriendly;
-#endif
 
     return rangeEntry->minRange;
 }
 
-float_t SpellInfo::getMaxRange([[maybe_unused]]bool friendly/* = false*/, Object* caster/* = nullptr*/, Spell* spell/* = nullptr*/) const
+float SpellInfo::getMaxRange(bool friendly/* = false*/, Object* caster/* = nullptr*/, Spell* spell/* = nullptr*/) const
 {
     const auto* const rangeEntry = sSpellRangeStore.lookupEntry(getRangeIndex());
     if (rangeEntry == nullptr)
         return 0.0f;
 
-    float_t range = 0.0f;
-#if VERSION_STRING > TBC
-    if (friendly)
-        range = rangeEntry->maxRangeFriendly;
-    else
-#endif
-        range = rangeEntry->maxRange;
+    float range = (friendly && WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+                      ? rangeEntry->maxRangeFriendly
+                      : rangeEntry->maxRange;
 
-    if (caster != nullptr && caster->isCreatureOrPlayer())
-        dynamic_cast<Unit*>(caster)->applySpellModifiers(SPELLMOD_RANGE, &range, this, spell);
+    if (auto* const unitCaster = (caster != nullptr) ? caster->ToUnit() : nullptr; unitCaster != nullptr)
+        unitCaster->applySpellModifiers(SPELLMOD_RANGE, &range, this, spell);
 
     return range;
 }
@@ -1684,7 +1681,7 @@ uint32_t const* SpellInfo::getEffectSpellClassMask(uint8_t idx1) const
     if (idx1 >= MAX_SPELL_EFFECTS)
     {
         sLogger.failure("Effect index id {} is invalid!", idx1);
-        return 0;
+        return nullptr;
     }
 
     return EffectSpellClassMask[idx1];
@@ -1745,7 +1742,7 @@ uint32_t SpellInfo::getEffectCustomFlag(uint8_t idx) const
     return EffectCustomFlag[idx];
 }
 
-void SpellInfo::setTotem(uint32_t totemId, uint8_t idx)                                         // used in HackFixes.cpp
+void SpellInfo::setTotem(uint32_t totemId, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_TOTEMS)
     {
@@ -1756,7 +1753,7 @@ void SpellInfo::setTotem(uint32_t totemId, uint8_t idx)                         
     Totem[idx] = totemId;
 }
 
-void SpellInfo::setReagent(int32_t reagentId, uint8_t idx)                                      // used in HackFixes.cpp
+void SpellInfo::setReagent(int32_t reagentId, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_REAGENTS)
     {
@@ -1767,7 +1764,7 @@ void SpellInfo::setReagent(int32_t reagentId, uint8_t idx)                      
     Reagent[idx] = reagentId;
 }
 
-void SpellInfo::setReagentCount(uint32_t reagentId, uint8_t idx)                                // used in HackFixes.cpp
+void SpellInfo::setReagentCount(uint32_t reagentId, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_REAGENTS)
     {
@@ -1778,7 +1775,7 @@ void SpellInfo::setReagentCount(uint32_t reagentId, uint8_t idx)                
     ReagentCount[idx] = reagentId;
 }
 
-void SpellInfo::setEffect(uint32_t effectId, uint8_t idx)                                       // used in HackFixes.cpp / ObjectMgr.cpp
+void SpellInfo::setEffect(uint32_t effectId, uint8_t idx) // used in HackFixes.cpp / ObjectMgr.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1789,7 +1786,7 @@ void SpellInfo::setEffect(uint32_t effectId, uint8_t idx)                       
     Effect[idx] = effectId;
 }
 
-void SpellInfo::setEffectDieSides(int32_t effecSide, uint8_t idx)                               // used in HackFixes.cpp
+void SpellInfo::setEffectDieSides(int32_t effecSide, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1800,7 +1797,7 @@ void SpellInfo::setEffectDieSides(int32_t effecSide, uint8_t idx)               
     EffectDieSides[idx] = effecSide;
 }
 
-void SpellInfo::setEffectRealPointsPerLevel(float pointsPerLevel, uint8_t idx)                  // used in HackFixes.cpp
+void SpellInfo::setEffectRealPointsPerLevel(float pointsPerLevel, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1811,7 +1808,7 @@ void SpellInfo::setEffectRealPointsPerLevel(float pointsPerLevel, uint8_t idx)  
     EffectRealPointsPerLevel[idx] = pointsPerLevel;
 }
 
-void SpellInfo::setEffectBasePoints(int32_t pointsPerLevel, uint8_t idx)                        // used in HackFixes.cpp / ObjectMgr.cpp
+void SpellInfo::setEffectBasePoints(int32_t pointsPerLevel, uint8_t idx) // used in HackFixes.cpp / ObjectMgr.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1822,7 +1819,7 @@ void SpellInfo::setEffectBasePoints(int32_t pointsPerLevel, uint8_t idx)        
     EffectBasePoints[idx] = pointsPerLevel;
 }
 
-void SpellInfo::setEffectMechanic(uint32_t mechanic, uint8_t idx)                               // used in HackFixes.cpp
+void SpellInfo::setEffectMechanic(uint32_t mechanic, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1833,7 +1830,7 @@ void SpellInfo::setEffectMechanic(uint32_t mechanic, uint8_t idx)               
     EffectMechanic[idx] = mechanic;
 }
 
-void SpellInfo::setEffectImplicitTargetA(uint32_t targetA, uint8_t idx)                         // used in HackFixes.cpp
+void SpellInfo::setEffectImplicitTargetA(uint32_t targetA, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1844,7 +1841,7 @@ void SpellInfo::setEffectImplicitTargetA(uint32_t targetA, uint8_t idx)         
     EffectImplicitTargetA[idx] = targetA;
 }
 
-void SpellInfo::setEffectImplicitTargetB(uint32_t targetB, uint8_t idx)                         // used in HackFixes.cpp
+void SpellInfo::setEffectImplicitTargetB(uint32_t targetB, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1855,7 +1852,7 @@ void SpellInfo::setEffectImplicitTargetB(uint32_t targetB, uint8_t idx)         
     EffectImplicitTargetB[idx] = targetB;
 }
 
-void SpellInfo::setEffectRadiusIndex(uint32_t radiusIndex, uint8_t idx)                         // used in HackFixes.cpp
+void SpellInfo::setEffectRadiusIndex(uint32_t radiusIndex, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1866,7 +1863,7 @@ void SpellInfo::setEffectRadiusIndex(uint32_t radiusIndex, uint8_t idx)         
     EffectRadiusIndex[idx] = radiusIndex;
 }
 
-void SpellInfo::setEffectApplyAuraName(uint32_t auraName, uint8_t idx)                          // used in HackFixes.cpp / ObjectMgr.cpp
+void SpellInfo::setEffectApplyAuraName(uint32_t auraName, uint8_t idx) // used in HackFixes.cpp / ObjectMgr.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1877,7 +1874,7 @@ void SpellInfo::setEffectApplyAuraName(uint32_t auraName, uint8_t idx)          
     EffectApplyAuraName[idx] = auraName;
 }
 
-void SpellInfo::setEffectAmplitude(uint32_t amplitude, uint8_t idx)                             // used in HackFixes.cpp
+void SpellInfo::setEffectAmplitude(uint32_t amplitude, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1888,7 +1885,7 @@ void SpellInfo::setEffectAmplitude(uint32_t amplitude, uint8_t idx)             
     EffectAmplitude[idx] = amplitude;
 }
 
-void SpellInfo::setEffectMultipleValue(float multiply, uint8_t idx)                             // used in HackFixes.cpp
+void SpellInfo::setEffectMultipleValue(float multiply, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1899,7 +1896,7 @@ void SpellInfo::setEffectMultipleValue(float multiply, uint8_t idx)             
     EffectMultipleValue[idx] = multiply;
 }
 
-void SpellInfo::setEffectChainTarget(uint32_t chainTarget, uint8_t idx)                         // used in HackFixes.cpp
+void SpellInfo::setEffectChainTarget(uint32_t chainTarget, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1921,7 +1918,7 @@ void SpellInfo::setEffectItemType(uint32_t itemEntryId, uint8_t idx)
     EffectItemType[idx] = itemEntryId;
 }
 
-void SpellInfo::setEffectMiscValue(int32_t misc, uint8_t idx)                                   // used in HackFixes.cpp / ObjectMgr.cpp
+void SpellInfo::setEffectMiscValue(int32_t misc, uint8_t idx) // used in HackFixes.cpp / ObjectMgr.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1943,7 +1940,7 @@ void SpellInfo::setEffectMiscValueB(int32_t miscB, uint8_t idx)
     EffectMiscValueB[idx] = miscB;
 }
 
-void SpellInfo::setEffectTriggerSpell(uint32_t spell, uint8_t idx)                              // used in ObjectMgr.cpp
+void SpellInfo::setEffectTriggerSpell(uint32_t spell, uint8_t idx) // used in ObjectMgr.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1954,7 +1951,7 @@ void SpellInfo::setEffectTriggerSpell(uint32_t spell, uint8_t idx)              
     EffectTriggerSpell[idx] = spell;
 }
 
-void SpellInfo::setEffectPointsPerComboPoint(float effectPoints, uint8_t idx)                   // used in HackFixes.cpp
+void SpellInfo::setEffectPointsPerComboPoint(float effectPoints, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1965,7 +1962,7 @@ void SpellInfo::setEffectPointsPerComboPoint(float effectPoints, uint8_t idx)   
     EffectPointsPerComboPoint[idx] = effectPoints;
 }
 
-void SpellInfo::setEffectSpellClassMask(uint32_t spellClass, uint8_t idx1, uint8_t idx2)        // used in HackFixes.cpp
+void SpellInfo::setEffectSpellClassMask(uint32_t spellClass, uint8_t idx1, uint8_t idx2) // used in HackFixes.cpp
 {
     if (idx1 >= MAX_SPELL_EFFECTS || idx2 >= MAX_SPELL_EFFECTS)
     {
@@ -1976,7 +1973,7 @@ void SpellInfo::setEffectSpellClassMask(uint32_t spellClass, uint8_t idx1, uint8
     EffectSpellClassMask[idx1][idx2] = spellClass;
 }
 
-void SpellInfo::setSpellFamilyFlags(uint32_t value, uint8_t idx)                                // used in HackFixes.cpp
+void SpellInfo::setSpellFamilyFlags(uint32_t value, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
@@ -1987,7 +1984,7 @@ void SpellInfo::setSpellFamilyFlags(uint32_t value, uint8_t idx)                
     SpellFamilyFlags[idx] = value;
 }
 
-void SpellInfo::setEffectDamageMultiplier(float dmgMultiplier, uint8_t idx)                     // used in HackFixes.cpp
+void SpellInfo::setEffectDamageMultiplier(float dmgMultiplier, uint8_t idx) // used in HackFixes.cpp
 {
     if (idx >= MAX_SPELL_EFFECTS)
     {
