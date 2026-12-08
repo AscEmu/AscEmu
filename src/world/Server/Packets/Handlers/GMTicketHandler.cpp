@@ -134,19 +134,6 @@ void WorldSession::handleGMTicketUpdateOpcode(WorldPacket& recvPacket)
         SmsgGmTicketUpdateText managedPacket(ticketError);
         sendManagedPacket(managedPacket);
     }
-
-#ifndef GM_TICKET_MY_MASTER_COMPATIBLE
-    auto channel = sChannelMgr.getChannel(sWorld.getGmClientChannel(), _player);
-    if (channel != nullptr)
-    {
-        std::stringstream ss;
-        ss << "GmTicket:";
-        ss << GM_TICKET_CHAT_OPCODE_UPDATED;
-        ss << ":";
-        ss << ticket->guid;
-        channel->say(_player, ss.str().c_str(), nullptr, true);
-    }
-#endif
 }
 
 void WorldSession::handleGMTicketDeleteOpcode(WorldPacket& /*recvPacket*/)
@@ -170,15 +157,8 @@ void WorldSession::handleGMTicketDeleteOpcode(WorldPacket& /*recvPacket*/)
     if (channel != nullptr && ticket != nullptr)
     {
         std::stringstream ss;
-#ifdef GM_TICKET_MY_MASTER_COMPATIBLE
         ss << "GmTicket 1,";
         ss << ticket->name;
-#else
-        ss << "GmTicket:";
-        ss << GM_TICKET_CHAT_OPCODE_REMOVED;
-        ss << ":";
-        ss << ticket->guid;
-#endif
         channel->say(_player, ss.str(), nullptr, true);
     }
 }
@@ -233,16 +213,8 @@ void WorldSession::handleGMTicketCreateOpcode(WorldPacket& recvPacket)
     if (channel != nullptr)
     {
         std::stringstream ss;
-#ifdef GM_TICKET_MY_MASTER_COMPATIBLE
         ss << "GmTicket 5, ";
         ss << ticket->name;
-#else
-        ss << "GmTicket:";
-        ss << GM_TICKET_CHAT_OPCODE_NEWTICKET;
-        ss << ":" << ticket->guid;
-        ss << ":" << ticket->level;
-        ss << ":" << ticket->name;
-#endif
         channel->say(_player, ss.str(), nullptr, true);
     }
 }

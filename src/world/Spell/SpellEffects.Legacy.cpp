@@ -6341,9 +6341,9 @@ void Spell::SpellEffectLearnSpec(uint8_t /*effectIndex*/)
 
 void Spell::SpellEffectActivateSpec(uint8_t /*effectIndex*/)
 {
-#ifndef FT_DUAL_SPEC
-    return;
-#else
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     if (p_caster == nullptr)
         return;
 
@@ -6352,24 +6352,19 @@ void Spell::SpellEffectActivateSpec(uint8_t /*effectIndex*/)
         sendCastResult(SPELL_FAILED_AFFECTING_COMBAT);
         return;
     }
-    else if (p_caster->getBattleground())
+
+    if (auto* const battleground = p_caster->getBattleground())
     {
-        if (p_caster->getBattleground()->isArena())
+        if (battleground->isArena() || battleground->hasStarted())
         {
-            sendCastResult(SPELL_FAILED_AFFECTING_COMBAT); // does the job
+            sendCastResult(SPELL_FAILED_AFFECTING_COMBAT);
             return;
-        }
-        else
-        {
-            if (p_caster->getBattleground()->hasStarted())
-                sendCastResult(SPELL_FAILED_AFFECTING_COMBAT); // does the job
         }
     }
 
     // TODO: check if player even have learnt secondary spec
-    uint8_t NewSpec = p_caster->m_talentActiveSpec == SPEC_PRIMARY ? SPEC_SECONDARY : SPEC_PRIMARY; // Check if primary spec is on or not
-    p_caster->activateTalentSpec(NewSpec);
-#endif
+    const uint8_t newSpec = p_caster->m_talentActiveSpec == SPEC_PRIMARY ? SPEC_SECONDARY : SPEC_PRIMARY; // Check if primary spec is on or not
+    p_caster->activateTalentSpec(newSpec);
 }
 
 void Spell::SpellEffectDurabilityDamage(uint8_t effectIndex)

@@ -769,26 +769,6 @@ void WorldSession::handleCharCustomizeLooksOpcode(WorldPacket& recvPacket)
     sendManagedPacket(managedPacket);
 }
 
-void WorldSession::initGMMyMaster()
-{
-#ifndef GM_TICKET_MY_MASTER_COMPATIBLE
-    GM_Ticket* ticket = sTicketMgr.getGMTicketByPlayer(_player->getGuid());
-    if (ticket)
-    {
-        //Send status change to gm_sync_channel
-        const auto channel = sChannelMgr.getChannel(sWorld.getGmClientChannel(), _player);
-        if (channel)
-        {
-            std::stringstream ss;
-            ss << "GmTicket:" << GM_TICKET_CHAT_OPCODE_ONLINESTATE;
-            ss << ":" << ticket->guid;
-            ss << ":1";
-            channel->Say(_player, ss.str().c_str(), nullptr, true);
-        }
-    }
-#endif
-}
-
 void WorldSession::sendServerStats()
 {
     if (worldConfig.server.sendStatsOnJoin)
@@ -893,7 +873,7 @@ void WorldSession::fullLogin(Player* player)
     //////////////////////////////////////////////////////////////////////////////////////////
 
     //////////////////////////////////////////////////////////////////////////////////////////
-    // Send Equipment set list - not sure what the intend was here.
+    // Send Equipment set list - not sure what the intent was here.
     // sent here up to 3.x
     if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
         player->sendEquipmentSetList();
@@ -903,8 +883,6 @@ void WorldSession::fullLogin(Player* player)
     // GMMyMaster is a custom addon, we send special chat messages to trigger it.
     // send serverstats (uptime, playerpeak,..)
     // server Message of the day from config (Welcome to the world of warcraft)
-
-    initGMMyMaster();
 
     sendMOTD();
 
@@ -1037,7 +1015,7 @@ void WorldSession::characterEnumProc(QueryResult* result)
                 sLogger.debug("Class {} and race {} have no player create info for build {} - skipped",
                     static_cast<uint32_t>(charEnum.Class),
                     static_cast<uint32_t>(charEnum.race),
-                    WoW::getConfigBuild());
+                    WoW::getDBDataBuildExpansion(WoW::getServerExpansion()));
                 continue;
             }
 

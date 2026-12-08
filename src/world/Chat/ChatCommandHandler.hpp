@@ -7,7 +7,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "ChatDefines.hpp"
 #include "Platform/SymbolVisibility.hpp"
-#include "AEVersion.hpp"
 #include "fmt/core.h"
 
 #include <cstdint>
@@ -369,13 +368,6 @@ public:
     bool HandleGMTicketListCommand(const char* args, WorldSession* m_session);
     bool HandleGMTicketGetByIdCommand(const char* args, WorldSession* m_session);
     bool HandleGMTicketRemoveByIdCommand(const char* args, WorldSession* m_session);
-#ifndef GM_TICKET_MY_MASTER_COMPATIBLE
-    void SendGMSurvey();
-    bool HandleGMTicketAssignToCommand(const char* args, WorldSession* m_session);
-    bool HandleGMTicketReleaseCommand(const char* args, WorldSession* m_session);
-    bool HandleGMTicketCommentCommand(const char* args, WorldSession* m_session);
-    bool HandleGMTicketDeletePermanentCommand(const char* args, WorldSession* m_session);
-#endif
     bool HandleGMTicketToggleTicketSystemStatusCommand(const char* args, WorldSession* m_session);
 
     //Guild Command

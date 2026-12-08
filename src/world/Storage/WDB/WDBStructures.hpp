@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
 #include "Map/Maps/InstanceDefines.hpp"
 #include "WDBDefines.hpp"
 

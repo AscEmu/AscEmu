@@ -186,7 +186,7 @@ CharacterBuildUpdater& CharacterBuildUpdater::getInstance()
 
 void CharacterBuildUpdater::run()
 {
-    uint32_t const serverBuild = WoW::getConfigBuild();
+    uint32_t const serverBuild = WoW::getDBDataBuildExpansion(WoW::getServerExpansion());
     auto result = CharacterDatabase.query("SELECT guid, acct, last_login_build, level, mapId, positionX, positionY, positionZ, transporter, race, class FROM characters WHERE last_login_build < %u", serverBuild);
     if (result == nullptr)
         return;

@@ -21,7 +21,6 @@ union unit_virtual_item_info
     uint64_t raw;
 };
 
-#include "AEVersion.hpp"
 #include "Server/ClientProtocol.hpp"
 #include "Utilities/LocationVector.hpp"
 #include <string_view>

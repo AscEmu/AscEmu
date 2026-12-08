@@ -5,8 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
-
 #include "Objects/Units/Creatures/Vehicle.hpp"
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/Units/Players/PlayerDefines.hpp"

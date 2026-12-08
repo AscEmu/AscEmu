@@ -396,7 +396,6 @@ protected:
         void loadPlayerFromDBProc(QueryResultVector& results);
         uint8_t deleteCharacter(WoWGuid guid);
 
-        void initGMMyMaster();
         void sendServerStats();
         void fullLogin(Player* player);
         void characterEnumProc(QueryResult* result);

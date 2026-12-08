@@ -5,8 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
-
 class ScriptMgr;
 
 //Classic
@@ -263,7 +261,6 @@ void SetupTheTideboundGrotto(ScriptMgr* mgr);
 void SetupTheVenomousAbyss(ScriptMgr* mgr);
 void SetupTheUnbindingOfKithix(ScriptMgr* mgr);
 
-
 enum InstanceMaps
 {
     MAP_SHADOWFANG_KEEP         = 33,   // Shadowfang Keep
@@ -500,7 +497,6 @@ enum InstanceMaps
     MAP_ALTAR_OF_FANGS              = 2993, // Altar of Fangs
     MAP_THE_VENOMOUS_ABYSS          = 3004, // The Venomous Abyss
     MAP_THE_UNBINDING_OF_KITHIX     = 3095, // The Unbinding of Kith'ix
-
 
     /*
      30 - Alterac Valley

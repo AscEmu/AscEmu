@@ -20,7 +20,6 @@
  */
 
 #include "Objects/Units/Stats.h"
-#include "AEVersion.hpp"
 #include "Objects/Item.hpp"
 #include "Creatures/Creature.h"
 #include "Creatures/CreatureLevelTuning.hpp"

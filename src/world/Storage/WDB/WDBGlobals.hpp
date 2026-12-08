@@ -127,10 +127,14 @@ namespace WDB
             _storage.setFormat(std::move(writable));
         }
 
+        const auto expansion = WoW::getServerExpansion();
+
         if (WDB::WDBLoader::getFormatRecordSize(_storage.getFormat()) == NULL)
         {
             std::ostringstream stream;
-            stream << "DBCLoader:: no format found for " << _dbcFilename << " and version:  " << VERSION_STRING << "\n";
+            stream << "DBCLoader:: no format found for " << _dbcFilename
+                << " and expansion: " << WoW::getShortExpansionName(expansion)
+                << " (" << static_cast<uint32_t>(expansion) << ")\n";
             std::string buf = stream.str();
             _errors.push_back(buf);
 
@@ -141,7 +145,9 @@ namespace WDB
         if (WDB::WDBLoader::getFormatRecordSize(_storage.getFormat()) != sizeof(T))
         {
             std::ostringstream stream;
-            stream << "WDBLoader:: wrong format for " << _dbcFilename << " and version:  " << VERSION_STRING << "\n";
+            stream << "WDBLoader:: wrong format for " << _dbcFilename
+                << " and expansion: " << WoW::getShortExpansionName(expansion)
+                << " (" << static_cast<uint32_t>(expansion) << ")\n";
             std::string buf = stream.str();
             _errors.push_back(buf);
 

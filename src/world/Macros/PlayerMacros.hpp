@@ -6,7 +6,6 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "Server/ClientProtocol.hpp"
-#include "AEVersion.hpp"
 
 inline constexpr uint32_t DBC_NUM_RACES = 92;
 
@@ -78,11 +77,7 @@ inline constexpr size_t MIN_PLAYER_ACTION_BUTTON_PACKET_SIZE = 120 * 4;
 #define LOGIN_CIENT_SEND_DELAY 1000 // we have this delay of sending auras to other players so client will have time to create object first
 
 /// -
-#ifdef FT_DUAL_SPEC
 #define MAX_SPEC_COUNT 2
-#else
-#define MAX_SPEC_COUNT 1
-#endif
 
 /// Maximum number of glyphs a player can have in a single spec (25 since TBC)
 inline constexpr uint32_t MAX_QUEST_SLOT = 25;

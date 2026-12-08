@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <cstdint>
 #include <vector>
-#include <AEVersion.hpp>
 #include "Server/Packets/CmsgNameQuery.h"
 #include "Server/Packets/CmsgGameobjectQuery.h"
 #include "Server/Packets/CmsgRealmNameQuery.h"

@@ -21,7 +21,6 @@
 #include "Server/Master.h"
 #include "Server/PacketBroadcast.hpp"
 
-#include "AEVersion.hpp"
 #include "BuildInfo.hpp"
 #include "ConfigMgr.hpp"
 #include "DatabaseDefinition.hpp"
@@ -113,21 +112,19 @@ namespace
     void printDiagnostics()
     {
         const Expansion serverExpansion = g_serverExpansion;
-        const Expansion compileExpansion = COMPILED_EXPANSION;
 
         sLogger.info("Server Expansion: ID {} ({})", static_cast<uint32_t>(serverExpansion), getExpansionName(serverExpansion));
-        sLogger.info("Build Expansion:  ID {} ({})", static_cast<uint32_t>(compileExpansion), getExpansionName(compileExpansion));
 
         const Version::ExpansionLayouts& layouts = Version::layouts();
         sLogger.info("Object values: object {}, unit {}, player {}, item {}, container {}, gameobject {}, dynamicobject {}, corpse {}",
-            layouts.object.valueCount(), layouts.unit.valueCount(), layouts.player.valueCount(), layouts.item.valueCount(),
-            layouts.container.valueCount(), layouts.gameObject.valueCount(), layouts.dynamicObject.valueCount(), layouts.corpse.valueCount());
+                     layouts.object.valueCount(), layouts.unit.valueCount(), layouts.player.valueCount(), layouts.item.valueCount(),
+                     layouts.container.valueCount(), layouts.gameObject.valueCount(), layouts.dynamicObject.valueCount(), layouts.corpse.valueCount());
 
         // the embedded value storage must hold the layout, a larger layout would write past it
         if (layouts.player.valueCount() > Version::kMaxPlayerValues || layouts.unit.valueCount() > Version::kMaxUnitValues)
         {
             sLogger.fatal("Object values: the layout exceeds the value storage (player {} of {}, unit {} of {})",
-                layouts.player.valueCount(), Version::kMaxPlayerValues, layouts.unit.valueCount(), Version::kMaxUnitValues);
+                          layouts.player.valueCount(), Version::kMaxPlayerValues, layouts.unit.valueCount(), Version::kMaxUnitValues);
             std::exit(1);
         }
     }

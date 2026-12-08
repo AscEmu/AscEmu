@@ -10,7 +10,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
 #include "Platform/SymbolVisibility.hpp"
 
 #include <cstdint>
@@ -277,51 +276,10 @@ namespace WoW {
         }
     };
 
-    // Compile-Time Target Mapping
-    // Represents the maximum expansion compiled into this binary via CMake definitions
-
-#if defined(AE_CLASSIC)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Vanilla;
-#elif defined(AE_TBC)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_TBC;
-#elif defined(AE_WOTLK)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_WotLK;
-#elif defined(AE_CATA)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Cata;
-#elif defined(AE_MOP)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Mop;
-#elif defined(AE_WOD)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_WoD;
-#elif defined(AE_LEGION)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Legion;
-#elif defined(AE_BFA)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_BfA;
-#elif defined(AE_SHADOWLANDS)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Shadowlands;
-#elif defined(AE_DRAGONFLIGHT)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Dragonflight;
-#elif defined(AE_THEWARWITHIN)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_TheWarWithin;
-#elif defined(AE_MIDNIGHT)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_Midnight;
-#elif defined(AE_FOREVER)
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_WoWForever;
-#else
-    inline constexpr Expansion COMPILED_EXPANSION = Expansion::_WotLK; // Fallback
-#endif
-
-    [[nodiscard]] constexpr Expansion getCompiledExpansion() noexcept { return COMPILED_EXPANSION; }
-
     /// Checks whether the expansion is valid in the enum definition
     [[nodiscard]] constexpr bool isValidExpansion(Expansion const expansion) noexcept
     {
         return expansion != Expansion::Unknown && ((expansion >= Expansion::_Vanilla && expansion <= Expansion::_Midnight) || expansion == Expansion::_WoWForever);
-    }
-
-    /// Checks whether THIS compiled server binary can run this expansion: the same timeline up to the compiled one
-    [[nodiscard]] constexpr bool isSupportedExpansion(Expansion const expansion) noexcept
-    {
-        return expansion != Expansion::Unknown && expansion <= COMPILED_EXPANSION && (expansion >= Expansion::_Classic_Era) == (COMPILED_EXPANSION >= Expansion::_Classic_Era);
     }
 
     [[nodiscard]] constexpr bool isModernClassic(Expansion expansion) noexcept
@@ -416,7 +374,7 @@ namespace WoW {
     }
 
     // Runtime Server State
-    // Configured via world.conf at startup. Must satisfy: g_serverExpansion <= COMPILED_EXPANSION
+    // Configured via world.conf at startup.
     SERVER_DECL extern Expansion g_serverExpansion;
 
     [[nodiscard]] inline Expansion getServerExpansion() noexcept { return g_serverExpansion; }
@@ -475,9 +433,6 @@ namespace WoW {
 
     /// Expansion whose dbc files and layouts the server loads
     [[nodiscard]] inline Expansion getServerDataExpansion() noexcept { return getDataExpansion(getServerExpansion()); }
-
-    /// Legacy wrapper: Build number used for database build filters
-    [[nodiscard]] inline uint32_t getConfigBuild() noexcept { return getDBDataBuildExpansion(getServerExpansion()); }
 
     /// Timelines of the world database, the flags of the column timeline_mask.
     enum TimelineMask : uint32_t

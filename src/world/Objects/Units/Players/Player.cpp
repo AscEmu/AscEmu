@@ -6335,16 +6335,14 @@ void Player::resetAllTalents()
 
 void Player::setTalentPoints(uint32_t talentPoints, bool forBothSpecs /*= true*/)
 {
-    if (!forBothSpecs)
+    if (!forBothSpecs || !WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
         getActiveSpec().setTalentPoints(talentPoints);
+    }
     else
     {
-#ifndef FT_DUAL_SPEC
-        getActiveSpec().setTalentPoints(talentPoints);
-#else
         m_specs[SPEC_PRIMARY].setTalentPoints(talentPoints);
         m_specs[SPEC_SECONDARY].setTalentPoints(talentPoints);
-#endif
     }
 
     // Send talent points also to client
@@ -6354,19 +6352,17 @@ void Player::setTalentPoints(uint32_t talentPoints, bool forBothSpecs /*= true*/
 
 void Player::addTalentPoints(uint32_t talentPoints, bool forBothSpecs /*= true*/)
 {
-    if (!forBothSpecs)
+    if (!forBothSpecs || !WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    {
         setTalentPoints(getActiveSpec().getTalentPoints() + talentPoints);
+    }
     else
     {
-#ifndef FT_DUAL_SPEC
-        setTalentPoints(getActiveSpec().getTalentPoints() + talentPoints);
-#else
         m_specs[SPEC_PRIMARY].setTalentPoints(m_specs[SPEC_PRIMARY].getTalentPoints() + talentPoints);
         m_specs[SPEC_SECONDARY].setTalentPoints(m_specs[SPEC_SECONDARY].getTalentPoints() + talentPoints);
 
         if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
             setFreeTalentPoints(getFreeTalentPoints() + talentPoints);
-#endif
     }
 }
 
@@ -6397,7 +6393,7 @@ void Player::setInitialTalentPoints(bool talentsResetted /*= false*/)
         {
             // If Death Knight is in the instanced Ebon Hold (map 609), talent points are calculated differently,
             // because Death Knights receive their talent points from their starting quest chain.
-            // However if Death Knight is not in the instanced Ebon Hold, it is safe to assume that
+            // However, if Death Knight is not in the instanced Ebon Hold, it is safe to assume that
             // the player has completed the DK starting quest chain and normal calculation can be used.
             uint32_t dkTalentPoints = 0;
             if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
@@ -6413,8 +6409,7 @@ void Player::setInitialTalentPoints(bool talentsResetted /*= false*/)
             // Add talent points from quests
             dkTalentPoints += m_talentPointsFromQuests;
 
-            if (dkTalentPoints < talentPoints)
-                talentPoints = dkTalentPoints;
+            talentPoints = std::min(dkTalentPoints, talentPoints);
         }
 
         // Add extra talent points if any is set in config files
@@ -6425,11 +6420,10 @@ void Player::setInitialTalentPoints(bool talentsResetted /*= false*/)
     uint32_t usedTalentPoints = 0;
     if (!talentsResetted)
     {
-#ifdef FT_DUAL_SPEC
-        if (m_talentSpecsCount == 2)
+        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && m_talentSpecsCount == 2)
         {
-            auto inactiveSpec = m_talentActiveSpec == SPEC_PRIMARY ? SPEC_SECONDARY : SPEC_PRIMARY;
-            if (m_specs[inactiveSpec].getTalents().size() > 0)
+            const auto inactiveSpec = (m_talentActiveSpec == SPEC_PRIMARY) ? SPEC_SECONDARY : SPEC_PRIMARY;
+            if (!m_specs[inactiveSpec].getTalents().empty())
             {
                 uint32_t usedTalentPoints2 = 0;
                 for (const auto& [talentId, rank] : m_specs[inactiveSpec].getTalents())
@@ -6437,22 +6431,20 @@ void Player::setInitialTalentPoints(bool talentsResetted /*= false*/)
                     usedTalentPoints2 += rank + 1;
                 }
 
-                if (usedTalentPoints2 > talentPoints)
-                    usedTalentPoints2 = talentPoints;
+                usedTalentPoints2 = std::min(usedTalentPoints2, talentPoints);
 
                 m_specs[inactiveSpec].setTalentPoints(talentPoints - usedTalentPoints2);
             }
         }
-#endif
-        if (getActiveSpec().getTalents().size() > 0)
+
+        if (!getActiveSpec().getTalents().empty())
         {
             for (const auto& [talentId, rank] : getActiveSpec().getTalents())
             {
                 usedTalentPoints += rank + 1;
             }
 
-            if (usedTalentPoints > talentPoints)
-                usedTalentPoints = talentPoints;
+            usedTalentPoints = std::min(usedTalentPoints, talentPoints);
         }
     }
 
@@ -6473,8 +6465,11 @@ void Player::setTalentPointsFromQuests(uint32_t talentPoints)
 void Player::sendTalentsInfo()
 {
     // TODO: classic and tbc
-    if (m_talentSpecsCount > MAX_SPEC_COUNT)
-        m_talentSpecsCount = MAX_SPEC_COUNT;
+    const uint8_t maxSpecs = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? MAX_SPEC_COUNT : 1;
+    m_talentSpecsCount = std::min(m_talentSpecsCount, maxSpecs);
+
+    if (m_talentActiveSpec >= m_talentSpecsCount)
+        m_talentActiveSpec = SPEC_PRIMARY;
 
     std::vector<TalentSpecEntry> specs;
     for (uint8_t specId = 0; specId < m_talentSpecsCount; ++specId)
@@ -6495,11 +6490,8 @@ void Player::sendTalentsInfo()
 
 void Player::activateTalentSpec([[maybe_unused]]uint8_t specId)
 {
-#ifndef FT_DUAL_SPEC
-    return;
-#else
-    // the talent specs of 3.x and 4.x
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    // Legacy dual-spec switching applies only to WotLK (3.x) and Cata (4.x)
+    if (!WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
         return;
 
     if (specId >= MAX_SPEC_COUNT || m_talentActiveSpec >= MAX_SPEC_COUNT || m_talentActiveSpec == specId)
@@ -6573,7 +6565,6 @@ void Player::activateTalentSpec([[maybe_unused]]uint8_t specId)
 
     // Send talent points
     setInitialTalentPoints();
-#endif
 }
 
 uint32_t Player::getTalentResetsCount() const { return m_talentResetsCount; }
@@ -14509,28 +14500,25 @@ void Player::saveToDB(bool newCharacter /* =false */)
         saveCurrencies(newCharacter, buf);
 
     // Add player action bars
-#ifdef FT_DUAL_SPEC
-    for (uint8_t s = 0; s < MAX_SPEC_COUNT; ++s)
+    const bool hasDualSpec = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+    const bool isMopOrLater = WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop);
+    const uint8_t specCount = hasDualSpec ? MAX_SPEC_COUNT : 1;
+
+    for (uint8_t s = 0; s < specCount; ++s)
     {
         ss << "'";
         for (uint8_t i = 0; i < PLAYER_ACTION_BUTTON_COUNT; ++i)
         {
-            ss << uint32_t(m_specs[s].getActionButton(i).Action) << ","
-                << uint32_t(m_specs[s].getActionButton(i).Type) << ","
-                << uint32_t(WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) ? 0 : m_specs[s].getActionButton(i).Misc) << ",";
+            const auto& button = m_specs[s].getActionButton(i);
+            ss << uint32_t(button.Action) << ","
+                << uint32_t(button.Type) << ","
+                << uint32_t(isMopOrLater ? 0 : button.Misc) << ",";
         }
-        ss << "'" << ", ";
+        ss << "', ";
     }
-#else
-    ss << "'";
-    for (uint8_t i = 0; i < PLAYER_ACTION_BUTTON_COUNT; ++i)
-    {
-        ss << uint32_t(m_specs[SPEC_PRIMARY].getActionButton(i).Action) << ","
-            << uint32_t(m_specs[SPEC_PRIMARY].getActionButton(i).Type) << ","
-            << uint32_t(m_specs[SPEC_PRIMARY].getActionButton(i).Misc) << ",";
-    }
-    ss << "'" << ", " << "''" << ", ";
-#endif
+
+    if (!hasDualSpec)
+        ss << "'', ";
 
     if (!newCharacter)
     {
@@ -14559,8 +14547,7 @@ void Player::saveToDB(bool newCharacter /* =false */)
     ss << uint32_t(getDrunkValue()) << ", ";
 
     // TODO Remove
-#ifdef FT_DUAL_SPEC
-    for (uint8_t s = 0; s < MAX_SPEC_COUNT; ++s)
+    for (uint8_t s = 0; s < specCount; ++s)
     {
         ss << "'";
         for (uint8_t i = 0; i < getGlyphsCount(); ++i)
@@ -14570,30 +14557,23 @@ void Player::saveToDB(bool newCharacter /* =false */)
         for (const auto& [talentId, rank] : m_specs[s].getTalents())
             ss << uint32_t(talentId) << "," << uint32_t(rank) << ",";
 
-        ss << "'" << ", ";
+        ss << "', ";
     }
-#else
-    ss << "'";
-    for (uint8_t i = 0; i < getGlyphsCount(); ++i)
-        ss << uint32_t(m_specs[SPEC_PRIMARY].getGlyph(i)) << ",";
 
-    ss << "', '";
-    for (const auto& [talentId, rank] : m_specs[SPEC_PRIMARY].getTalents())
-        ss << uint32_t(talentId) << "," << uint32_t(rank) << ",";
+    if (!hasDualSpec)
+    {
+        ss << "'";
+        for (uint8_t i = 0; i < getGlyphsCount(); ++i)
+            ss << uint32_t(0) << ",";
 
-    ss << "'" << ", ";
-
-    ss << "'";
-    for (uint8_t i = 0; i < getGlyphsCount(); ++i)
-        ss << uint32_t(0) << ",";
-
-    ss << "', '', ";
-#endif
+        ss << "', '', ";
+    }
 
     ss << uint32_t(m_talentSpecsCount) << ", " << uint32_t(m_talentActiveSpec) << ", ";
 
     ss << "'";
-    ss << uint32_t(m_specs[SPEC_PRIMARY].getTalentPoints()) << " " << uint32_t(MAX_SPEC_COUNT > 1 ? m_specs[SPEC_SECONDARY].getTalentPoints() : 0);
+    ss << uint32_t(m_specs[SPEC_PRIMARY].getTalentPoints()) << " "
+        << uint32_t(hasDualSpec ? m_specs[SPEC_SECONDARY].getTalentPoints() : 0);
     ss << "'" << ", ";
 
     ss << "'" << uint32_t(m_FirstTalentTreeLock) << "', ";
@@ -14630,7 +14610,8 @@ void Player::saveToDB(bool newCharacter /* =false */)
     ss << uint32_t(this->hasWonRbgToday()) << ", " << uint32_t(m_dungeonDifficulty) << ", " << uint32_t(m_raidDifficulty) << ", ";
 
     ss << "'";
-    ss << uint32_t(m_specs[SPEC_PRIMARY].getSpecializationId()) << " " << uint32_t(MAX_SPEC_COUNT > 1 ? m_specs[SPEC_SECONDARY].getSpecializationId() : 0);
+    ss << uint32_t(m_specs[SPEC_PRIMARY].getSpecializationId()) << " "
+        << uint32_t(hasDualSpec ? m_specs[SPEC_SECONDARY].getSpecializationId() : 0);
     ss << "'";
 
     // the build of the client the character is played with, the CharacterBuildUpdater takes it at the start
@@ -15072,7 +15053,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
     }
     else if (m_deathState != JUST_DIED)
     {
-        // No body exists. A persisted CORPSE state or death-world flag is stale
+        // Nobody exists. A persisted CORPSE state or death-world flag is stale
         // (typically left behind after resurrection). Do not touch JUST_DIED:
         // that state legitimately has no corpse until the player releases spirit.
         if (m_deathState != ALIVE)
@@ -15161,7 +15142,9 @@ void Player::loadFromDBProc(QueryResultVector& results)
     char* start = nullptr;
     char* end = nullptr;
 
-    for (uint8_t s = 0; s < MAX_SPEC_COUNT; ++s)
+    const uint8_t specCount = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? MAX_SPEC_COUNT : 1;
+
+    for (uint8_t s = 0; s < specCount; ++s)
     {
         start = (char*)field[67 + s].asCString();
         Counter = 0;
@@ -15286,23 +15269,24 @@ void Player::loadFromDBProc(QueryResultVector& results)
 
     setServersideDrunkValue(uint16_t(soberFactor * field[79].asUint32()));
 
-    for (uint8_t s = 0; s < MAX_SPEC_COUNT; ++s)
+    for (uint8_t s = 0; s < specCount; ++s)
     {
-        start = (char*)field[80 + 2 * s].asCString();
-        uint8_t glyphid = 0;
-        while (glyphid < getGlyphsCount())
+        start = const_cast<char*>(field[80 + 2 * s].asCString());
+        uint8_t glyphId = 0;
+        while (start != nullptr && glyphId < getGlyphsCount())
         {
             end = strchr(start, ',');
-            if (!end)break;
+            if (!end)
+                break;
             *end = 0;
-            m_specs[s].setGlyph(static_cast<uint16_t>(std::stoul(start)), glyphid);
-            ++glyphid;
+            m_specs[s].setGlyph(static_cast<uint16_t>(std::stoul(start)), glyphId);
+            ++glyphId;
             start = end + 1;
         }
 
         //Load talents for spec
-        start = (char*)field[81 + 2 * s].asCString();
-        while (end != nullptr)
+        start = const_cast<char*>(field[81 + 2 * s].asCString());
+        while (start != nullptr)
         {
             end = strchr(start, ',');
             if (!end)
@@ -15315,7 +15299,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
             if (!end)
                 break;
             *end = 0;
-            uint8_t rank = static_cast<uint8_t>(std::stoul(start));
+            const uint8_t rank = static_cast<uint8_t>(std::stoul(start));
             start = end + 1;
 
             m_specs[s].addTalent(talentid, rank);
@@ -15328,19 +15312,23 @@ void Player::loadFromDBProc(QueryResultVector& results)
     {
         if (auto talentPoints = field[86].asCString())
         {
-            uint32_t tps[2] = { 0,0 };
+            uint32_t tps[2] = {0, 0};
 
             auto talentPointsVector = AscEmu::Util::Strings::split(talentPoints, " ");
-            for (uint8_t i = 0; i < 2; ++i)
-                tps[i] = std::stoi(talentPointsVector[i]);
+            for (size_t i = 0; i < std::min<size_t>(2, talentPointsVector.size()); ++i)
+                tps[i] = static_cast<uint32_t>(std::stoi(talentPointsVector[i]));
 
-#ifndef FT_DUAL_SPEC
-        getActiveSpec().setTalentPoints(tps[0]);
-#else
-        m_specs[SPEC_PRIMARY].setTalentPoints(tps[0]);
-        m_specs[SPEC_SECONDARY].setTalentPoints(tps[1]);
-#endif
+            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            {
+                getActiveSpec().setTalentPoints(tps[0]);
+            }
+            else
+            {
+                m_specs[SPEC_PRIMARY].setTalentPoints(tps[0]);
+                m_specs[SPEC_SECONDARY].setTalentPoints(tps[1]);
+            }
         }
+
         if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
             setFreeTalentPoints(getActiveSpec().getTalentPoints());
     }
@@ -15378,22 +15366,25 @@ void Player::loadFromDBProc(QueryResultVector& results)
     if (!InstanceDifficulty::isSelectableRaidDifficulty(m_raidDifficulty))
         m_raidDifficulty = InstanceDifficulty::defaultRaidDifficulty();
 
-    if (auto talentSpecialization = field[95].asCString())
+    if (const auto* const talentSpecialization = field[95].asCString())
     {
-        uint32_t specs[2] = { 0, 0 };
+        uint32_t specs[2] = {0, 0};
 
-        auto talentSpecializationVector = AscEmu::Util::Strings::split(talentSpecialization, " ");
+        const auto talentSpecializationVector = AscEmu::Util::Strings::split(talentSpecialization, " ");
         if (talentSpecializationVector.size() >= 2)
         {
             for (uint8_t i = 0; i < 2; ++i)
-                specs[i] = std::stoul(talentSpecializationVector[i]);
+                specs[i] = static_cast<uint32_t>(std::stoul(talentSpecializationVector[i]));
 
-#ifndef FT_DUAL_SPEC
-            getActiveSpec().setSpecializationId(specs[0]);
-#else
-            m_specs[SPEC_PRIMARY].setSpecializationId(specs[0]);
-            m_specs[SPEC_SECONDARY].setSpecializationId(specs[1]);
-#endif
+            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            {
+                getActiveSpec().setSpecializationId(specs[0]);
+            }
+            else
+            {
+                m_specs[SPEC_PRIMARY].setSpecializationId(specs[0]);
+                m_specs[SPEC_SECONDARY].setSpecializationId(specs[1]);
+            }
         }
     }
 
@@ -15597,7 +15588,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
                                 }
                             }
 
-                            if (i == nuniques)  // not found
+                            if (i == nuniques) // not found
                                 uniques[nuniques++] = ip->ItemId;
                         }
                     }
@@ -15629,7 +15620,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
         }
 
         m_taxi->setNodeAfterTeleport(taxi_currentNode);
-        // flight will started later
+        // flight will start later
     }
 
     auto timeToNow = Util::GetTimeDifferenceToNow(startTime);
@@ -15688,7 +15679,7 @@ float Player::getDefenseChance(uint32_t opLevel)
 
     float chance = getSkillLineCurrent(SKILL_DEFENSE, true) - (opLevel * 5.0f);
     chance += calcRating(CR_DEFENSE_SKILL);
-    chance = floorf(chance) * 0.04f;   // defense skill is treated as an integer on retail
+    chance = floorf(chance) * 0.04f; // defense skill is treated as an integer on retail
 
     return chance;
 }
@@ -16407,44 +16398,18 @@ void Player::_Relocate(uint32_t mapid, const LocationVector& v, bool sendpending
     m_zAxisPosition = 0.0f;
 }
 
-#ifdef AE_TBC
 void Player::addItemsToWorld()
 {
-    for (uint8_t slotIndex = 0; slotIndex < INVENTORY_KEYRING_END; ++slotIndex)
-    {
-        if (const auto inventoryItem = getItemInterface()->GetInventoryItem(slotIndex))
-        {
-            inventoryItem->PushToWorld(m_WorldMap);
+    if (m_WorldMap == nullptr)
+        return;
 
-            if (slotIndex < INVENTORY_SLOT_BAG_END)      // only equipment slots get mods.
-                applyItemMods(inventoryItem, slotIndex, true, false, true);
-
-            if (slotIndex >= CURRENCYTOKEN_SLOT_START && slotIndex < CURRENCYTOKEN_SLOT_END)
-                updateKnownCurrencies(inventoryItem->getEntry(), true);
-
-            if (inventoryItem->isContainer() && getItemInterface()->IsBagSlot(slotIndex))
-            {
-                for (uint32_t containerSlot = 0; containerSlot < inventoryItem->getItemProperties()->ContainerSlots; ++containerSlot)
-                {
-                    if (Item* item = (static_cast<Container*>(inventoryItem))->getItem(static_cast<int16_t>(containerSlot)))
-                        item->PushToWorld(m_WorldMap);
-                }
-            }
-        }
-    }
-
-    updateStats();
-}
-#else
-void Player::addItemsToWorld()
-{
     for (uint8_t slotIndex = 0; slotIndex < CURRENCYTOKEN_SLOT_END; ++slotIndex)
     {
-        if (Item* inventoryItem = getItemInterface()->GetInventoryItem(slotIndex))
+        if (auto* const inventoryItem = getItemInterface()->GetInventoryItem(slotIndex))
         {
             inventoryItem->registerToWorld(*m_WorldMap);
 
-            if (slotIndex < INVENTORY_SLOT_BAG_END)
+            if (slotIndex < INVENTORY_SLOT_BAG_END) // Only equipment slots get mods
                 applyItemMods(inventoryItem, slotIndex, true, false, true);
 
             if (slotIndex >= CURRENCYTOKEN_SLOT_START)
@@ -16452,9 +16417,10 @@ void Player::addItemsToWorld()
 
             if (inventoryItem->isContainer() && getItemInterface()->IsBagSlot(slotIndex))
             {
-                for (uint32_t containerSlot = 0; containerSlot < inventoryItem->getItemProperties()->ContainerSlots; ++containerSlot)
+                const auto containerSlots = inventoryItem->getItemProperties()->ContainerSlots;
+                for (uint32_t containerSlot = 0; containerSlot < containerSlots; ++containerSlot)
                 {
-                    if (Item* item = (static_cast<Container*>(inventoryItem))->getItem(static_cast<int16_t>(containerSlot)))
+                    if (auto* const item = static_cast<Container*>(inventoryItem)->getItem(static_cast<int16_t>(containerSlot)))
                         item->registerToWorld(*m_WorldMap);
                 }
             }
@@ -16463,7 +16429,6 @@ void Player::addItemsToWorld()
 
     updateStats();
 }
-#endif
 
 void Player::removeItemsFromWorld()
 {

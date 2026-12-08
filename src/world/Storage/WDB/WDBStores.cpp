@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "WDBStores.hpp"
 
-#include "AEVersion.hpp"
 #include "Server/World.h"
 #include "WDBContainer.hpp"
 #include "WDBGlobals.hpp"

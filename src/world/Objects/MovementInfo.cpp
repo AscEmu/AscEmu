@@ -14,8 +14,8 @@ namespace
     struct LegacyMovementFlag
     {
         uint32_t flag;
-        uint32_t tbc;       // 1.x, 2.x
-        uint32_t wotlk;     // 3.x
+        uint32_t tbc; // 1.x, 2.x
+        uint32_t wotlk; // 3.x
     };
 
     // client values before 4.x, 0 where the client has no such flag
@@ -50,7 +50,7 @@ namespace
         { MOVEFLAG_WATER_WALK,              0x10000000, 0x10000000 },
         { MOVEFLAG_FEATHER_FALL,            0x20000000, 0x20000000 },
         { MOVEFLAG_HOVER,                   0x40000000, 0x40000000 },
-        { MOVEFLAG_NO_COLLISION,            0x02000000, 0x00000000 },    // 2.x: second flying flag, only kept for the way back
+        { MOVEFLAG_NO_COLLISION,            0x02000000, 0x00000000 }, // 2.x: second flying flag, only kept for the way back
         { MOVEFLAG_TRANSPORT,               0x00000200, 0x00000200 },
         { MOVEFLAG_SPLINE_ENABLED,          0x08000000, 0x08000000 },
     };
@@ -58,29 +58,29 @@ namespace
     struct OldMovementFlag2
     {
         uint16_t flag;
-        uint16_t wotlk;     // 2.x, 3.x
-        uint16_t cata;      // 4.x
+        uint16_t wotlk; // 2.x, 3.x
+        uint16_t cata; // 4.x
     };
 
     // client values before 5.x, the flags without a name are only kept for the way back
     constexpr OldMovementFlag2 oldMovementFlags2[] =
     {
-        { MOVEFLAG2_NO_STRAFING,            0x0001, 0x0001 },
-        { MOVEFLAG2_NO_JUMPING,             0x0002, 0x0002 },
-        { MOVEFLAG2_FULLSPEED_TURNING,      0x0008, 0x0004 },
-        { MOVEFLAG2_FULLSPEED_PITCHING,     0x0010, 0x0008 },
-        { MOVEFLAG2_ALLOW_PITCHING,         0x0020, 0x0010 },
-        { MOVEFLAG2_UNK4,                   0x0040, 0x0020 },
-        { MOVEFLAG2_UNK5,                   0x0080, 0x0040 },
-        { MOVEFLAG2_UNK6,                   0x0100, 0x0080 },
-        { MOVEFLAG2_UNK7,                   0x0200, 0x0100 },
-        { MOVEFLAG2_UNK8,                   0x0004, 0x0000 },
-        { MOVEFLAG2_UNK9,                   0x2000, 0x0000 },
-        { MOVEFLAG2_UNK10,                  0x4000, 0x0000 },
-        { MOVEFLAG2_UNK11,                  0x8000, 0x0000 },
-        { MOVEFLAG2_INTERPOLATED_MOVE,      0x0400, 0x0200 },
-        { MOVEFLAG2_INTERPOLATED_TURN,      0x0800, 0x0400 },
-        { MOVEFLAG2_INTERPOLATED_PITCH,     0x1000, 0x0800 },
+        {MOVEFLAG2_NO_STRAFING,            0x0001, 0x0001},
+        {MOVEFLAG2_NO_JUMPING,             0x0002, 0x0002},
+        {MOVEFLAG2_FULLSPEED_TURNING,      0x0008, 0x0004},
+        {MOVEFLAG2_FULLSPEED_PITCHING,     0x0010, 0x0008},
+        {MOVEFLAG2_ALLOW_PITCHING,         0x0020, 0x0010},
+        {MOVEFLAG2_UNK4,                   0x0040, 0x0020},
+        {MOVEFLAG2_UNK5,                   0x0080, 0x0040},
+        {MOVEFLAG2_UNK6,                   0x0100, 0x0080},
+        {MOVEFLAG2_UNK7,                   0x0200, 0x0100},
+        {MOVEFLAG2_UNK8,                   0x0004, 0x0000},
+        {MOVEFLAG2_UNK9,                   0x2000, 0x0000},
+        {MOVEFLAG2_UNK10,                  0x4000, 0x0000},
+        {MOVEFLAG2_UNK11,                  0x8000, 0x0000},
+        {MOVEFLAG2_INTERPOLATED_MOVE,      0x0400, 0x0200},
+        {MOVEFLAG2_INTERPOLATED_TURN,      0x0800, 0x0400},
+        {MOVEFLAG2_INTERPOLATED_PITCH,     0x1000, 0x0800},
     };
 
     constexpr bool hasOldMovementFlags2(WoW::Expansion expansion)
@@ -157,10 +157,10 @@ void MovementInfo::readMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expa
         return;
     }
 
-    WoW::Expansion const effectiveExpansion = WoW::isSupportedExpansion(expansion) ? expansion : WoW::getServerExpansion();
+    WoW::Expansion const effectiveExpansion = WoW::isValidExpansion(expansion) ? expansion : WoW::getServerExpansion();
 
     sLogger.failure("Unsupported MovementInfo::Read for 0x{:X} ({}) on {}!",
-        opcode, Version::opcodeIdForHex(opcode, effectiveExpansion), WoW::getExpansionName(effectiveExpansion));
+                    opcode, Version::opcodeIdForHex(opcode, effectiveExpansion), WoW::getExpansionName(effectiveExpansion));
 }
 
 void MovementInfo::read(WorldPacket& packet, WoW::ClientProtocol const& protocol)
@@ -176,10 +176,10 @@ void MovementInfo::writeMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Exp
         return;
     }
 
-    WoW::Expansion const effectiveExpansion = WoW::isSupportedExpansion(expansion) ? expansion : WoW::getServerExpansion();
+    WoW::Expansion const effectiveExpansion = WoW::isValidExpansion(expansion) ? expansion : WoW::getServerExpansion();
 
     sLogger.failure("Unsupported MovementInfo::Write for 0x{:X} ({}) on {}!",
-        Version::opcodeHexFor(static_cast<uint32_t>(opcode), effectiveExpansion), opcode, WoW::getExpansionName(effectiveExpansion));
+                    Version::opcodeHexFor(static_cast<uint32_t>(opcode), effectiveExpansion), opcode, WoW::getExpansionName(effectiveExpansion));
 }
 
 void MovementInfo::write(WorldPacket& packet, WoW::ClientProtocol const& protocol, bool withGuid /* = true*/) const

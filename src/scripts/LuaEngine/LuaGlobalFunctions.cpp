@@ -292,7 +292,7 @@ int LuaGlobalFunctions::Rehash(lua_State* /*L*/)
 
 int LuaGlobalFunctions::GetClientVersion(lua_State* L)
 {
-    lua_pushinteger(L, WoW::getConfigBuild());
+    lua_pushinteger(L, WoW::getDBDataBuildExpansion(WoW::getServerExpansion()));
     return 1;
 }
 

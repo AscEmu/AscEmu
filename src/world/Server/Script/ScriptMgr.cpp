@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "ScriptMgr.hpp"
 
-#include "AEVersion.hpp"
 #include "WorldConf.h"
 #include "CreatureAIScript.hpp"
 #include "Management/GameEvent.hpp"

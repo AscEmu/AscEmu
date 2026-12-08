@@ -657,7 +657,7 @@ void WorldSocket::sendAuthenticated(std::unique_ptr<WorldSession> sessionHolder)
 
     if (m_protocol.isMainlineAtLeast(WoW::Expansion::_WotLK))
     {
-        m_session->sendClientCacheVersion(BUILD_VERSION);
+        m_session->sendClientCacheVersion(WoW::getBuildForExpansion(m_protocol.expansion));
     }
 
     // 10.x and 11.x: the hotfix list, the global account data times and the account tutorials after the cache version

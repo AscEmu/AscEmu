@@ -6,12 +6,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "World.h"
 #include "Server/PacketBroadcast.hpp"
 
-#include "AEVersion.hpp"
 #include "Management/AddonMgr.h"
 #include "Management/AuctionMgr.hpp"
-
 #include "Management/CalendarMgr.hpp"
-
 #include "Management/LFG/LFGMgr.hpp"
 #include "Management/MeetingStone/MeetingStoneMgr.hpp"
 #include "Management/Loot/LootMgr.hpp"
@@ -67,7 +64,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Management/BattlePets/BattlePetMgr.hpp"
 #include "Server/ClientProtocol.hpp"
 
-WoW::Expansion WoW::g_serverExpansion = COMPILED_EXPANSION;
+WoW::Expansion WoW::g_serverExpansion = WoW::Expansion::Unknown;
 
 using namespace WoW;
 using namespace AscEmu::Packets;
@@ -89,8 +86,8 @@ World& World::getInstance()
 
 void World::initialize()
 {
-    m_protocol.expansion = COMPILED_EXPANSION;
-    g_serverExpansion = COMPILED_EXPANSION;
+    m_protocol.expansion = WoW::Expansion::Unknown;
+    g_serverExpansion = WoW::Expansion::Unknown;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Uptime
@@ -203,20 +200,10 @@ void World::applyConfigExpansion()
 
     if (expansion == Expansion::Unknown || !isValidExpansion(expansion))
     {
-        sLogger.failure("world.conf ClientVersion {} is not a valid expansion id. Using the compiled expansion {} ({}).",
-                        configVersionId, static_cast<uint32_t>(COMPILED_EXPANSION), getExpansionName(COMPILED_EXPANSION));
-        expansion = COMPILED_EXPANSION;
-    }
-    else if (!isSupportedExpansion(expansion))
-    {
-        sLogger.failure("world.conf ClientVersion {} ({}) exceeds compiled expansion {} ({}). Falling back to compiled expansion.",
-                        configVersionId, getExpansionName(expansion), static_cast<uint32_t>(COMPILED_EXPANSION), getExpansionName(COMPILED_EXPANSION));
-        expansion = COMPILED_EXPANSION;
-    }
-    else if (expansion != COMPILED_EXPANSION)
-    {
-        sLogger.warning("world.conf ClientVersion {} ({}) differs from the compiled expansion {} ({}). Data is loaded for the configured expansion.",
-                        configVersionId, getExpansionName(expansion), static_cast<uint32_t>(COMPILED_EXPANSION), getExpansionName(COMPILED_EXPANSION));
+        constexpr Expansion fallbackExpansion = Expansion::_WotLK;
+        sLogger.failure("world.conf ClientVersion {} is not a valid expansion id. Falling back to {} ({}).",
+                        configVersionId, static_cast<uint32_t>(fallbackExpansion), getExpansionName(fallbackExpansion));
+        expansion = fallbackExpansion;
     }
 
     g_serverExpansion = expansion;
@@ -343,15 +330,17 @@ void World::addSession(std::unique_ptr<WorldSession> sessionHolder)
     {
         std::lock_guard<std::mutex> guard(mSessionLock);
 
-        [[maybe_unused]] auto* worldSession = sessionHolder.get();
-        mActiveSessionMapStore[sessionHolder->GetAccountId()] = std::move(sessionHolder);
+        auto* const worldSession = sessionHolder.get();
+        const auto accountId = worldSession->GetAccountId();
+        mActiveSessionMapStore[accountId] = std::move(sessionHolder);
 
-        if (static_cast<uint32_t>(mActiveSessionMapStore.size()) > getPeakSessionCount())
-            setNewPeakSessionCount(static_cast<uint32_t>(mActiveSessionMapStore.size()));
+        const auto activeCount = static_cast<uint32_t>(mActiveSessionMapStore.size());
+        if (activeCount > getPeakSessionCount())
+            setNewPeakSessionCount(activeCount);
 
-#ifndef AE_TBC
-        worldSession->sendAccountDataTimes(GLOBAL_CACHE_MASK);
-#endif
+        // TBC (2.4.3) does not use SMSG_ACCOUNT_DATA_TIMES during login
+        if (worldSession->getClientProtocol().expansion != WoW::Expansion::_TBC)
+            worldSession->sendAccountDataTimes(GLOBAL_CACHE_MASK);
     }
 }
 

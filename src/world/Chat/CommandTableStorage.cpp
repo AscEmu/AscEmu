@@ -226,19 +226,9 @@ CommandTableStorage::CommandTableStorage()
         {"gm logcomment",                 "1", 1, wrap(&ChatCommandHandler::HandleGMLogCommentCommand),           "Adds a comment to the GM log." },
 
         {"gmTicket",                      "0", 0 },
-#ifdef GM_TICKET_MY_MASTER_COMPATIBLE
         {"gmTicket get",                  "c", 0, wrap(&ChatCommandHandler::HandleGMTicketListCommand),           "Gets GM Ticket list." },
         {"gmTicket getId",                "c", 1, wrap(&ChatCommandHandler::HandleGMTicketGetByIdCommand),        "Gets GM Ticket by player name." },
         {"gmTicket delId",                "c", 1, wrap(&ChatCommandHandler::HandleGMTicketRemoveByIdCommand),     "Deletes GM Ticket by player name." },
-#else
-        {"gmTicket list",                 "c", 0, wrap(&ChatCommandHandler::HandleGMTicketListCommand),           "Lists all active GM Tickets." },
-        {"gmTicket get",                  "c", 1, wrap(&ChatCommandHandler::HandleGMTicketGetByIdCommand),        "Gets GM Ticket with ID x." },
-        {"gmTicket remove",               "c", 1, wrap(&ChatCommandHandler::HandleGMTicketRemoveByIdCommand),     "Removes GM Ticket with ID x." },
-        {"gmTicket deletepermanent",      "z", 1, wrap(&ChatCommandHandler::HandleGMTicketDeletePermanentCommand),"Deletes GM Ticket with ID x permanently." },
-        {"gmTicket assign",               "c", 2, wrap(&ChatCommandHandler::HandleGMTicketAssignToCommand),       "Assigns GM Ticket with id x to GM y." },
-        {"gmTicket release",              "c", 1, wrap(&ChatCommandHandler::HandleGMTicketReleaseCommand),        "Releases assigned GM Ticket with ID x." },
-        {"gmTicket comment",              "c", 2, wrap(&ChatCommandHandler::HandleGMTicketCommentCommand),        "Sets comment x to GM Ticket with ID y." },
-#endif
         {"gmTicket toggle",               "z", 0, wrap(&ChatCommandHandler::HandleGMTicketToggleTicketSystemStatusCommand), "Toggles the ticket system status." },
 
         {"gobject",                       "0", 0 },

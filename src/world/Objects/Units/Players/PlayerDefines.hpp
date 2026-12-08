@@ -5,7 +5,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
 #include "Macros/ItemMacros.hpp"
 #include "Macros/PlayerMacros.hpp"
 #include "Management/Skill.hpp"
@@ -775,7 +774,7 @@ struct CharEnumData
 // Build the database rows are filtered with: the build of this server
 inline uint32_t getAEVersion()
 {
-    return WoW::getDBDataBuildExpansion(WoW::COMPILED_EXPANSION);
+    return WoW::getDBDataBuildExpansion(WoW::getServerExpansion());
 }
 
 static inline uint8_t getSideByRace(uint8_t race)

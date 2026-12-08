@@ -10,7 +10,6 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Stats.h"
 #include "Management/QuestDefines.hpp"
 #include "Management/ObjectUpdates/UpdateManager.hpp"
-#include "AEVersion.hpp"
 #include "Logging/Log.hpp"
 #include "Objects/ItemDefines.hpp"
 

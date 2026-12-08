@@ -6,7 +6,6 @@ This file is released under the MIT license. See README-MIT for more information
 #include "WDBLoader.hpp"
 #include <cassert>
 
-#include "AEVersion.hpp"
 #include "WDBFormat.hpp"
 #include "Debugging/Errors.hpp"
 

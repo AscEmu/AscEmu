@@ -325,24 +325,6 @@ void WorldSession::LogoutPlayer(bool Save)
             }
         }
 
-#ifndef GM_TICKET_MY_MASTER_COMPATIBLE
-        GM_Ticket* ticket = sTicketMgr.getGMTicketByPlayer(_player->getGuid());
-        if (ticket != NULL)
-        {
-            // Send status change to gm_sync_channel
-            Channel* chn = sChannelMgr.getChannel(sWorld.getGmClientChannel(), _player);
-            if (chn)
-            {
-                std::stringstream ss;
-                ss << "GmTicket:" << GM_TICKET_CHAT_OPCODE_ONLINESTATE;
-                ss << ":" << ticket->guid;
-                ss << ":0";
-                chn->Say(_player, ss.str().c_str(), NULL, true);
-            }
-        }
-#endif
-
-
         // part channels
         _player->removeAllChannels();
 

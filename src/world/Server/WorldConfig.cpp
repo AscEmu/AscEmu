@@ -4,7 +4,6 @@ This file is released under the MIT license. See README-MIT for more information
 */
 
 #include "WorldConfig.h"
-#include "AEVersion.hpp"
 #include "ClientProtocol.hpp"
 #include "ConfigMgr.hpp"
 #include "ForeverRealmEntry.hpp"
@@ -17,7 +16,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <cstdlib>
 #include <utility>
 
-WorldConfig::WorldConfig(): mFloatRates{}, mIntRates{}
+WorldConfig::WorldConfig() : mFloatRates{}, mIntRates{}
 {
     // world.conf - Mysql Database Section
     worldDb.port = 3306;
@@ -69,7 +68,7 @@ WorldConfig::WorldConfig(): mFloatRates{}, mIntRates{}
     server.requireGmForCommands = false;
     server.saveExtendedCharData = false;
     server.dataDir = "";
-    server.clientVersion = static_cast<uint32_t>(WoW::COMPILED_EXPANSION);
+    server.clientVersion = static_cast<uint32_t>(WoW::Expansion::_WotLK);
 
     // world.conf - Player Settings
     player.playerStartingLevel = 1;

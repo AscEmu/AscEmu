@@ -5,12 +5,10 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
-#include "AEVersion.hpp"
 #include "VehicleDefines.hpp"
 #include "Objects/TransportBase.hpp"
 
 #include <set>
-
 
 class WoWGuid;
 class Unit;
