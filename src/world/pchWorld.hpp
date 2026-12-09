@@ -15,7 +15,6 @@ This file is released under the MIT license. See README-MIT for more information
 #include <cstring>
 #include <utility>
 #include <sstream>
-#include "AEVersion.hpp"
 #include "Platform/SymbolVisibility.hpp"
 #include "Utilities/CommonTime.hpp"
 #include "Utilities/CommonFilesystem.hpp"

@@ -24,19 +24,12 @@ This file is released under the MIT license. See README-MIT for more information
 #include "world/Version/VersionRegistry.hpp"
 #include "version/Shared/World/WorldConnectKey.hpp"
 
-#if AE_WORLD_PROFILE_BFA
 #include "version/BfA/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_SHADOWLANDS
 #include "version/Shadowlands/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_DRAGONFLIGHT
 #include "version/Dragonflight/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_THEWARWITHIN
 #include "version/TheWarWithin/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_MIDNIGHT
 #include "version/Midnight/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_FOREVER
 #include "version/Forever/World/WorldProfile.hpp"
-#endif
 
 #include <openssl/bio.h>
 #include <openssl/crypto.h>
@@ -56,12 +49,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-#if AE_WORLD_PROFILE_BFA || AE_WORLD_PROFILE_SHADOWLANDS || AE_WORLD_PROFILE_DRAGONFLIGHT || AE_WORLD_PROFILE_THEWARWITHIN || AE_WORLD_PROFILE_MIDNIGHT || AE_WORLD_PROFILE_FOREVER
-
 namespace
 {
-    namespace Profile = AscEmu::Version::WorldProfile;
-
     namespace AesWorld
     {
         // uint32 size with the opcode, then the tag of the encrypted data
@@ -73,11 +62,16 @@ namespace
 
         // 11.x widened the transport: 32 bit opcodes, 32 byte challenges and seeds, SHA512 for the digests and the
         // session key, AES-256-GCM for the packets; the Forever client runs on the 12.x engine
+        template <typename Profile>
         constexpr bool WideTransport = Profile::Expansion == WoW::Expansion::_TheWarWithin || Profile::Expansion == WoW::Expansion::_Midnight || Profile::Expansion == WoW::Expansion::_WoWForever;
-        constexpr size_t OpcodeSize = WideTransport ? sizeof(uint32_t) : sizeof(uint16_t);
-        constexpr size_t ChallengeSize = WideTransport ? 32 : 16;
-        constexpr size_t EncryptKeySize = WideTransport ? AesGcmCrypt::KeySize256 : AesGcmCrypt::KeySize;
-        using Hash = std::conditional_t<WideTransport, Sha512Hash, Sha256Hash>;
+        template <typename Profile>
+        constexpr size_t OpcodeSize = WideTransport<Profile> ? sizeof(uint32_t) : sizeof(uint16_t);
+        template <typename Profile>
+        constexpr size_t ChallengeSize = WideTransport<Profile> ? 32 : 16;
+        template <typename Profile>
+        constexpr size_t EncryptKeySize = WideTransport<Profile> ? AesGcmCrypt::KeySize256 : AesGcmCrypt::KeySize;
+        template <typename Profile>
+        using Hash = std::conditional_t<WideTransport<Profile>, Sha512Hash, Sha256Hash>;
 
         template <bool Wide>
         struct TransportSeeds;
@@ -109,8 +103,10 @@ namespace
                 0x32, 0xEC, 0x94, 0xEC, 0x75, 0xB3, 0x5F, 0x44, 0x6A, 0x63, 0x43, 0x67, 0x17, 0x20, 0x44, 0x34 };
         };
 
-        using Seeds = TransportSeeds<WideTransport>;
-        constexpr size_t SeedSize = Seeds::AuthCheckSeed.size();
+        template <typename Profile>
+        using Seeds = TransportSeeds<WideTransport<Profile>>;
+        template <typename Profile>
+        constexpr size_t SeedSize = Seeds<Profile>::AuthCheckSeed.size();
 
         constexpr size_t SignatureSize = 256;
         constexpr uint8_t ConnectionTypeInstance = 1;
@@ -135,38 +131,43 @@ namespace
     }
 
     // the opcode on the wire: 16 bit up to 10.x, 32 bit from 11.x on
+    template <typename Profile>
     void appendOpcode(std::vector<uint8_t>& out, uint32_t opcode)
     {
-        if constexpr (AesWorld::OpcodeSize == sizeof(uint32_t))
+        if constexpr (AesWorld::OpcodeSize<Profile> == sizeof(uint32_t))
             appendUInt32LE(out, opcode);
         else
             appendUInt16LE(out, static_cast<uint16_t>(opcode));
     }
 
+    template <typename Profile>
     uint32_t readOpcode(const uint8_t* data)
     {
-        if constexpr (AesWorld::OpcodeSize == sizeof(uint32_t))
+        if constexpr (AesWorld::OpcodeSize<Profile> == sizeof(uint32_t))
             return readUInt32LE(data);
         else
             return static_cast<uint32_t>(data[0]) | (static_cast<uint32_t>(data[1]) << 8);
     }
 
     // the two challenges and a seed, the input of the digest and key derivations
-    using ChallengeInput = std::array<uint8_t, AesWorld::ChallengeSize * 2 + AesWorld::SeedSize>;
+    template <typename Profile>
+    using ChallengeInput = std::array<uint8_t, AesWorld::ChallengeSize<Profile> * 2 + AesWorld::SeedSize<Profile>>;
 
-    ChallengeInput challengeInput(const uint8_t* first, const uint8_t* second, const uint8_t* seed)
+    template <typename Profile>
+    ChallengeInput<Profile> challengeInput(const uint8_t* first, const uint8_t* second, const uint8_t* seed)
     {
-        ChallengeInput input{};
-        std::memcpy(input.data(), first, AesWorld::ChallengeSize);
-        std::memcpy(input.data() + AesWorld::ChallengeSize, second, AesWorld::ChallengeSize);
-        std::memcpy(input.data() + AesWorld::ChallengeSize * 2, seed, AesWorld::SeedSize);
+        ChallengeInput<Profile> input{};
+        std::memcpy(input.data(), first, AesWorld::ChallengeSize<Profile>);
+        std::memcpy(input.data() + AesWorld::ChallengeSize<Profile>, second, AesWorld::ChallengeSize<Profile>);
+        std::memcpy(input.data() + AesWorld::ChallengeSize<Profile> * 2, seed, AesWorld::SeedSize<Profile>);
         return input;
     }
 
     // 40 byte key stream: o0 = H(o1 | o0 | o2) with o1/o2 the hash of both halves of the seed (SHA256, 11.x: SHA512)
+    template <typename Profile>
     void generateSessionKey(const uint8_t* seed, size_t seedSize, std::array<uint8_t, 40>& sessionKey)
     {
-        using Hash = AesWorld::Hash;
+        using Hash = AesWorld::Hash<Profile>;
         const size_t half = seedSize / 2;
 
         std::array<uint8_t, Hash::DigestLength> o0{};
@@ -193,26 +194,28 @@ namespace
     }
 
     // digest of CMSG_AUTH_SESSION: HMAC(local challenge | server challenge | check seed), first 24 bytes compared
-    bool digestMatches(const std::array<uint8_t, AesWorld::Hash::DigestLength>& key, const uint8_t* localChallenge, const uint8_t* serverChallenge, const std::array<uint8_t, 24>& received)
+    template <typename Profile>
+    bool digestMatches(const std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength>& key, const uint8_t* localChallenge, const uint8_t* serverChallenge, const std::array<uint8_t, 24>& received)
     {
-        const ChallengeInput input = challengeInput(localChallenge, serverChallenge, AesWorld::Seeds::AuthCheckSeed.data());
+        const ChallengeInput<Profile> input = challengeInput<Profile>(localChallenge, serverChallenge, AesWorld::Seeds<Profile>::AuthCheckSeed.data());
 
-        std::array<uint8_t, AesWorld::Hash::DigestLength> digest{};
-        AesWorld::Hash::hmac(key.data(), key.size(), input.data(), input.size(), digest.data());
+        std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> digest{};
+        AesWorld::Hash<Profile>::hmac(key.data(), key.size(), input.data(), input.size(), digest.data());
 
         return CRYPTO_memcmp(digest.data(), received.data(), received.size()) == 0;
     }
 
     // key of the packet encryption: HMAC(session key, local challenge | server challenge | seed), the first 16 bytes
     // (11.x: 32 bytes)
+    template <typename Profile>
     void deriveEncryptKey(const std::array<uint8_t, 40>& sessionKey, const uint8_t* localChallenge, const uint8_t* serverChallenge, std::array<uint8_t, 32>& encryptKey)
     {
-        const ChallengeInput input = challengeInput(localChallenge, serverChallenge, AesWorld::Seeds::EncryptionKeySeed.data());
+        const ChallengeInput<Profile> input = challengeInput<Profile>(localChallenge, serverChallenge, AesWorld::Seeds<Profile>::EncryptionKeySeed.data());
 
-        std::array<uint8_t, AesWorld::Hash::DigestLength> digest{};
-        AesWorld::Hash::hmac(sessionKey.data(), sessionKey.size(), input.data(), input.size(), digest.data());
+        std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> digest{};
+        AesWorld::Hash<Profile>::hmac(sessionKey.data(), sessionKey.size(), input.data(), input.size(), digest.data());
         encryptKey.fill(0);
-        std::memcpy(encryptKey.data(), digest.data(), AesWorld::EncryptKeySize);
+        std::memcpy(encryptKey.data(), digest.data(), AesWorld::EncryptKeySize<Profile>);
     }
 
     void destroyCompressionStream(void* pointer)
@@ -293,7 +296,8 @@ namespace
     }
 }
 
-bool WorldSocket::initializeVersionedConnection()
+template <typename Profile>
+bool WorldSocket::initializeAesConnection()
 {
     m_protocolSetByLogonComm = false;
     setClientProtocol(WoW::ClientProtocol{.expansion = Profile::Expansion});
@@ -313,7 +317,7 @@ bool WorldSocket::initializeVersionedConnection()
 
     sLogger.debug("WorldSocket::{}: connection from {}:{}", Profile::Name, getRemoteIp(), getRemotePort());
 
-    if (!sendAesInitializer())
+    if (!sendAesInitializer<Profile>())
     {
         sLogger.failure("WorldSocket::{}: failed to send the connection initializer to {}:{}", Profile::Name, getRemoteIp(), getRemotePort());
         m_aesWorldState = AesWorldState::Disabled;
@@ -323,6 +327,7 @@ bool WorldSocket::initializeVersionedConnection()
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::sendAesInitializer()
 {
     burstBegin();
@@ -334,23 +339,25 @@ bool WorldSocket::sendAesInitializer()
     return sent;
 }
 
-bool WorldSocket::processVersionedRead()
+template <typename Profile>
+bool WorldSocket::processAesRead()
 {
     if (m_aesWorldState == AesWorldState::Disabled)
         return false;
 
     flushAesOutput();
 
-    if (m_aesWorldState == AesWorldState::AwaitClientInitializer && !processAesInitializer())
+    if (m_aesWorldState == AesWorldState::AwaitClientInitializer && !processAesInitializer<Profile>())
         return true;
 
-    while (m_aesWorldState != AesWorldState::Disabled && processAesPacket())
+    while (m_aesWorldState != AesWorldState::Disabled && processAesPacket<Profile>())
     {
     }
 
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::processAesInitializer()
 {
     if (readBuffer.GetSize() < Profile::ClientInitializer.size())
@@ -385,7 +392,7 @@ bool WorldSocket::processAesInitializer()
     // the server challenge and the dos challenge
     SmsgAuthChallenge challenge;
     m_aesServerChallenge.fill(0);
-    if (RAND_bytes(m_aesServerChallenge.data(), static_cast<int>(AesWorld::ChallengeSize)) != 1
+    if (RAND_bytes(m_aesServerChallenge.data(), static_cast<int>(AesWorld::ChallengeSize<Profile>)) != 1
         || RAND_bytes(challenge.dosChallenge.data(), static_cast<int>(challenge.dosChallenge.size())) != 1)
     {
         sLogger.failure("WorldSocket::{}: RAND_bytes failed while creating the auth challenge", Profile::Name);
@@ -400,6 +407,7 @@ bool WorldSocket::processAesInitializer()
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::processAesPacket()
 {
     if (!m_aesHeaderReady)
@@ -415,7 +423,7 @@ bool WorldSocket::processAesPacket()
         std::memcpy(m_aesPacketTag.data(), header.data() + sizeof(uint32_t), m_aesPacketTag.size());
 
         // the size counts the opcode
-        if (size < AesWorld::OpcodeSize || size >= Profile::MaxClientPacketSize)
+        if (size < AesWorld::OpcodeSize<Profile> || size >= Profile::MaxClientPacketSize)
         {
             sLogger.failure("WorldSocket::{}: {}:{} sent a malformed packet (size {})", Profile::Name, getRemoteIp(), getRemotePort(), size);
             m_aesWorldState = AesWorldState::Disabled;
@@ -442,13 +450,13 @@ bool WorldSocket::processAesPacket()
         return false;
     }
 
-    const uint32_t rawOpcode = readOpcode(data.data());
-    const uint32_t payloadSize = m_aesPacketSize - static_cast<uint32_t>(AesWorld::OpcodeSize);
+    const uint32_t rawOpcode = readOpcode<Profile>(data.data());
+    const uint32_t payloadSize = m_aesPacketSize - static_cast<uint32_t>(AesWorld::OpcodeSize<Profile>);
 
     auto packet = std::make_unique<WorldPacket>(rawOpcode, payloadSize);
     packet->resize(payloadSize);
     if (payloadSize != 0)
-        std::memcpy(packet->contents(), data.data() + AesWorld::OpcodeSize, payloadSize);
+        std::memcpy(packet->contents(), data.data() + AesWorld::OpcodeSize<Profile>, payloadSize);
 
     const uint32_t opcode = Version::opcodeIdForHex(rawOpcode, m_protocol);
     sWorldPacketLog.logPacket(payloadSize, static_cast<uint16_t>(opcode), payloadSize ? packet->contents() : nullptr, 0, (m_session ? m_session->GetAccountId() : 0), m_protocol.expansion);
@@ -463,7 +471,7 @@ bool WorldSocket::processAesPacket()
             return false;
         }
 
-        handleAesAuthSession(*packet);
+        handleAesAuthSession<Profile>(*packet);
         return m_aesWorldState != AesWorldState::Disabled;
     }
 
@@ -477,7 +485,7 @@ bool WorldSocket::processAesPacket()
             return false;
         }
 
-        handleAesAuthContinuedSession(*packet);
+        handleAesAuthContinuedSession<Profile>(*packet);
         return m_aesWorldState != AesWorldState::Disabled;
     }
 
@@ -491,7 +499,7 @@ bool WorldSocket::processAesPacket()
             return false;
         }
 
-        handleAesEnterEncryptedModeAck();
+        handleAesEnterEncryptedModeAck<Profile>();
         return m_aesWorldState != AesWorldState::Disabled;
     }
 
@@ -499,6 +507,7 @@ bool WorldSocket::processAesPacket()
     return true;
 }
 
+template <typename Profile>
 void WorldSocket::handleAesAuthSession(WorldPacket& packet)
 {
     CmsgAuthSession authSession;
@@ -533,10 +542,10 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
         std::memcpy(input.data(), pending.worldAuthKeyData.data(), 64);
         std::memcpy(input.data() + 64, seed.data(), seed.size());
 
-        std::array<uint8_t, AesWorld::Hash::DigestLength> digestKey{};
-        AesWorld::Hash::hash(input.data(), input.size(), digestKey.data());
+        std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> digestKey{};
+        AesWorld::Hash<Profile>::hash(input.data(), input.size(), digestKey.data());
 
-        if (digestMatches(digestKey, authSession.localChallenge.data(), m_aesServerChallenge.data(), authSession.sessionDigest))
+        if (digestMatches<Profile>(digestKey, authSession.localChallenge.data(), m_aesServerChallenge.data(), authSession.sessionDigest))
         {
             verified = true;
             break;
@@ -561,16 +570,16 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
     }
 
     // world session key: key stream seeded with HMAC(server challenge | local challenge | seed), keyed by the hash of the key data
-    std::array<uint8_t, AesWorld::Hash::DigestLength> keyDataHash{};
-    AesWorld::Hash::hash(pending.worldAuthKeyData.data(), pending.worldAuthKeyData.size(), keyDataHash.data());
+    std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> keyDataHash{};
+    AesWorld::Hash<Profile>::hash(pending.worldAuthKeyData.data(), pending.worldAuthKeyData.size(), keyDataHash.data());
 
-    const ChallengeInput sessionInput = challengeInput(m_aesServerChallenge.data(), authSession.localChallenge.data(), AesWorld::Seeds::SessionKeySeed.data());
+    const ChallengeInput<Profile> sessionInput = challengeInput<Profile>(m_aesServerChallenge.data(), authSession.localChallenge.data(), AesWorld::Seeds<Profile>::SessionKeySeed.data());
 
-    std::array<uint8_t, AesWorld::Hash::DigestLength> sessionSeed{};
-    AesWorld::Hash::hmac(keyDataHash.data(), keyDataHash.size(), sessionInput.data(), sessionInput.size(), sessionSeed.data());
-    generateSessionKey(sessionSeed.data(), sessionSeed.size(), m_aesSessionKey);
+    std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> sessionSeed{};
+    AesWorld::Hash<Profile>::hmac(keyDataHash.data(), keyDataHash.size(), sessionInput.data(), sessionInput.size(), sessionSeed.data());
+    generateSessionKey<Profile>(sessionSeed.data(), sessionSeed.size(), m_aesSessionKey);
 
-    deriveEncryptKey(m_aesSessionKey, authSession.localChallenge.data(), m_aesServerChallenge.data(), m_aesEncryptKey);
+    deriveEncryptKey<Profile>(m_aesSessionKey, authSession.localChallenge.data(), m_aesServerChallenge.data(), m_aesEncryptKey);
 
     auto protocol = getClientProtocol();
     protocol.regionId = authSession.regionId;
@@ -586,7 +595,7 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
 
     sLogger.debug("WorldSocket::{}: game account {} ('{}') authenticated from {}:{}", Profile::Name, pending.gameAccountId, pending.gameAccountName, getRemoteIp(), getRemotePort());
 
-    startAesEncryption();
+    startAesEncryption<Profile>();
 }
 
 namespace
@@ -594,9 +603,11 @@ namespace
     // the 1.60 client verifies the signature with the key its launcher writes into the key store while it logs in;
     // the launcher only builds the final 12-entry region table at the world connect and needs seconds to patch it, so
     // the server waits before it sends the signature; sent too early the client leaves with reason 24
+    template <typename Profile>
     constexpr uint32_t EncryptionDelayMs = Profile::Expansion == WoW::Expansion::_WoWForever ? 8000 : 0;
 
     // the key store slot the client takes the public key from, the 1.60 client uses slot 8
+    template <typename Profile>
     constexpr int32_t EncryptionKeySlot = Profile::Expansion == WoW::Expansion::_WoWForever ? 8 : 0;
 
     // runs the delayed sends in the world holder
@@ -613,24 +624,26 @@ namespace
     }
 }
 
+template <typename Profile>
 void WorldSocket::startAesEncryption()
 {
-    if constexpr (EncryptionDelayMs == 0)
+    if constexpr (EncryptionDelayMs<Profile> == 0)
     {
-        sendAesEnterEncryptedModeDeferred();
+        sendAesEnterEncryptedModeDeferred<Profile>();
         return;
     }
 
-    sEventMgr.AddEvent(&encryptionDelay(), &EncryptionDelay::fire, this, EVENT_WORLD_SOCKET_ENCRYPTION_DELAY, EncryptionDelayMs, 1, 0);
+    sEventMgr.AddEvent(&encryptionDelay(), &EncryptionDelay::fire, this, EVENT_WORLD_SOCKET_ENCRYPTION_DELAY, EncryptionDelayMs<Profile>, 1, 0);
 }
 
+template <typename Profile>
 void WorldSocket::sendAesEnterEncryptedModeDeferred()
 {
     // the socket outlives the delay: disconnected sockets are deleted fifteen seconds later
     if (!isConnected() || m_aesWorldState != AesWorldState::AwaitAuthSession)
         return;
 
-    if (!sendAesEnterEncryptedMode())
+    if (!sendAesEnterEncryptedMode<Profile>())
     {
         sLogger.failure("WorldSocket::{}: cannot sign SMSG_ENTER_ENCRYPTED_MODE for game account {}", Profile::Name, m_aesGameAccountId);
         m_aesWorldState = AesWorldState::Disabled;
@@ -638,15 +651,16 @@ void WorldSocket::sendAesEnterEncryptedModeDeferred()
     }
 }
 
+template <typename Profile>
 bool WorldSocket::sendAesEnterEncryptedMode()
 {
     // signature of HMAC(encrypt key, enabled | seed), then the enabled bit
-    std::array<uint8_t, 1 + AesWorld::SeedSize> message{};
+    std::array<uint8_t, 1 + AesWorld::SeedSize<Profile>> message{};
     message[0] = 1;
-    std::memcpy(message.data() + 1, AesWorld::Seeds::EnableEncryptionSeed.data(), AesWorld::SeedSize);
+    std::memcpy(message.data() + 1, AesWorld::Seeds<Profile>::EnableEncryptionSeed.data(), AesWorld::SeedSize<Profile>);
 
-    std::array<uint8_t, AesWorld::Hash::DigestLength> digest{};
-    AesWorld::Hash::hmac(m_aesEncryptKey.data(), AesWorld::EncryptKeySize, message.data(), message.size(), digest.data());
+    std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> digest{};
+    AesWorld::Hash<Profile>::hmac(m_aesEncryptKey.data(), AesWorld::EncryptKeySize<Profile>, message.data(), message.size(), digest.data());
 
     // 8.x: RSA signature, 9.x and later: Ed25519 signature with a context
     std::array<uint8_t, AesWorld::SignatureSize> signature{};
@@ -659,7 +673,7 @@ bool WorldSocket::sendAesEnterEncryptedMode()
     }
     else
     {
-        static_assert(AesWorld::Hash::DigestLength == Sha256Hash::DigestLength || AesWorld::WideTransport);
+        static_assert(AesWorld::Hash<Profile>::DigestLength == Sha256Hash::DigestLength || AesWorld::WideTransport<Profile>);
         std::array<uint8_t, Sha256Hash::DigestLength> rsaDigest{};
         std::memcpy(rsaDigest.data(), digest.data(), rsaDigest.size());
         if (!signDigest(rsaDigest, signature.data()))
@@ -671,8 +685,8 @@ bool WorldSocket::sendAesEnterEncryptedMode()
 
     // 11.x: the key store slot of the public key in front of the signature
     WorldPacket enterEncryptedMode(SMSG_ENABLE_ENCRYPTION, static_cast<uint32_t>(signatureSize + 5));
-    if constexpr (AesWorld::WideTransport)
-        enterEncryptedMode << EncryptionKeySlot;
+    if constexpr (AesWorld::WideTransport<Profile>)
+        enterEncryptedMode << EncryptionKeySlot<Profile>;
     enterEncryptedMode.append(signature.data(), signatureSize);
     enterEncryptedMode.writeBit(true);
     enterEncryptedMode.flushBits();
@@ -680,9 +694,10 @@ bool WorldSocket::sendAesEnterEncryptedMode()
     return true;
 }
 
+template <typename Profile>
 void WorldSocket::handleAesEnterEncryptedModeAck()
 {
-    if (!m_aesCrypt.init(m_aesEncryptKey.data(), AesWorld::EncryptKeySize))
+    if (!m_aesCrypt.init(m_aesEncryptKey.data(), AesWorld::EncryptKeySize<Profile>))
     {
         sLogger.failure("WorldSocket::{}: cannot initialize the packet encryption for game account {}", Profile::Name, m_aesGameAccountId);
         m_aesWorldState = AesWorldState::Disabled;
@@ -692,7 +707,7 @@ void WorldSocket::handleAesEnterEncryptedModeAck()
 
     if (m_aesInstanceConnection)
     {
-        attachAesInstanceConnection();
+        attachAesInstanceConnection<Profile>();
         return;
     }
 
@@ -711,6 +726,7 @@ void WorldSocket::completeAesAuthentication()
     completeAuthentication(m_aesGameAccountId, m_aesGameAccountName, gmFlags, m_aesSession.accountFlags, m_aesSession.forcedLanguage.empty() ? std::string("enUS") : m_aesSession.forcedLanguage, m_aesSession.muted);
 }
 
+template <typename Profile>
 void WorldSocket::attachAesInstanceConnection()
 {
     // the connection joins the session that asked for it
@@ -731,6 +747,7 @@ void WorldSocket::attachAesInstanceConnection()
     session->QueuePacket(std::make_unique<WorldPacket>(Version::opcodeHexFor(CMSG_AUTH_CONTINUED_SESSION, m_protocol), 0));
 }
 
+template <typename Profile>
 void WorldSocket::handleAesAuthContinuedSession(WorldPacket& packet)
 {
     const auto reject = [this](const char* reason)
@@ -744,17 +761,17 @@ void WorldSocket::handleAesAuthContinuedSession(WorldPacket& packet)
     // address, third key
     uint64_t dosResponse = 0;
     uint64_t key = 0;
-    std::array<uint8_t, AesWorld::ChallengeSize> localChallenge{};
+    std::array<uint8_t, AesWorld::ChallengeSize<Profile>> localChallenge{};
     std::array<uint8_t, 24> digest{};
 
-    constexpr size_t minimumSize = sizeof(dosResponse) + sizeof(key) + localChallenge.size() + digest.size() + (AesWorld::WideTransport ? 8 : 0);
+    constexpr size_t minimumSize = sizeof(dosResponse) + sizeof(key) + localChallenge.size() + digest.size() + (AesWorld::WideTransport<Profile> ? 8 : 0);
     if (packet.size() < minimumSize)
     {
         reject("malformed CMSG_AUTH_CONTINUED_SESSION");
         return;
     }
 
-    if constexpr (AesWorld::WideTransport)
+    if constexpr (AesWorld::WideTransport<Profile>)
     {
         packet >> dosResponse;
         packet.read(localChallenge.data(), localChallenge.size());
@@ -788,14 +805,14 @@ void WorldSocket::handleAesAuthContinuedSession(WorldPacket& packet)
     }
 
     // HMAC keyed by the session key over key, local challenge, server challenge and the seed
-    std::array<uint8_t, 8 + AesWorld::ChallengeSize * 2 + AesWorld::SeedSize> input{};
+    std::array<uint8_t, 8 + AesWorld::ChallengeSize<Profile> * 2 + AesWorld::SeedSize<Profile>> input{};
     std::memcpy(input.data(), &key, 8);
-    std::memcpy(input.data() + 8, localChallenge.data(), AesWorld::ChallengeSize);
-    std::memcpy(input.data() + 8 + AesWorld::ChallengeSize, m_aesServerChallenge.data(), AesWorld::ChallengeSize);
-    std::memcpy(input.data() + 8 + AesWorld::ChallengeSize * 2, AesWorld::Seeds::ContinuedSessionSeed.data(), AesWorld::SeedSize);
+    std::memcpy(input.data() + 8, localChallenge.data(), AesWorld::ChallengeSize<Profile>);
+    std::memcpy(input.data() + 8 + AesWorld::ChallengeSize<Profile>, m_aesServerChallenge.data(), AesWorld::ChallengeSize<Profile>);
+    std::memcpy(input.data() + 8 + AesWorld::ChallengeSize<Profile> * 2, AesWorld::Seeds<Profile>::ContinuedSessionSeed.data(), AesWorld::SeedSize<Profile>);
 
-    std::array<uint8_t, AesWorld::Hash::DigestLength> expected{};
-    AesWorld::Hash::hmac(realmSocket->m_aesSessionKey.data(), realmSocket->m_aesSessionKey.size(), input.data(), input.size(), expected.data());
+    std::array<uint8_t, AesWorld::Hash<Profile>::DigestLength> expected{};
+    AesWorld::Hash<Profile>::hmac(realmSocket->m_aesSessionKey.data(), realmSocket->m_aesSessionKey.size(), input.data(), input.size(), expected.data());
 
     if (CRYPTO_memcmp(expected.data(), digest.data(), digest.size()) != 0)
     {
@@ -811,14 +828,15 @@ void WorldSocket::handleAesAuthContinuedSession(WorldPacket& packet)
     m_aesConnectToKey = key;
 
     // the key of this connection comes from its own challenge
-    deriveEncryptKey(m_aesSessionKey, localChallenge.data(), m_aesServerChallenge.data(), m_aesEncryptKey);
+    deriveEncryptKey<Profile>(m_aesSessionKey, localChallenge.data(), m_aesServerChallenge.data(), m_aesEncryptKey);
 
     sLogger.debug("WorldSocket::{}: second connection of game account {} authenticated from {}:{}", Profile::Name, accountId, getRemoteIp(), getRemotePort());
 
-    startAesEncryption();
+    startAesEncryption<Profile>();
 }
 
-bool WorldSocket::sendConnectTo(uint64_t key, uint32_t serial)
+template <typename Profile>
+bool WorldSocket::sendAesConnectTo(uint64_t key, uint32_t serial)
 {
     // the address the client reached this connection with, the second connection uses the world port as well
     sockaddr_in local{};
@@ -887,7 +905,7 @@ bool WorldSocket::sendConnectTo(uint64_t key, uint32_t serial)
         connectTo << uint32_t(serial);
         connectTo << uint8_t(AesWorld::ConnectionTypeInstance);
         connectTo << uint64_t(key);
-        if constexpr (AesWorld::WideTransport)
+        if constexpr (AesWorld::WideTransport<Profile>)
         {
             connectTo << uint32_t(m_protocol.getVirtualRealmAddress());
             connectTo << uint32_t(0);                       // third key
@@ -899,7 +917,8 @@ bool WorldSocket::sendConnectTo(uint64_t key, uint32_t serial)
     }
 }
 
-bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
+template <typename Profile>
+bool WorldSocket::sendAesPacket(WorldPacket* packet)
 {
     if (m_aesWorldState == AesWorldState::Disabled)
         return false;
@@ -916,7 +935,7 @@ bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
 
     sWorldPacketLog.logPacket(static_cast<uint32_t>(packet->size()), static_cast<uint16_t>(packet->getOpcode()), packet->size() ? packet->contents() : nullptr, 1, (m_session ? m_session->GetAccountId() : 0), m_protocol.expansion);
 
-    if (!writeAesPacket(rawOpcode, packet->size() ? packet->contents() : nullptr, static_cast<uint32_t>(packet->size())))
+    if (!writeAesPacket<Profile>(rawOpcode, packet->size() ? packet->contents() : nullptr, static_cast<uint32_t>(packet->size())))
     {
         sLogger.failure("WorldSocket::{}: cannot send {} to {}:{}", Profile::Name, Version::opcodeNameForId(packet->getOpcode(), m_protocol.expansion), getRemoteIp(), getRemotePort());
         m_aesWorldState = AesWorldState::Disabled;
@@ -926,6 +945,7 @@ bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uint32_t payloadSize)
 {
     burstBegin();
@@ -934,7 +954,7 @@ bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uin
 
     // opcode and payload, compressed when large enough
     std::vector<uint8_t> body;
-    body.reserve(AesWorld::OpcodeSize + payloadSize + 16);
+    body.reserve(AesWorld::OpcodeSize<Profile> + payloadSize + 16);
 
     auto* stream = static_cast<z_stream*>(m_aesCompressionStream.get());
     bool compressed = false;
@@ -942,13 +962,13 @@ bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uin
     {
         // uncompressed size with the opcode, checksum of opcode and payload, checksum of the deflate data; the
         // opcode bytes are the low bytes of the little endian value
-        const uint32_t uncompressedAdler = static_cast<uint32_t>(adler32(adler32(AesWorld::CompressionAdlerSeed, reinterpret_cast<const Bytef*>(&rawOpcode), static_cast<uInt>(AesWorld::OpcodeSize)), payload, payloadSize));
+        const uint32_t uncompressedAdler = static_cast<uint32_t>(adler32(adler32(AesWorld::CompressionAdlerSeed, reinterpret_cast<const Bytef*>(&rawOpcode), static_cast<uInt>(AesWorld::OpcodeSize<Profile>)), payload, payloadSize));
 
-        std::vector<uint8_t> deflated(deflateBound(stream, payloadSize + static_cast<uLong>(AesWorld::OpcodeSize)));
+        std::vector<uint8_t> deflated(deflateBound(stream, payloadSize + static_cast<uLong>(AesWorld::OpcodeSize<Profile>)));
         stream->next_out = deflated.data();
         stream->avail_out = static_cast<uInt>(deflated.size());
         stream->next_in = reinterpret_cast<Bytef*>(&rawOpcode);
-        stream->avail_in = static_cast<uInt>(AesWorld::OpcodeSize);
+        stream->avail_in = static_cast<uInt>(AesWorld::OpcodeSize<Profile>);
 
         bool compressedOk = deflate(stream, Z_NO_FLUSH) == Z_OK;
         if (compressedOk)
@@ -967,8 +987,8 @@ bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uin
         deflated.resize(deflated.size() - stream->avail_out);
 
         const uint32_t compressedOpcode = Version::opcodeHexFor(SMSG_COMPRESSED_PACKET, m_protocol);
-        appendOpcode(body, compressedOpcode);
-        appendUInt32LE(body, payloadSize + static_cast<uint32_t>(AesWorld::OpcodeSize));
+        appendOpcode<Profile>(body, compressedOpcode);
+        appendUInt32LE(body, payloadSize + static_cast<uint32_t>(AesWorld::OpcodeSize<Profile>));
         appendUInt32LE(body, uncompressedAdler);
         appendUInt32LE(body, static_cast<uint32_t>(adler32(AesWorld::CompressionAdlerSeed, deflated.data(), static_cast<uInt>(deflated.size()))));
         body.insert(body.end(), deflated.begin(), deflated.end());
@@ -977,7 +997,7 @@ bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uin
 
     if (!compressed)
     {
-        appendOpcode(body, rawOpcode);
+        appendOpcode<Profile>(body, rawOpcode);
         if (payloadSize != 0)
             body.insert(body.end(), payload, payload + payloadSize);
     }
@@ -1040,4 +1060,59 @@ bool WorldSocket::flushAesOutput()
     return sent;
 }
 
-#endif
+namespace
+{
+    // runs the call with the profile of the server's expansion
+    template <typename Call>
+    bool withServerProfile(Call call)
+    {
+        namespace WorldProfile = AscEmu::Version::WorldProfile;
+
+        switch (WoW::getServerExpansion())
+        {
+            case WoW::Expansion::_BfA:
+                return call(WorldProfile::BfA{});
+            case WoW::Expansion::_Shadowlands:
+                return call(WorldProfile::Shadowlands{});
+            case WoW::Expansion::_Dragonflight:
+                return call(WorldProfile::Dragonflight{});
+            case WoW::Expansion::_TheWarWithin:
+                return call(WorldProfile::TheWarWithin{});
+            case WoW::Expansion::_Midnight:
+                return call(WorldProfile::Midnight{});
+            case WoW::Expansion::_WoWForever:
+                return call(WorldProfile::Forever{});
+            default:
+                return false;
+        }
+    }
+}
+
+bool WorldSocket::initializeAesConnection()
+{
+    return withServerProfile([this]<typename Profile>(Profile) { return initializeAesConnection<Profile>(); });
+}
+
+bool WorldSocket::processAesRead()
+{
+    return withServerProfile([this]<typename Profile>(Profile) { return processAesRead<Profile>(); });
+}
+
+bool WorldSocket::sendAesPacket(WorldPacket* packet)
+{
+    return withServerProfile([this, packet]<typename Profile>(Profile) { return sendAesPacket<Profile>(packet); });
+}
+
+bool WorldSocket::sendAesConnectTo(uint64_t key, uint32_t serial)
+{
+    return withServerProfile([this, key, serial]<typename Profile>(Profile) { return sendAesConnectTo<Profile>(key, serial); });
+}
+
+void WorldSocket::sendAesEnterEncryptedModeDeferred()
+{
+    withServerProfile([this]<typename Profile>(Profile)
+    {
+        sendAesEnterEncryptedModeDeferred<Profile>();
+        return true;
+    });
+}

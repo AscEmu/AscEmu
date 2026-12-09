@@ -189,6 +189,8 @@ void World::loadWorldConfigValues(bool reload /*false*/)
     if (!reload)
         applyConfigExpansion();
 
+    settings.applyExpansionLevelCap();
+
     if (reload)
         sChannelMgr.loadConfigSettings();
 }

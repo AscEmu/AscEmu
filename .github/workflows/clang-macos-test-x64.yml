@@ -9,10 +9,6 @@ on:
 jobs:
   build:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [Classic, TBC, WotLK, Cata, Mop, WoD, Legion, BfA, Shadowlands, Dragonflight, TheWarWithin, Midnight]
 
     steps:
       - name: Check out repo
@@ -26,12 +22,12 @@ jobs:
           done
           brew config
 
-      - name: AscEmu Build ${{ matrix.version }}
+      - name: AscEmu Build
         run: |
           clang --version
           cmake --version
           ninja --version
-          build_dir="ascemu_build_${{ matrix.version }}"
+          build_dir="ascemu_build"
           mkdir "$build_dir"
           cd "$build_dir"
           cmake .. \
@@ -42,7 +38,6 @@ jobs:
             -DBUILD_WITH_WARNINGS=0 \
             -DBUILD_TOOLS=0 \
             -DMYSQL_INCLUDE_DIR=$(brew --prefix mysql)/include/mysql \
-            -DMYSQL_LIBRARY=$(brew --prefix mysql)/lib/libmysqlclient.dylib \
-            -DASCEMU_VERSION=${{ matrix.version }}
+            -DMYSQL_LIBRARY=$(brew --prefix mysql)/lib/libmysqlclient.dylib
           ninja -j$(sysctl -n hw.ncpu)
           sudo ninja install

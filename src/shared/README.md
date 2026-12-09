@@ -165,9 +165,6 @@ Typical responsibilities:
 - packed/unpacked GUID handling
 - shared protocol-facing identifier support
 
-### `AEVersion.hpp.in`
-A build-generated version template used to expose version information to the project at compile time.
-
 ### `pchShared.hpp`
 The precompiled header for the shared module.
 

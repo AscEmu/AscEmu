@@ -9,10 +9,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        version: [Classic, TBC, WotLK, Cata, Mop, WoD, Legion, BfA, Shadowlands, Dragonflight, TheWarWithin, Midnight]
 
     steps:
       - name: Check out repo
@@ -31,12 +27,12 @@ jobs:
             mold \
             ninja-build
 
-      - name: AscEmu Build ${{ matrix.version }}
+      - name: AscEmu Build
         run: |
           clang --version
           cmake --version
           ninja --version
-          build_dir="ascemu_build_${{ matrix.version }}"
+          build_dir="ascemu_build"
           mkdir "$build_dir"
           cd "$build_dir"
           cmake ../ \
@@ -45,7 +41,6 @@ jobs:
             -DCMAKE_CXX_COMPILER=/usr/bin/clang++ \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_WITH_WARNINGS=0 \
-            -DBUILD_TOOLS=0 \
-            -DASCEMU_VERSION=${{ matrix.version }}
+            -DBUILD_TOOLS=0
           ninja -j"$(nproc)"
           sudo ninja install

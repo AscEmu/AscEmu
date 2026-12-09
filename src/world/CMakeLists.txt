@@ -91,34 +91,5 @@ install(TARGETS ${EXECUTABLE_NAME} RUNTIME DESTINATION .)
 # Enable this if you want to use clang-tidy for static analysis in MS Visual Studio. You need to have clang-tidy installed and available in your PATH.
 #enable_clang_tidy(world)
 
-# Client-profile topology. Forever uses the Battle.net World V2/version layer,
-# the other Battle.net profiles the versioned transport of src/version, legacy
-# builds the classic WorldSocket. Every profile registers at the logonserver.
-if (AE_USES_BATTLENET AND AE_IS_FOREVER)
-    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE
-        AE_HAS_WORLD_V2_PROFILE=1
-        AE_WORLD_PROFILE_FOREVER=1
-    )
-
-    # Stage 2 provides version_client. Keep Stage 1 independently configurable,
-    # then pick the target up automatically once src/version/Forever is ported.
-    if (TARGET version_client)
-        target_link_libraries(${EXECUTABLE_NAME} PUBLIC version_client)
-    endif ()
-elseif (AE_USES_BATTLENET)
-    # WoD, Legion, BfA, Shadowlands, Dragonflight, The War Within and Midnight: Battle.net login, classic world server; the world transport
-    # of the profile comes from src/version when the profile has one
-    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE
-        AE_HAS_WORLD_V2_PROFILE=0
-        AE_WORLD_PROFILE_FOREVER=0
-    )
-
-    if (TARGET version_client)
-        target_link_libraries(${EXECUTABLE_NAME} PUBLIC version_client)
-    endif ()
-else ()
-    target_compile_definitions(${EXECUTABLE_NAME} PRIVATE
-        AE_HAS_WORLD_V2_PROFILE=0
-        AE_WORLD_PROFILE_FOREVER=0
-    )
-endif ()
+# world transports of the Battle.net clients, the server picks one by its expansion at runtime
+target_link_libraries(${EXECUTABLE_NAME} PUBLIC version_client)

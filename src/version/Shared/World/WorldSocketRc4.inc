@@ -4,25 +4,46 @@
 // through the central opcode table like on the classic path.
 
 protected:
+    // Entry points: they run the transport with the profile of the server's expansion.
+    bool initializeRc4Connection();
+    bool processRc4Read();
+    bool sendRc4Packet(WorldPacket* packet);
+    bool sendRc4ConnectTo(uint64_t key, uint32_t serial);
+
+    template <typename Profile>
+    bool initializeRc4Connection();
+    template <typename Profile>
+    bool processRc4Read();
+    template <typename Profile>
+    bool sendRc4Packet(WorldPacket* packet);
+    template <typename Profile>
+    bool sendRc4ConnectTo(uint64_t key, uint32_t serial);
+
     // Transport.
+    template <typename Profile>
     bool sendRc4Initializer();
+    template <typename Profile>
     bool processRc4Initializer();
+    template <typename Profile>
     bool processRc4Packet();
+    template <typename Profile>
     bool writeRc4Packet(uint16_t rawOpcode, const uint8_t* payload, uint32_t payloadSize);
     bool flushRc4Output();
 
     // Authentication with the pending Battle.net session.
+    template <typename Profile>
     void handleRc4AuthSession(WorldPacket& packet);
+    template <typename Profile>
     void handleRc4EnableEncryptionAck();
+    template <typename Profile>
     void completeRc4Authentication();
 
     // Second connection of a session: the client opens it after SMSG_CONNECT_TO and sends the
     // movement, query and interaction opcodes through it.
+    template <typename Profile>
     void handleRc4AuthContinuedSession(WorldPacket& packet);
+    template <typename Profile>
     void attachRc4InstanceConnection();
-
-public:
-    bool isInstanceConnection() const { return m_rc4InstanceConnection; }
 
 private:
     enum class Rc4WorldState : uint8_t

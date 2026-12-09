@@ -5,28 +5,54 @@
 // version/<profile>/World/WorldProfile.hpp.
 
 protected:
+    // Entry points: they run the transport with the profile of the server's expansion.
+    bool initializeAesConnection();
+    bool processAesRead();
+    bool sendAesPacket(WorldPacket* packet);
+    bool sendAesConnectTo(uint64_t key, uint32_t serial);
+
+    template <typename Profile>
+    bool initializeAesConnection();
+    template <typename Profile>
+    bool processAesRead();
+    template <typename Profile>
+    bool sendAesPacket(WorldPacket* packet);
+    template <typename Profile>
+    bool sendAesConnectTo(uint64_t key, uint32_t serial);
+
     // Transport.
+    template <typename Profile>
     bool sendAesInitializer();
+    template <typename Profile>
     bool processAesInitializer();
+    template <typename Profile>
     bool processAesPacket();
+    template <typename Profile>
     bool writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uint32_t payloadSize);
     bool flushAesOutput();
 
     // Authentication with the pending Battle.net session.
+    template <typename Profile>
     void handleAesAuthSession(WorldPacket& packet);
+    template <typename Profile>
     void startAesEncryption();
+    template <typename Profile>
     bool sendAesEnterEncryptedMode();
+    template <typename Profile>
     void handleAesEnterEncryptedModeAck();
     void completeAesAuthentication();
 
     // Second connection of a session: the client opens it after SMSG_CONNECT_TO and sends the
     // movement, query and interaction opcodes through it.
+    template <typename Profile>
     void handleAesAuthContinuedSession(WorldPacket& packet);
+    template <typename Profile>
     void attachAesInstanceConnection();
 
 public:
     void sendAesEnterEncryptedModeDeferred();
-    bool isInstanceConnection() const { return m_aesInstanceConnection; }
+    template <typename Profile>
+    void sendAesEnterEncryptedModeDeferred();
 
 private:
     enum class AesWorldState : uint8_t

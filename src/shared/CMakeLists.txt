@@ -81,7 +81,6 @@ target_link_libraries(${LIBRARY_NAME}
 )
 
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/BuildInfo.hpp.in ${CMAKE_CURRENT_SOURCE_DIR}/BuildInfo.hpp)
-configure_file(${CMAKE_CURRENT_SOURCE_DIR}/AEVersion.hpp.in ${CMAKE_CURRENT_SOURCE_DIR}/AEVersion.hpp)
 
 # generate precompiled header.
 if (AE_USE_PCH)

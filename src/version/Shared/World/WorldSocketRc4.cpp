@@ -20,11 +20,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "world/Version/VersionRegistry.hpp"
 #include "version/Shared/World/WorldConnectKey.hpp"
 
-#if AE_WORLD_PROFILE_WOD
 #include "version/WoD/World/WorldProfile.hpp"
-#elif AE_WORLD_PROFILE_LEGION
 #include "version/Legion/World/WorldProfile.hpp"
-#endif
 
 #include <openssl/bio.h>
 #include <openssl/crypto.h>
@@ -44,14 +41,11 @@ This file is released under the MIT license. See README-MIT for more information
 
 using namespace AscEmu::Packets;
 
-#if AE_WORLD_PROFILE_WOD || AE_WORLD_PROFILE_LEGION
-
 namespace
 {
-    namespace Profile = AscEmu::Version::WorldProfile;
-
     namespace Rc4World
     {
+        template <typename Profile>
         constexpr size_t ClientInitializerPacketSize = (Profile::InitializerHasMagic ? sizeof(uint32_t) + sizeof(uint16_t) : 0) + Profile::ClientInitializer.size();
 
         constexpr uint32_t SetupHeaderSize = sizeof(uint16_t) + sizeof(uint16_t);
@@ -141,7 +135,8 @@ namespace
     }
 }
 
-bool WorldSocket::initializeVersionedConnection()
+template <typename Profile>
+bool WorldSocket::initializeRc4Connection()
 {
     m_protocolSetByLogonComm = false;
     setClientProtocol(WoW::ClientProtocol{.expansion = Profile::Expansion});
@@ -162,7 +157,7 @@ bool WorldSocket::initializeVersionedConnection()
 
     sLogger.debug("WorldSocket::{}: connection from {}:{}", Profile::Name, getRemoteIp(), getRemotePort());
 
-    if (!sendRc4Initializer())
+    if (!sendRc4Initializer<Profile>())
     {
         sLogger.failure("WorldSocket::{}: failed to send the connection initializer to {}:{}", Profile::Name, getRemoteIp(), getRemotePort());
         m_rc4WorldState = Rc4WorldState::Disabled;
@@ -172,6 +167,7 @@ bool WorldSocket::initializeVersionedConnection()
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::sendRc4Initializer()
 {
     std::vector<uint8_t> initializer;
@@ -191,29 +187,31 @@ bool WorldSocket::sendRc4Initializer()
     return sent;
 }
 
-bool WorldSocket::processVersionedRead()
+template <typename Profile>
+bool WorldSocket::processRc4Read()
 {
     if (m_rc4WorldState == Rc4WorldState::Disabled)
         return false;
 
     flushRc4Output();
 
-    if (m_rc4WorldState == Rc4WorldState::AwaitClientInitializer && !processRc4Initializer())
+    if (m_rc4WorldState == Rc4WorldState::AwaitClientInitializer && !processRc4Initializer<Profile>())
         return true;
 
-    while (m_rc4WorldState != Rc4WorldState::Disabled && processRc4Packet())
+    while (m_rc4WorldState != Rc4WorldState::Disabled && processRc4Packet<Profile>())
     {
     }
 
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::processRc4Initializer()
 {
-    if (readBuffer.GetSize() < Rc4World::ClientInitializerPacketSize)
+    if (readBuffer.GetSize() < Rc4World::ClientInitializerPacketSize<Profile>)
         return false;
 
-    std::array<uint8_t, Rc4World::ClientInitializerPacketSize> initializer{};
+    std::array<uint8_t, Rc4World::ClientInitializerPacketSize<Profile>> initializer{};
     if (!readBuffer.Read(initializer.data(), static_cast<uint32_t>(initializer.size())))
         return false;
 
@@ -266,6 +264,7 @@ bool WorldSocket::processRc4Initializer()
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::processRc4Packet()
 {
     if (!m_rc4HeaderReady)
@@ -332,7 +331,7 @@ bool WorldSocket::processRc4Packet()
             return false;
         }
 
-        handleRc4AuthSession(*packet);
+        handleRc4AuthSession<Profile>(*packet);
         return m_rc4WorldState != Rc4WorldState::Disabled;
     }
 
@@ -348,7 +347,7 @@ bool WorldSocket::processRc4Packet()
             return false;
         }
 
-        handleRc4AuthContinuedSession(*packet);
+        handleRc4AuthContinuedSession<Profile>(*packet);
         return m_rc4WorldState != Rc4WorldState::Disabled;
     }
 
@@ -362,7 +361,7 @@ bool WorldSocket::processRc4Packet()
             return false;
         }
 
-        handleRc4EnableEncryptionAck();
+        handleRc4EnableEncryptionAck<Profile>();
         return m_rc4WorldState != Rc4WorldState::Disabled;
     }
 
@@ -370,6 +369,7 @@ bool WorldSocket::processRc4Packet()
     return true;
 }
 
+template <typename Profile>
 void WorldSocket::handleRc4AuthSession(WorldPacket& packet)
 {
     CmsgAuthSession authSession;
@@ -476,22 +476,24 @@ void WorldSocket::handleRc4AuthSession(WorldPacket& packet)
     else
     {
         m_crypt.initForClientVersion(WoW::getClientExpansionLevel(m_protocol.expansion), m_rc4SessionKey.data());
-        completeRc4Authentication();
+        completeRc4Authentication<Profile>();
     }
 }
 
+template <typename Profile>
 void WorldSocket::handleRc4EnableEncryptionAck()
 {
     if (m_rc4InstanceConnection)
     {
-        attachRc4InstanceConnection();
+        attachRc4InstanceConnection<Profile>();
         return;
     }
 
     m_crypt.initForClientVersion(WoW::getClientExpansionLevel(m_protocol.expansion), m_rc4SessionKey.data());
-    completeRc4Authentication();
+    completeRc4Authentication<Profile>();
 }
 
+template <typename Profile>
 void WorldSocket::attachRc4InstanceConnection()
 {
     // the seeds of the challenge key this connection; it joins the session that asked for it
@@ -592,7 +594,8 @@ namespace
     }
 }
 
-bool WorldSocket::sendConnectTo(uint64_t key, uint32_t serial)
+template <typename Profile>
+bool WorldSocket::sendRc4ConnectTo(uint64_t key, uint32_t serial)
 {
     // the address the client reached this connection with, the second connection uses the world port as well
     sockaddr_in local{};
@@ -664,6 +667,7 @@ bool WorldSocket::sendConnectTo(uint64_t key, uint32_t serial)
     return true;
 }
 
+template <typename Profile>
 void WorldSocket::handleRc4AuthContinuedSession(WorldPacket& packet)
 {
     const auto reject = [this](const char* reason)
@@ -741,10 +745,11 @@ void WorldSocket::handleRc4AuthContinuedSession(WorldPacket& packet)
     else
     {
         // without the handshake the encryption starts with the next packet in both directions
-        attachRc4InstanceConnection();
+        attachRc4InstanceConnection<Profile>();
     }
 }
 
+template <typename Profile>
 void WorldSocket::completeRc4Authentication()
 {
     if (!m_crypt.isInitialized())
@@ -765,7 +770,8 @@ void WorldSocket::completeRc4Authentication()
     completeAuthentication(m_rc4GameAccountId, m_rc4GameAccountName, gmFlags, m_rc4Session.accountFlags, m_rc4Session.forcedLanguage.empty() ? std::string("enUS") : m_rc4Session.forcedLanguage, m_rc4Session.muted);
 }
 
-bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
+template <typename Profile>
+bool WorldSocket::sendRc4Packet(WorldPacket* packet)
 {
     if (m_rc4WorldState == Rc4WorldState::Disabled)
         return false;
@@ -782,7 +788,7 @@ bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
 
     sWorldPacketLog.logPacket(static_cast<uint32_t>(packet->size()), static_cast<uint16_t>(packet->getOpcode()), packet->size() ? packet->contents() : nullptr, 1, (m_session ? m_session->GetAccountId() : 0), m_protocol.expansion);
 
-    if (!writeRc4Packet(rawOpcode, packet->size() ? packet->contents() : nullptr, static_cast<uint32_t>(packet->size())))
+    if (!writeRc4Packet<Profile>(rawOpcode, packet->size() ? packet->contents() : nullptr, static_cast<uint32_t>(packet->size())))
     {
         sLogger.failure("WorldSocket::{}: cannot send {} to {}:{}", Profile::Name, Version::opcodeNameForId(packet->getOpcode(), m_protocol.expansion), getRemoteIp(), getRemotePort());
         m_rc4WorldState = Rc4WorldState::Disabled;
@@ -792,6 +798,7 @@ bool WorldSocket::sendVersionedPacket(WorldPacket* packet)
     return true;
 }
 
+template <typename Profile>
 bool WorldSocket::writeRc4Packet(uint16_t rawOpcode, const uint8_t* payload, uint32_t payloadSize)
 {
     burstBegin();
@@ -905,4 +912,42 @@ bool WorldSocket::flushRc4Output()
     return sent;
 }
 
-#endif
+namespace
+{
+    // runs the call with the profile of the server's expansion
+    template <typename Call>
+    bool withServerProfile(Call call)
+    {
+        namespace WorldProfile = AscEmu::Version::WorldProfile;
+
+        switch (WoW::getServerExpansion())
+        {
+            case WoW::Expansion::_WoD:
+                return call(WorldProfile::WoD{});
+            case WoW::Expansion::_Legion:
+                return call(WorldProfile::Legion{});
+            default:
+                return false;
+        }
+    }
+}
+
+bool WorldSocket::initializeRc4Connection()
+{
+    return withServerProfile([this]<typename Profile>(Profile) { return initializeRc4Connection<Profile>(); });
+}
+
+bool WorldSocket::processRc4Read()
+{
+    return withServerProfile([this]<typename Profile>(Profile) { return processRc4Read<Profile>(); });
+}
+
+bool WorldSocket::sendRc4Packet(WorldPacket* packet)
+{
+    return withServerProfile([this, packet]<typename Profile>(Profile) { return sendRc4Packet<Profile>(packet); });
+}
+
+bool WorldSocket::sendRc4ConnectTo(uint64_t key, uint32_t serial)
+{
+    return withServerProfile([this, key, serial]<typename Profile>(Profile) { return sendRc4ConnectTo<Profile>(key, serial); });
+}

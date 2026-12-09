@@ -372,20 +372,22 @@
 #
 #    Starting Level
 #        This controls at which level characters are created. Range is from
-#        1-@ASC_VERSION_MAX_LEVEL@.
+#        1 to the level cap.
 #        Default: 1
 #
 #    Level Cap
 #        This variable controls the level that stats will be generated up to
 #        internally. Beyond this level players can still see a higher level
 #        visually but their stats won't increase beyond this point.
-#        Default: @ASC_VERSION_MAX_LEVEL@
+#        0 uses the level cap of the realm's expansion.
+#        Default: 0
 #
 #    Generated Level Level Cap
 #        This variable controls the level at which stats will generate up to.
-#        Generally the formulas go crazy after level @ASC_VERSION_MAX_LEVEL@ so
+#        Generally the formulas go crazy after the level cap of the expansion so
 #        this way you can keep the high visual but stats at a reasonable value.
-#        Default: @ASC_VERSION_MAX_LEVEL@
+#        0 uses the level cap of the realm's expansion.
+#        Default: 0
 #
 #    DKPreReq
 #        Enable/Disable requirement to have a level 55 character on your
@@ -515,8 +517,8 @@
 #
 
 <Player StartingLevel       = "1"
-        LevelCap            = "@ASC_VERSION_MAX_LEVEL@"
-        GenLevelCap         = "@ASC_VERSION_MAX_LEVEL@"
+        LevelCap            = "0"
+        GenLevelCap         = "0"
         DKStartingTalents   = "0"
         DKPreReq            = "1"
         DKLimit             = "1"

@@ -59,6 +59,7 @@ public:
     ~WorldConfig();
 
     void loadWorldConfigValues(bool reload = false);
+    void applyExpansionLevelCap();
 
     // world.conf - Mysql Database Section
     struct WorldDatabaseSettings

@@ -7,9 +7,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "LogonCommDefines.hpp"
 #include "Cryptography/WowCrypt.hpp"
-#if AE_WORLD_PROFILE_BFA || AE_WORLD_PROFILE_SHADOWLANDS || AE_WORLD_PROFILE_DRAGONFLIGHT || AE_WORLD_PROFILE_THEWARWITHIN || AE_WORLD_PROFILE_MIDNIGHT || AE_WORLD_PROFILE_FOREVER
 #include "Cryptography/AesGcmCrypt.hpp"
-#endif
 #include "Network/WorldPacket.hpp"
 #include "Network/Network.hpp"
 #include "ClientProtocol.hpp"
@@ -73,12 +71,15 @@ public:
     // asks a 6.x+ client for its second connection, false on the other transports
     bool sendConnectTo(uint64_t key, uint32_t serial);
 
+    // the second connection of a session
+    bool isInstanceConnection() const { return m_rc4InstanceConnection || m_aesInstanceConnection; }
+
 protected:
     void sendAuthChallengePacket();
     void sendVerifyConnectPacket();
 
-    // Version-specific socket adapters. Legacy uses the no-op stub; Battle.net
-    // profiles provide their world transport from src/version.
+    // Adapters of the world transports in src/version, false on the classic transport.
+    static bool usesVersionedTransport();
     bool initializeVersionedConnection();
     bool processVersionedRead();
     bool sendVersionedPacket(WorldPacket* packet);
@@ -144,9 +145,7 @@ private:
 
     WorldSession* m_session{nullptr};
 
-#if AE_WORLD_PROFILE_WOD || AE_WORLD_PROFILE_LEGION
 #include "version/Shared/World/WorldSocketRc4.inc"
-#elif AE_WORLD_PROFILE_BFA || AE_WORLD_PROFILE_SHADOWLANDS || AE_WORLD_PROFILE_DRAGONFLIGHT || AE_WORLD_PROFILE_THEWARWITHIN || AE_WORLD_PROFILE_MIDNIGHT || AE_WORLD_PROFILE_FOREVER
+
 #include "version/Shared/World/WorldSocketAes.inc"
-#endif
 };

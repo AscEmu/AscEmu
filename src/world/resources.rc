@@ -1,11 +1,10 @@
 #include "WorldConf.h"
-#include "AEVersion.hpp"
 #include "../shared/BuildInfo.hpp"
 
 IDI_APPICON ICON DISCARDABLE "icon.ico"
 
 1 VERSIONINFO
- FILEVERSION VERSION
+ FILEVERSION 1, 0, 0, 1
  PRODUCTVERSION 1, 0, 0, 1
  FILEFLAGSMASK 0x17L
 #ifdef _DEBUG
@@ -22,7 +21,7 @@ BEGIN
         BLOCK "040904b0"
         BEGIN
             VALUE "FileDescription", "AscEmu Worldserver"
-            VALUE "FileVersion", VERSION
+            VALUE "FileVersion", "1.0.0.1"
             VALUE "InternalName", "AE"
             VALUE "LegalCopyright", "AscEmu Community"
             VALUE "OriginalFilename", "world.exe"

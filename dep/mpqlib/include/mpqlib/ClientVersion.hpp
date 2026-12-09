@@ -3,15 +3,7 @@ Copyright (c) 2014-2026 AscEmu Team <http://www.ascemu.org>
 This file is released under the MIT license. See README-MIT for more information.
 */
 
-// A runtime representation of "which WoW client are we looking at", for
-// tools that need to steer behavior per client version without being
-// compiled separately per version the way the rest of AscEmu is (see
-// src/shared/AEVersion.hpp's VERSION_STRING). Deliberately not named
-// Classic/TBC/WotLK/Cata/Mop: AEVersion.hpp #defines exactly those five
-// identifiers to raw integers with no #undef, so using them here would
-// make this enum unusable in any translation unit that also includes
-// AEVersion.hpp (the preprocessor would rewrite e.g. ClientVersion::Cata
-// into ClientVersion::15595 before the compiler ever sees it).
+// The WoW client a tool is looking at, detected at runtime.
 
 #pragma once
 
@@ -22,11 +14,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace mpqlib
 {
-    // Values are the same reference build numbers AscEmu already uses as its
-    // per-branch VERSION_STRING constants (src/shared/AEVersion.hpp) - the
-    // lowest build number of each expansion's lifetime, used as a range
-    // threshold by clientVersionFromBuild() below rather than as the only
-    // recognized value per expansion.
+    // reference build of each expansion, clientVersionFromBuild() takes the values as range thresholds
     enum class ClientVersion : uint32_t
     {
         Vanilla = 5875, // 1.12.1

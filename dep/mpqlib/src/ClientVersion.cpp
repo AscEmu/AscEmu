@@ -219,13 +219,7 @@ namespace mpqlib
 
     std::optional<ClientVersion> clientVersionFromBuild(uint32_t build)
     {
-        // The exact build number a real client reports (e.g. via
-        // component.wow-<locale>.txt) is whatever patch level that client
-        // happens to be - not necessarily one of the five reference builds
-        // AEVersion.hpp uses per expansion. Build numbers increase
-        // monotonically release-over-release with no overlap between
-        // expansions, so classify by range against those same five
-        // thresholds rather than requiring an exact match.
+        // a client reports the build of its own patch level, so the reference builds are range thresholds
         if (build == 0)
             return std::nullopt;
 

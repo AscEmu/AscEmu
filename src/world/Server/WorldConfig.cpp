@@ -72,9 +72,8 @@ WorldConfig::WorldConfig() : mFloatRates{}, mIntRates{}
 
     // world.conf - Player Settings
     player.playerStartingLevel = 1;
-    const uint32_t nativeCap = WoW::getExpansionMaxLevel(WoW::getServerExpansion());
-    player.playerLevelCap = nativeCap;
-    player.playerGeneratedInformationByLevelCap = nativeCap;
+    player.playerLevelCap = 0;
+    player.playerGeneratedInformationByLevelCap = 0;
     player.deathKnightStartTalentPoints = 0;
     player.deathKnightPreReq = false;
     player.deathKnightLimit = false;
@@ -370,8 +369,6 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetInt("Player", "StartingLevel", &player.playerStartingLevel);
     Config.MainConfig.tryGetInt("Player", "LevelCap", &player.playerLevelCap);
     Config.MainConfig.tryGetInt("Player", "GenLevelCap", &player.playerGeneratedInformationByLevelCap); //! no delete
-    if (player.playerStartingLevel > static_cast<int32_t>(player.playerLevelCap))
-        player.playerStartingLevel = static_cast<int32_t>(player.playerLevelCap);
     Config.MainConfig.tryGetInt("Player", "DKStartingTalents", &player.deathKnightStartTalentPoints);
     Config.MainConfig.tryGetBool("Player", "DKPreReq", &player.deathKnightPreReq);
     Config.MainConfig.tryGetBool("Player", "DKLimit", &player.deathKnightLimit);
@@ -604,6 +601,19 @@ uint32_t WorldConfig::getPlayerLimit() const
 uint32_t WorldConfig::getKickAFKPlayerTime() const
 {
     return server.secondsBeforeKickAFKPlayers;
+}
+
+void WorldConfig::applyExpansionLevelCap()
+{
+    // 0 takes the level cap of the server's expansion
+    const uint32_t expansionLevelCap = WoW::getExpansionMaxLevel(WoW::getServerExpansion());
+    if (player.playerLevelCap == 0)
+        player.playerLevelCap = expansionLevelCap;
+    if (player.playerGeneratedInformationByLevelCap == 0)
+        player.playerGeneratedInformationByLevelCap = expansionLevelCap;
+
+    if (player.playerStartingLevel > static_cast<int32_t>(player.playerLevelCap))
+        player.playerStartingLevel = static_cast<int32_t>(player.playerLevelCap);
 }
 
 void WorldConfig::setMessageOfTheDay(std::string motd)
