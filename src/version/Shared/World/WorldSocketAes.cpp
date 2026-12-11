@@ -600,15 +600,18 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
 
 namespace
 {
-    // the 1.60 client verifies the signature with the key its launcher writes into the key store while it logs in;
-    // the launcher only builds the final 12-entry region table at the world connect and needs seconds to patch it, so
-    // the server waits before it sends the signature; sent too early the client leaves with reason 24
+    // the launcher writes the public key into the running client's key store only at the world connect and needs
+    // several seconds to build the 12-entry region table, so the server waits before it signs; sent too early the
+    // client cannot verify the signature and leaves with reason 24. Forever and Midnight both use that launcher.
     template <typename Profile>
-    constexpr uint32_t EncryptionDelayMs = Profile::Expansion == WoW::Expansion::_WoWForever ? 8000 : 0;
+    constexpr uint32_t EncryptionDelayMs =
+        (Profile::Expansion == WoW::Expansion::_WoWForever || Profile::Expansion == WoW::Expansion::_Midnight) ? 8000 : 0;
 
-    // the key store slot the client takes the public key from, the 1.60 client uses slot 8
+    // the key store slot the client reads the public key from: the clients the runtime launcher patches (Forever and
+    // Midnight) carry the key in slot 8; a client the connection patcher prepared takes it from slot 0
     template <typename Profile>
-    constexpr int32_t EncryptionKeySlot = Profile::Expansion == WoW::Expansion::_WoWForever ? 8 : 0;
+    constexpr int32_t EncryptionKeySlot =
+        (Profile::Expansion == WoW::Expansion::_WoWForever || Profile::Expansion == WoW::Expansion::_Midnight) ? 8 : 0;
 
     // runs the delayed sends in the world holder
     class EncryptionDelay : public EventableObject
