@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "Backdrop.hpp"
+#include "ClientFlavor.hpp"
 #include "RegionKeyMonitor.hpp"
 #include "Settings.hpp"
 
@@ -68,6 +69,7 @@ namespace AscEmu::Launcher
 
         Backdrop m_backdrop;
 
+        ClientFlavor m_flavor = ClientFlavor::Forever;
         std::string m_buildText = "Forever";
         std::string m_patchDetails = "AscEmu Forever";
         bool m_clientReady = false;

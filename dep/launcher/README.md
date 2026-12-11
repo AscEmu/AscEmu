@@ -1,10 +1,10 @@
 # AscEmu Launcher
 
-Native AscEmu launcher for the Forever client, written in C++ with a Dear ImGui interface on Direct3D 11. The result is one executable without a runtime to install.
+Native AscEmu launcher for the Forever and Midnight clients, written in C++ with a Dear ImGui interface on Direct3D 11. The result is one executable without a runtime to install.
 
 ## Installation
 
-`AscEmu Launcher.exe` is intentionally designed to live directly beside the client executable: `Wow.exe` of the live Forever client (`_forever_`), or `WowB.exe` of the beta client (`_classic_beta_`).
+`AscEmu Launcher.exe` is intentionally designed to live directly beside the client executable: `Wow.exe` of the Forever client (`_forever_`) or the Midnight client (`_retail_`), or `WowB.exe` of a beta client. The launcher reads the client version and its `.flavor.info` to tell the two apart and shows the matching look.
 
 ```text
 _forever_/
@@ -17,15 +17,20 @@ _forever_/
 The launcher does not store or search for a World of Warcraft path. It always uses `Wow.exe` (or `WowB.exe`) from its own directory and reports a clear error if the executable is missing.
 
 
-## Current Forever profile
+## Client profiles
 
-The launcher accepts Forever builds **69893-71346**; 71346 is the live client of 2026-12-08. The runtime region-key patch was verified with the beta builds 69893-70205 and the live clients 70959, 71037 and 71139, a run with 71346 is still open.
+The launcher serves two clients and themes itself after the one it finds:
+
+- **Forever** (`wowf`, version 1.60.1): builds **69893-71346**; 71346 is the live client of 2026-12-08.
+- **Midnight** (`wow`, version 12.x): builds **70000-72000**.
+
+The runtime region-key patch was verified on Forever with the beta builds 69893-70205 and the live clients 70959, 71037 and 71139; a run with 71346 and the Midnight client is still open.
 
 For a supported build the launcher:
 
 - writes the configured Battle.net portal to `WTF/Config.wtf`;
 - launches WoW with `-config Config.wtf` (the client resolves that name inside `WTF`, matching the known-good launcher behavior);
-- uses the known-good Forever `none` launch path: no pre-launch portal/registry/GameCrypto memory patches are applied;
+- uses the known-good `none` launch path: no pre-launch portal/registry/GameCrypto memory patches are applied;
 - starts the client suspended, attaches the region-key monitor and resumes it;
 - scans the heap of the client for the runtime `RegionGroup 1..n` table (ids 1..n in a row, 0x28 bytes per record, at least 8 records);
 - accepts a table only when its records hold Ed25519 public keys (or are empty) and record 8, the one the server signs for, holds a key; anything else with the same shape is model or layout data and stays untouched;
@@ -111,4 +116,4 @@ and the certificate store API for the root certificate. The interface fonts are 
 
 ## Battle.net availability
 
-The launcher checks the configured Battle.net service every 10 seconds. The PLAY button is enabled only when the client executable is present, the Forever build is supported, and Battle.net is reachable. If the service goes offline, PLAY is disabled automatically and becomes available again when the service recovers.
+The launcher checks the configured Battle.net service every 10 seconds. The PLAY button is enabled only when the client executable is present, its build is supported, and Battle.net is reachable. If the service goes offline, PLAY is disabled automatically and becomes available again when the service recovers.

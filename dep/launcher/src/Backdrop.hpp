@@ -9,6 +9,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <imgui.h>
 
+#include "Palette.hpp"
+
 namespace AscEmu::Launcher
 {
     // Glowing grid behind the interface with a light that drifts across it.
@@ -19,7 +21,7 @@ namespace AscEmu::Launcher
         void advance(float seconds);
 
         // fills the area, scale is the DPI factor of the window
-        void draw(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float scale);
+        void draw(ImDrawList* drawList, const Theme& theme, ImVec2 origin, ImVec2 size, float scale);
 
     private:
         // brightness of the grid at one crossing
@@ -29,8 +31,8 @@ namespace AscEmu::Launcher
             float glow = 0.0f;
         };
 
-        static ImU32 getLineColor(const Node& node, bool major);
-        static ImU32 getBloomColor(const Node& node, bool major);
+        static ImU32 getLineColor(const Theme& theme, const Node& node, bool major);
+        static ImU32 getBloomColor(const Theme& theme, const Node& node, bool major);
 
         float m_time = 0.0f;
         std::vector<Node> m_nodes;

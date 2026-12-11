@@ -7,11 +7,13 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <imgui.h>
 
+#include "Palette.hpp"
+
 namespace AscEmu::Launcher
 {
     // width of the AscEmu wordmark for a height
     float getWordmarkWidth(float height);
 
     // draws the AscEmu wordmark with its glow, position is the upper left corner in pixels
-    void drawWordmark(ImDrawList* drawList, ImVec2 position, float height);
+    void drawWordmark(ImDrawList* drawList, const Theme& theme, ImVec2 position, float height);
 }

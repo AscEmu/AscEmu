@@ -5,6 +5,7 @@ set(LAUNCHER_SOURCES
     BattleNetStatus.hpp
     BuildProfiles.cpp
     BuildProfiles.hpp
+    ClientFlavor.hpp
     ClientLocator.cpp
     ClientLocator.hpp
     Ed25519Point.cpp
@@ -34,6 +35,7 @@ set(LAUNCHER_SOURCES
     SystemTrust.hpp
     Text.cpp
     Text.hpp
+    Theme.cpp
     TlsProbe.cpp
     TlsProbe.hpp
     AscEmuLauncher.manifest

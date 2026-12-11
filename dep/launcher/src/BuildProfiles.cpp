@@ -9,21 +9,42 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace AscEmu::Launcher
 {
-    bool isSupportedBuild(uint32_t build)
+    namespace
     {
-        return build >= MinSupportedBuild && build <= MaxSupportedBuild;
+        uint32_t getMinBuild(ClientFlavor flavor)
+        {
+            return flavor == ClientFlavor::Midnight ? MidnightMinBuild : ForeverMinBuild;
+        }
+
+        uint32_t getMaxBuild(ClientFlavor flavor)
+        {
+            return flavor == ClientFlavor::Midnight ? MidnightMaxBuild : ForeverMaxBuild;
+        }
     }
 
-    std::string getBuildLabel(uint32_t build)
+    bool isSupportedBuild(ClientFlavor flavor, uint32_t build)
     {
-        if (isSupportedBuild(build))
-            return std::format("Forever 1.60.1 · {}", build);
-
-        return std::format("Unsupported build {}", build);
+        return build >= getMinBuild(flavor) && build <= getMaxBuild(flavor);
     }
 
-    std::string getSupportedBuildRange()
+    std::string getFlavorName(ClientFlavor flavor)
     {
-        return std::format("{}–{}", MinSupportedBuild, MaxSupportedBuild);
+        return flavor == ClientFlavor::Midnight ? "Midnight" : "Forever";
+    }
+
+    std::string getBuildLabel(ClientFlavor flavor, uint32_t build)
+    {
+        if (!isSupportedBuild(flavor, build))
+            return std::format("Unsupported build {}", build);
+
+        if (flavor == ClientFlavor::Midnight)
+            return std::format("Midnight · {}", build);
+
+        return std::format("Forever 1.60.1 · {}", build);
+    }
+
+    std::string getSupportedBuildRange(ClientFlavor flavor)
+    {
+        return std::format("{}–{}", getMinBuild(flavor), getMaxBuild(flavor));
     }
 }
