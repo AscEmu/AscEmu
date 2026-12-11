@@ -288,6 +288,24 @@ namespace AscEmu::Launcher
             return root;
         }
 
+        // the DNS name the server certificate is issued for, empty when it has none
+        std::string readCertHostName(CtxtHandle& context)
+        {
+            std::string name;
+
+            PCCERT_CONTEXT serverCertificate = nullptr;
+            if (QueryContextAttributesW(&context, SECPKG_ATTR_REMOTE_CERT_CONTEXT, &serverCertificate) != SEC_E_OK || serverCertificate == nullptr)
+                return name;
+
+            wchar_t buffer[256] = {};
+            const DWORD length = CertGetNameStringW(serverCertificate, CERT_NAME_DNS_TYPE, 0, nullptr, buffer, 256);
+            if (length > 1)
+                name = toUtf8(std::wstring(buffer, length - 1));
+
+            CertFreeCertificateContext(serverCertificate);
+            return name;
+        }
+
         addrinfo* resolve(const std::string& host, uint16_t port)
         {
             startSockets();
@@ -312,6 +330,18 @@ namespace AscEmu::Launcher
 
         freeaddrinfo(addresses);
         return true;
+    }
+
+    std::string resolveHostAddress(const std::string& host)
+    {
+        addrinfo* addresses = resolve(host, 0);
+        if (addresses == nullptr)
+            return {};
+
+        char text[NI_MAXHOST] = {};
+        const bool ok = getnameinfo(addresses->ai_addr, static_cast<socklen_t>(addresses->ai_addrlen), text, sizeof(text), nullptr, 0, NI_NUMERICHOST) == 0;
+        freeaddrinfo(addresses);
+        return ok ? std::string(text) : std::string();
     }
 
     bool isIpAddress(const std::string& text)
@@ -365,7 +395,10 @@ namespace AscEmu::Launcher
         {
             result.online = true;
             if (captureRoot)
+            {
                 result.rootCertificate = readRootCertificate(context);
+                result.certHostName = readCertHostName(context);
+            }
 
             sendGoodbye(connection, credentials, context);
             connection.finish();

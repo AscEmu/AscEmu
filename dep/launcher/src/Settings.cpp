@@ -262,7 +262,9 @@ namespace AscEmu::Launcher
                     return std::nullopt;
 
                 bool valid = true;
-                if (equalsIgnoreCase(name, "Portal"))
+                if (equalsIgnoreCase(name, "Server"))
+                    valid = reader.readString(settings.server);
+                else if (equalsIgnoreCase(name, "Portal"))
                     valid = reader.readString(settings.portal);
                 else if (equalsIgnoreCase(name, "ClearCacheBeforeLaunch"))
                     valid = reader.readBool(settings.clearCacheBeforeLaunch);
@@ -291,6 +293,57 @@ namespace AscEmu::Launcher
             return std::nullopt;
 
         return settings;
+    }
+
+    namespace
+    {
+        // JSON string with the few characters launcher.json can carry escaped
+        std::string jsonString(const std::string& value)
+        {
+            std::string out = "\"";
+            for (const char character : value)
+            {
+                switch (character)
+                {
+                    case '\"': out += "\\\""; break;
+                    case '\\': out += "\\\\"; break;
+                    case '\n': out += "\\n"; break;
+                    case '\r': out += "\\r"; break;
+                    case '\t': out += "\\t"; break;
+                    default: out.push_back(character); break;
+                }
+            }
+            out.push_back('\"');
+            return out;
+        }
+    }
+
+    bool saveSettings(const LauncherSettings& settings, const std::filesystem::path& path)
+    {
+        std::error_code error;
+        std::filesystem::create_directories(path.parent_path(), error);
+
+        std::ofstream file(path, std::ios::binary | std::ios::trunc);
+        if (!file)
+            return false;
+
+        file << "{\r\n";
+        file << "    \"Server\": " << jsonString(settings.server) << ",\r\n";
+        file << "    \"Portal\": " << jsonString(settings.portal) << ",\r\n";
+        file << "    \"ServerAddress\": " << jsonString(settings.serverAddress) << ",\r\n";
+        file << "    \"CaCertificatePath\": " << jsonString(settings.caCertificatePath) << ",\r\n";
+        file << "    \"AutoConfigureHosts\": " << (settings.autoConfigureHosts ? "true" : "false") << ",\r\n";
+        file << "    \"ClearCacheBeforeLaunch\": " << (settings.clearCacheBeforeLaunch ? "true" : "false") << ",\r\n";
+        file << "    \"PlayPatchSound\": " << (settings.playPatchSound ? "true" : "false") << "\r\n";
+        file << "}\r\n";
+        return file.good();
+    }
+
+    std::filesystem::path getSettingsSavePath(const LoadedSettings& loaded)
+    {
+        if (!loaded.path.empty())
+            return loaded.path;
+        return getUserDataDirectory() / L"launcher.json";
     }
 
     LoadedSettings loadSettings()
