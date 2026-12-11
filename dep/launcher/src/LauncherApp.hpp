@@ -10,6 +10,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "RegionKeyMonitor.hpp"
 #include "Settings.hpp"
 
+#include <array>
+#include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -38,6 +40,10 @@ namespace AscEmu::Launcher
 
         // draws one frame, scale is the DPI factor of the window, animate moves the background on
         void draw(float scale, bool animate);
+        // the settings overlay with the logon server field
+        void drawSettingsOverlay(const Theme& theme, float scale);
+        // stores the typed server, saves launcher.json and reconfigures the services
+        void saveServerSetting();
         // runs what the last frame asked for, outside of the frame
         void processRequests();
 
@@ -50,6 +56,10 @@ namespace AscEmu::Launcher
         };
 
         void runServices(const std::stop_token& stopToken);
+        // applies the configured server: discovery, hosts and trust, then the active portal
+        void applyServerSettings(const std::stop_token& stopToken);
+        // wakes the service thread to apply changed settings
+        void requestReconfigure();
         void refreshServer();
         void refreshClient();
         void setPatchStatus(const std::string& text);
@@ -79,6 +89,19 @@ namespace AscEmu::Launcher
         std::mutex m_stateLock;
         std::string m_patchStatus = "Ready";
         ServerState m_server;
+        // the portal the launcher connects to and writes, derived from the configured server
+        std::string m_activePortal;
+        // feedback of the server setup for the settings overlay
+        std::string m_serverNotice;
+
+        // the settings overlay
+        bool m_settingsOpen = false;
+        std::array<char, 256> m_serverInput{};
+
+        // the service thread waits here and is woken when the settings change
+        std::mutex m_waitLock;
+        std::condition_variable_any m_waitSignal;
+        bool m_reconfigure = true;
 
         std::unique_ptr<RegionKeyMonitor> m_runningGame;
         std::jthread m_serviceThread;

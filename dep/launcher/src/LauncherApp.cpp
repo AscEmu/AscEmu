@@ -19,6 +19,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <array>
 #include <cctype>
 #include <chrono>
+#include <cstring>
 #include <cmath>
 #include <condition_variable>
 #include <exception>
@@ -231,6 +232,8 @@ namespace AscEmu::Launcher
     LauncherApp::LauncherApp(void* windowHandle, std::function<void()> requestRedraw)
         : m_windowHandle(windowHandle), m_requestRedraw(std::move(requestRedraw)), m_loadedSettings(loadSettings())
     {
+        const std::string& server = m_loadedSettings.settings.server;
+        std::memcpy(m_serverInput.data(), server.data(), std::min(server.size(), m_serverInput.size() - 1));
     }
 
     LauncherApp::~LauncherApp()
@@ -278,30 +281,91 @@ namespace AscEmu::Launcher
 
     void LauncherApp::runServices(const std::stop_token& stopToken)
     {
-        const LauncherSettings& settings = m_loadedSettings.settings;
-
-        if (settings.autoConfigureHosts)
-        {
-            const PortalAddress portal = parsePortal(settings.portal);
-            ensureSystemTrust(portal.host, settings.serverAddress, portal.port, settings.caCertificatePath,
-                [this](const std::string& text) { setPatchStatus(text); }, stopToken);
-        }
-
-        std::mutex waitLock;
-        std::condition_variable_any waitSignal;
-
         while (!stopToken.stop_requested())
         {
+            bool setup = false;
+            {
+                std::unique_lock lock(m_waitLock);
+                setup = m_reconfigure;
+                m_reconfigure = false;
+            }
+
+            if (setup)
+                applyServerSettings(stopToken);
+
             refreshServer();
 
-            std::unique_lock lock(waitLock);
-            waitSignal.wait_for(lock, stopToken, ServiceCheckInterval, [] { return false; });
+            std::unique_lock lock(m_waitLock);
+            m_waitSignal.wait_for(lock, stopToken, ServiceCheckInterval, [this] { return m_reconfigure; });
         }
+    }
+
+    void LauncherApp::applyServerSettings(const std::stop_token& stopToken)
+    {
+        LauncherSettings settings;
+        {
+            const std::scoped_lock lock(m_stateLock);
+            settings = m_loadedSettings.settings;
+            m_serverNotice.clear();
+        }
+
+        std::string portalHost;
+        std::string serverAddress = settings.serverAddress;
+        uint16_t portalPort = 0;
+        std::string activePortal = settings.portal;
+
+        if (!settings.server.empty())
+        {
+            setPatchStatus("Resolving the server...");
+            const ResolvedServer resolved = resolveServer(settings.server);
+            if (resolved.ok)
+            {
+                portalHost = resolved.portalHost;
+                serverAddress = resolved.serverAddress;
+                portalPort = resolved.port;
+                activePortal = std::format("{}:{}", resolved.portalHost, resolved.port);
+            }
+            else
+            {
+                const std::scoped_lock lock(m_stateLock);
+                m_serverNotice = "Could not read the server: " + resolved.error;
+            }
+        }
+        else
+        {
+            const PortalAddress portal = parsePortal(settings.portal);
+            portalHost = portal.host;
+            portalPort = portal.port;
+        }
+
+        {
+            const std::scoped_lock lock(m_stateLock);
+            m_activePortal = activePortal;
+        }
+
+        if (settings.autoConfigureHosts && !portalHost.empty() && portalPort != 0)
+            ensureSystemTrust(portalHost, serverAddress, portalPort, settings.caCertificatePath,
+                [this](const std::string& text) { setPatchStatus(text); }, stopToken);
+    }
+
+    void LauncherApp::requestReconfigure()
+    {
+        {
+            const std::scoped_lock lock(m_waitLock);
+            m_reconfigure = true;
+        }
+        m_waitSignal.notify_all();
     }
 
     void LauncherApp::refreshServer()
     {
-        const BattleNetStatus status = checkBattleNet(m_loadedSettings.settings.portal);
+        std::string portal;
+        {
+            const std::scoped_lock lock(m_stateLock);
+            portal = m_activePortal.empty() ? m_loadedSettings.settings.portal : m_activePortal;
+        }
+
+        const BattleNetStatus status = checkBattleNet(portal);
         {
             const std::scoped_lock lock(m_stateLock);
             m_server.text = "Battle.net: " + status.text;
@@ -372,10 +436,17 @@ namespace AscEmu::Launcher
             return;
         }
 
+        LauncherSettings effective = m_loadedSettings.settings;
+        {
+            const std::scoped_lock lock(m_stateLock);
+            if (!m_activePortal.empty())
+                effective.portal = m_activePortal;
+        }
+
         try
         {
             m_runningGame.reset();
-            m_runningGame = launchGame(*client, m_loadedSettings.settings, [this](const std::string& text) { setPatchStatus(text); });
+            m_runningGame = launchGame(*client, effective, [this](const std::string& text) { setPatchStatus(text); });
             setPatchStatus("Game launched - waiting for region keys");
         }
         catch (const std::exception& exception)
@@ -462,6 +533,25 @@ namespace AscEmu::Launcher
         canvas.dot(chipLeft + ChipPadding + DotRadius, chipTop + ChipHeight / 2.0f, DotRadius, serverColor, server.online);
         canvas.spacedText(chipText, chipLeft + ChipPadding + 2.0f * DotRadius + DotGap, chipTop + (ChipHeight - chipText.size) / 2.0f,
             color(serverColor), chipLabel, ChipSpacing);
+
+        // settings button opens the logon server overlay
+        const TextStyle gearText = body(m_semiboldFont, 10.5f);
+        const std::string gearLabel = "SERVER";
+        const float gearWidth = 2.0f * ChipPadding + canvas.spacedWidth(gearText, gearLabel, ChipSpacing);
+        const float gearLeft = chipLeft - 10.0f - gearWidth;
+        ImGui::SetCursorScreenPos(canvas.toScreen(gearLeft, chipTop));
+        if (ImGui::InvisibleButton("##settings", ImVec2(gearWidth * scale, ChipHeight * scale)))
+        {
+            const std::string& current = m_loadedSettings.settings.server;
+            m_serverInput.fill('\0');
+            std::memcpy(m_serverInput.data(), current.data(), std::min(current.size(), m_serverInput.size() - 1));
+            m_settingsOpen = true;
+        }
+        const bool gearHovered = ImGui::IsItemHovered();
+        if (gearHovered)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        canvas.fill(gearLeft, chipTop, gearLeft + gearWidth, chipTop + ChipHeight, color(theme.line, gearHovered ? 0.5f : 0.22f), 2.0f);
+        canvas.spacedText(gearText, gearLeft + ChipPadding, chipTop + (ChipHeight - gearText.size) / 2.0f, color(theme.text), gearLabel, ChipSpacing);
 
         // widgets on the right: a panel with a heading, the function returns the top of its content
         const float columnLeft = width - OuterMargin - WidgetWidth;
@@ -568,5 +658,102 @@ namespace AscEmu::Launcher
             color(theme.onAccent, playOpacity), "PLAY", LabelSpacing);
 
         ImGui::End();
+
+        if (m_settingsOpen)
+            drawSettingsOverlay(theme, scale);
+    }
+
+    void LauncherApp::drawSettingsOverlay(const Theme& theme, float scale)
+    {
+        using Palette::color;
+
+        const ImGuiViewport* viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(460.0f * scale, 0.0f), ImGuiCond_Appearing);
+
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, color(theme.panel));
+        ImGui::PushStyleColor(ImGuiCol_TitleBg, color(theme.panel));
+        ImGui::PushStyleColor(ImGuiCol_TitleBgActive, color(theme.panel));
+        ImGui::PushStyleColor(ImGuiCol_Border, color(theme.line));
+        ImGui::PushStyleColor(ImGuiCol_Text, color(theme.text));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, color(theme.background));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, color(theme.background));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, color(theme.background));
+        ImGui::PushStyleColor(ImGuiCol_Button, color(theme.accentDeep));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(theme.accent));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, color(theme.accent));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(18.0f * scale, 18.0f * scale));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f * scale, 6.0f * scale));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f * scale);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f * scale);
+        ImGui::PushFont(m_regularFont, 15.0f * scale);
+
+        bool open = true;
+        if (ImGui::Begin("Logon server", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            ImGui::TextUnformatted("IP or domain of the logon server");
+            ImGui::Spacing();
+            ImGui::SetNextItemWidth(424.0f * scale);
+            const bool entered = ImGui::InputText("##server", m_serverInput.data(), m_serverInput.size(), ImGuiInputTextFlags_EnterReturnsTrue);
+
+            std::string notice;
+            {
+                const std::scoped_lock lock(m_stateLock);
+                notice = m_serverNotice;
+            }
+
+            ImGui::Spacing();
+            ImGui::PushStyleColor(ImGuiCol_Text, color(notice.empty() ? theme.textDim : Palette::Danger));
+            ImGui::PushTextWrapPos(424.0f * scale);
+            ImGui::TextUnformatted(notice.empty()
+                ? "The launcher reads the host name from the server certificate, writes the portal, sets the hosts entry and trusts the certificate."
+                : notice.c_str());
+            ImGui::PopTextWrapPos();
+            ImGui::PopStyleColor();
+
+            ImGui::Spacing();
+            ImGui::Spacing();
+            const bool save = ImGui::Button("Save", ImVec2(100.0f * scale, 0.0f)) || entered;
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(100.0f * scale, 0.0f)))
+                m_settingsOpen = false;
+
+            if (save)
+            {
+                saveServerSetting();
+                m_settingsOpen = false;
+            }
+        }
+        ImGui::End();
+
+        if (!open)
+            m_settingsOpen = false;
+
+        ImGui::PopFont();
+        ImGui::PopStyleVar(4);
+        ImGui::PopStyleColor(11);
+    }
+
+    void LauncherApp::saveServerSetting()
+    {
+        const std::string value(m_serverInput.data());
+
+        LauncherSettings snapshot;
+        {
+            const std::scoped_lock lock(m_stateLock);
+            m_loadedSettings.settings.server = value;
+            snapshot = m_loadedSettings.settings;
+        }
+
+        const std::filesystem::path path = getSettingsSavePath(m_loadedSettings);
+        if (saveSettings(snapshot, path))
+            m_loadedSettings.path = path;
+        else
+        {
+            const std::scoped_lock lock(m_stateLock);
+            m_serverNotice = "Could not save launcher.json";
+        }
+
+        requestReconfigure();
     }
 }

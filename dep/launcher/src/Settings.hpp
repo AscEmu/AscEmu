@@ -14,6 +14,8 @@ namespace AscEmu::Launcher
 {
     struct LauncherSettings
     {
+        // the logon server the user typed (IP or domain); when set the launcher derives the portal, hosts entry and trust from it
+        std::string server;
         std::string portal = "bnet.ascemu.local:1119";
         bool clearCacheBeforeLaunch = true;
         bool playPatchSound = true;
@@ -34,4 +36,10 @@ namespace AscEmu::Launcher
 
     // settings of a launcher.json text, nothing when the text is not valid
     std::optional<LauncherSettings> parseSettings(std::string_view json);
+
+    // writes the settings as launcher.json, true on success
+    bool saveSettings(const LauncherSettings& settings, const std::filesystem::path& path);
+
+    // the launcher.json the launcher writes to: the file it was loaded from, otherwise the user data folder
+    std::filesystem::path getSettingsSavePath(const LoadedSettings& loaded);
 }

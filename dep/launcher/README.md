@@ -92,6 +92,13 @@ Settings are read from `launcher.json` next to `AscEmu Launcher.exe` first, then
 Without a file the launcher uses the portal `bnet.ascemu.local:1119`. The service line shows the checked portal and the
 reason when it is offline; its tooltip names the settings file in use.
 
+## Server field
+
+The SERVER button in the top bar opens a field for the logon server, an IP or a domain. On save the value is written to
+`launcher.json` and kept across restarts. The launcher connects to it, reads the host name from the server certificate,
+writes that host as the portal, maps it to the entered address in the hosts file and trusts the certificate. `Server`
+can also be set in `launcher.json` directly; left empty the launcher uses `Portal` and `ServerAddress` below.
+
 ## Host and certificate setup
 
 When the portal host is a name that does not resolve (e.g. the default `bnet.ascemu.local`), the launcher maps it to

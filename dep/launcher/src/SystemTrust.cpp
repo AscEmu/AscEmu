@@ -5,6 +5,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "SystemTrust.hpp"
 
+#include "BattleNetStatus.hpp"
 #include "LauncherLog.hpp"
 #include "Paths.hpp"
 #include "Text.hpp"
@@ -94,27 +95,6 @@ namespace AscEmu::Launcher
             return found != nullptr;
         }
 
-        std::filesystem::path getHostsPath()
-        {
-            std::wstring directory(MAX_PATH, L'\0');
-            directory.resize(GetSystemDirectoryW(directory.data(), static_cast<UINT>(directory.size())));
-            return std::filesystem::path(directory) / L"drivers" / L"etc" / L"hosts";
-        }
-
-        // a line of the hosts file that is no comment names the host
-        bool isHostMapped(const std::string& host)
-        {
-            std::ifstream hosts(getHostsPath());
-            std::string line;
-            while (std::getline(hosts, line))
-            {
-                const std::string_view entry = trim(line);
-                if (!entry.starts_with('#') && containsIgnoreCase(entry, host))
-                    return true;
-            }
-            return false;
-        }
-
         // host names go into a script that runs elevated, nothing but name characters may pass
         bool isPlainHostName(const std::string& host)
         {
@@ -145,16 +125,11 @@ namespace AscEmu::Launcher
 
             if (addHost)
             {
-                std::string pattern;
-                for (const char value : host)
-                {
-                    if (value == '.')
-                        pattern.push_back('\\');
-                    pattern.push_back(value);
-                }
-
                 script << "$hosts = \"$env:windir\\System32\\drivers\\etc\\hosts\"\r\n";
-                script << "if (-not (Select-String -Path $hosts -Pattern '" << pattern << "' -Quiet)) { Add-Content -Path $hosts -Value \"`n" << serverAddress << ' ' << host << "\" }\r\n";
+                script << "$name = '" << host << "'\r\n";
+                script << "$kept = @(Get-Content $hosts | Where-Object { $t = ($_ -replace '#.*','').Trim() -split '\\s+'; -not ($t.Count -ge 2 -and ($t[1..($t.Count-1)] -contains $name)) })\r\n";
+                script << "Set-Content -Path $hosts -Encoding ascii -Value ($kept + ('" << serverAddress << " ' + $name))\r\n";
+                script << "ipconfig /flushdns | Out-Null\r\n";
             }
 
             if (!caFile.empty())
@@ -200,6 +175,65 @@ namespace AscEmu::Launcher
         }
     }
 
+    ResolvedServer resolveServer(const std::string& input)
+    {
+        ResolvedServer result;
+
+        const PortalAddress portal = parsePortal(input);
+        const std::string host{ trim(portal.host) };
+        if (host.empty())
+        {
+            result.error = "no server set";
+            return result;
+        }
+        result.port = portal.port;
+
+        const bool hostIsIp = isIpAddress(host);
+
+        // read the host name from the certificate the server presents
+        const TlsProbeResult probe = probeTls(host, portal.port, hostIsIp ? std::string() : host, true);
+
+        std::string portalHost = probe.certHostName;
+
+        // a wildcard or empty certificate name is no portal host
+        if (portalHost.find('*') != std::string::npos)
+            portalHost.clear();
+
+        if (portalHost.empty())
+        {
+            if (!hostIsIp)
+            {
+                portalHost = host;
+            }
+            else if (!probe.online)
+            {
+                result.error = std::format("{}:{} not reachable ({})", host, portal.port,
+                    probe.timedOut ? "timed out" : (probe.error.empty() ? "no connection" : probe.error));
+                writeLog(std::format("resolveServer('{}'): {}", input, result.error));
+                return result;
+            }
+            else
+            {
+                result.error = probe.certHostName.empty()
+                    ? "the server certificate has no host name; reissue it with a DNS name (SAN)"
+                    : std::format("the certificate name '{}' is no host name; reissue it with a DNS name (SAN)", probe.certHostName);
+                writeLog(std::format("resolveServer('{}'): {}", input, result.error));
+                return result;
+            }
+        }
+
+        // the address the portal host maps to in the hosts file
+        std::string serverAddress = hostIsIp ? host : resolveHostAddress(host);
+        if (serverAddress.empty())
+            serverAddress = host;
+
+        result.ok = true;
+        result.portalHost = portalHost;
+        result.serverAddress = serverAddress;
+        writeLog(std::format("resolveServer('{}'): portal host '{}', address '{}', port {}", input, portalHost, serverAddress, portal.port));
+        return result;
+    }
+
     void ensureSystemTrust(const std::string& host, std::string serverAddress, uint16_t port, const std::string& caPath,
         const StatusCallback& status, const std::stop_token& stopToken)
     {
@@ -207,7 +241,8 @@ namespace AscEmu::Launcher
             serverAddress = "127.0.0.1";
 
         // a host entry is only written for a name that has no address yet
-        bool needHost = !host.empty() && !isIpAddress(host) && !isHostMapped(host) && !resolvesHost(host);
+        const std::string mappedAddress = resolveHostAddress(host);
+        bool needHost = !host.empty() && !isIpAddress(host) && mappedAddress != serverAddress;
         if (needHost && (!isPlainHostName(host) || !isIpAddress(serverAddress)))
         {
             writeLog(std::format("No hosts entry for '{}' -> '{}': the host is no plain name or the server address is no IP address", host, serverAddress));
@@ -266,7 +301,7 @@ namespace AscEmu::Launcher
                 break;
         }
 
-        const bool hostDone = !needHost || isHostMapped(host);
+        const bool hostDone = !needHost || resolveHostAddress(host) == serverAddress;
         const std::optional<Thumbprint> added = caFile.empty() ? std::nullopt : thumbprintOfFile(caFile);
         const bool certificateDone = caFile.empty() || (added && isTrusted(*added));
         status(hostDone && certificateDone ? "Host and certificate prepared" : "Host/certificate setup incomplete");
