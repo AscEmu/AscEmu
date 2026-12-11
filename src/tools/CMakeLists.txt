@@ -11,6 +11,11 @@ if (BUILD_TOOLS)
     add_subdirectory(mmaps_generator)
     add_subdirectory(map_extractor)
     add_subdirectory(connection)
+
+    # the launcher starts the Windows client of Forever
+    if (MSVC)
+        add_subdirectory(${CMAKE_SOURCE_DIR}/dep/launcher ${CMAKE_BINARY_DIR}/dep/launcher)
+    endif ()
 endif ()
 
 if (WIN32)

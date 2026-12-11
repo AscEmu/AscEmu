@@ -1,10 +1,19 @@
+# Copyright (c) 2014-2026 AscEmu Team <http://www.ascemu.org>
+
+# Builds as one of the AscEmu tools (BUILD_TOOLS) or on its own from this folder.
 cmake_minimum_required(VERSION 3.24)
-project(AscEmuLauncher LANGUAGES NONE)
+project(AscEmuLauncher LANGUAGES CXX)
 
-set(ASCEMU_LAUNCHER_RUNTIME "win-x64" CACHE STRING "Target .NET runtime identifier")
-set(ASCEMU_LAUNCHER_CONFIGURATION "Release" CACHE STRING "Launcher configuration")
-option(ASCEMU_LAUNCHER_SELF_CONTAINED "Publish a self-contained launcher" ON)
-option(ASCEMU_LAUNCHER_SINGLE_FILE "Publish as a single executable" ON)
+if (NOT MSVC)
+    message(FATAL_ERROR "The AscEmu Launcher starts the Windows client and builds with Visual Studio only.")
+endif ()
 
-include(cmake/AscEmuDotNet.cmake)
-add_subdirectory(src/AscEmu.Launcher)
+if (PROJECT_IS_TOP_LEVEL)
+    set(CMAKE_CXX_STANDARD 23)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+
+    add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../imgui" imgui)
+endif ()
+
+add_subdirectory(src)

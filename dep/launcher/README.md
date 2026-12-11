@@ -1,6 +1,6 @@
 # AscEmu Launcher
 
-Native AscEmu launcher project for the Forever client. The project owns its UI, configuration, build profiles and Forever patch flow under the `AscEmu.Launcher` namespace.
+Native AscEmu launcher for the Forever client, written in C++ with a Dear ImGui interface on Direct3D 11. The result is one executable without a runtime to install.
 
 ## Installation
 
@@ -37,20 +37,27 @@ For a supported build the launcher:
 ## Build requirements
 
 - Windows 10/11 x64
-- Visual Studio 18 2026 with CMake tools (optional but recommended)
+- Visual Studio 18 2026 with the C++ desktop workload
 - CMake 3.24+
-- .NET 8 SDK
 
-## Build with CMake
+Dear ImGui is part of the repository (`dep/imgui`), nothing has to be downloaded or installed.
 
-From a Visual Studio Developer Command Prompt:
+## Build with AscEmu
+
+The launcher is one of the AscEmu tools: with **BUILD_TOOLS** enabled in the CMake configuration of AscEmu, Visual Studio
+builds the target `ascemu_launcher` together with the other tools and the install step copies `AscEmu Launcher.exe` into
+the tools folder.
+
+## Build on its own
+
+From a Visual Studio Developer Command Prompt in this folder:
 
 ```bat
 configure.bat
 build.bat
 ```
 
-Publish a standalone single-file launcher:
+Copy the finished executable into the publish folder:
 
 ```bat
 publish.bat
@@ -85,8 +92,9 @@ reason when it is offline; its tooltip names the settings file in use.
 When the portal host is a name that does not resolve (e.g. the default `bnet.ascemu.local`), the launcher maps it to
 `ServerAddress` (default `127.0.0.1`) in the Windows hosts file on first start, asking once through UAC. Set
 `AutoConfigureHosts` to `false` to manage the entry yourself, or point `ServerAddress` at the server when it is not local.
-Set `CaCertificatePath` to a CA `.pem` to also trust it in the machine root store in the same elevation; left empty the
-CA is not touched.
+Left empty, `CaCertificatePath` makes the launcher read the root certificate the logonserver presents in its TLS
+handshake; set to a CA `.pem` it takes that file. A root that is not trusted yet is added to the machine root store in
+the same elevation.
 
 The client only accepts the logonserver when its certificate names the portal host (logon.conf `<TLS HostNames>`,
 written into a newly created certificate) and the root of that certificate is trusted in the machine root store.
@@ -97,7 +105,9 @@ The launcher already has a account UI area and a direct TLS reachability check a
 
 ## Build note
 
-The project uses `Microsoft.NET.Sdk` with `<UseWPF>true</UseWPF>` and explicit global .NET usings. This keeps the WPF launcher compatible with current .NET SDKs (including newer SDKs that can target .NET 8) without relying on the deprecated `Microsoft.NET.Sdk.WindowsDesktop` root SDK declaration.
+The launcher links the C++ runtime statically, also when it is built with the server, and uses only
+Windows components besides Dear ImGui: Direct3D 11 for the window, SChannel for the TLS check of the Battle.net service
+and the certificate store API for the root certificate. The interface font is Segoe UI of the system.
 
 ## Battle.net availability
 
