@@ -84,18 +84,18 @@ namespace AscEmu::Launcher
         m_time = std::fmod(m_time + seconds, TimeWrap);
     }
 
-    ImU32 Backdrop::getLineColor(const Node& node, bool major)
+    ImU32 Backdrop::getLineColor(const Theme& theme, const Node& node, bool major)
     {
         const float opacity = (major ? MajorOpacity : MinorOpacity) * node.dim + (major ? MajorGlow : MinorGlow) * node.glow;
-        return Palette::color(Palette::Grid, clampUnit(opacity));
+        return Palette::color(theme.grid, clampUnit(opacity));
     }
 
-    ImU32 Backdrop::getBloomColor(const Node& node, bool major)
+    ImU32 Backdrop::getBloomColor(const Theme& theme, const Node& node, bool major)
     {
-        return Palette::color(Palette::Grid, clampUnit((major ? MajorBloom : MinorBloom) * node.glow));
+        return Palette::color(theme.grid, clampUnit((major ? MajorBloom : MinorBloom) * node.glow));
     }
 
-    void Backdrop::draw(ImDrawList* drawList, ImVec2 origin, ImVec2 size, float scale)
+    void Backdrop::draw(ImDrawList* drawList, const Theme& theme, ImVec2 origin, ImVec2 size, float scale)
     {
         if (size.x <= 0.0f || size.y <= 0.0f || scale <= 0.0f)
             return;
@@ -104,17 +104,17 @@ namespace AscEmu::Launcher
         const float width = size.x / scale;
         const float height = size.y / scale;
 
-        drawList->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), Palette::color(Palette::Background));
+        drawList->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), Palette::color(theme.background));
 
         // haze from the top and from the lower right corner
-        fillHaze(drawList, ImVec2(origin.x + 0.5f * size.x, origin.y - 0.05f * size.y), 0.49f * size.x, 0.28f * size.y, Palette::Grid, 0.18f);
-        fillHaze(drawList, ImVec2(origin.x + size.x, origin.y + size.y), 0.35f * size.x, 0.28f * size.y, Palette::Deep, 0.10f);
+        fillHaze(drawList, ImVec2(origin.x + 0.5f * size.x, origin.y - 0.05f * size.y), 0.49f * size.x, 0.28f * size.y, theme.grid, 0.18f);
+        fillHaze(drawList, ImVec2(origin.x + size.x, origin.y + size.y), 0.35f * size.x, 0.28f * size.y, theme.deep, 0.10f);
 
         const float spotX = width * (0.50f + std::sin(m_time / DriftSecondsX) * 0.32f);
         const float spotY = height * (0.30f + std::cos(m_time / DriftSecondsY) * 0.18f);
         const float breath = 0.875f - 0.125f * std::cos(TwoPi * m_time / BreathSeconds);
 
-        fillHaze(drawList, ImVec2(origin.x + spotX * scale, origin.y + spotY * scale), SpotRadius * scale, SpotRadius * scale, Palette::Grid, SpotHazeOpacity * breath);
+        fillHaze(drawList, ImVec2(origin.x + spotX * scale, origin.y + spotY * scale), SpotRadius * scale, SpotRadius * scale, theme.grid, SpotHazeOpacity * breath);
 
         // brightness at every crossing of the grid
         const int columns = static_cast<int>(std::ceil(width / CellSize)) + 1;
@@ -168,13 +168,13 @@ namespace AscEmu::Launcher
 
                 if (std::max(from.glow, to.glow) > BloomThreshold)
                 {
-                    const ImU32 fromBloom = getBloomColor(from, major);
-                    const ImU32 toBloom = getBloomColor(to, major);
+                    const ImU32 fromBloom = getBloomColor(theme, from, major);
+                    const ImU32 toBloom = getBloomColor(theme, to, major);
                     drawList->AddRectFilledMultiColor(ImVec2(left, top - thickness), ImVec2(right, top + 2.0f * thickness), fromBloom, toBloom, toBloom, fromBloom);
                 }
 
-                const ImU32 fromColor = getLineColor(from, major);
-                const ImU32 toColor = getLineColor(to, major);
+                const ImU32 fromColor = getLineColor(theme, from, major);
+                const ImU32 toColor = getLineColor(theme, to, major);
                 drawList->AddRectFilledMultiColor(ImVec2(left, top), ImVec2(right, top + thickness), fromColor, toColor, toColor, fromColor);
             }
         }
@@ -194,13 +194,13 @@ namespace AscEmu::Launcher
 
                 if (std::max(from.glow, to.glow) > BloomThreshold)
                 {
-                    const ImU32 fromBloom = getBloomColor(from, major);
-                    const ImU32 toBloom = getBloomColor(to, major);
+                    const ImU32 fromBloom = getBloomColor(theme, from, major);
+                    const ImU32 toBloom = getBloomColor(theme, to, major);
                     drawList->AddRectFilledMultiColor(ImVec2(left - thickness, top), ImVec2(left + 2.0f * thickness, bottom), fromBloom, fromBloom, toBloom, toBloom);
                 }
 
-                const ImU32 fromColor = getLineColor(from, major);
-                const ImU32 toColor = getLineColor(to, major);
+                const ImU32 fromColor = getLineColor(theme, from, major);
+                const ImU32 toColor = getLineColor(theme, to, major);
                 drawList->AddRectFilledMultiColor(ImVec2(left, top), ImVec2(left + thickness, bottom), fromColor, fromColor, toColor, toColor);
             }
         }

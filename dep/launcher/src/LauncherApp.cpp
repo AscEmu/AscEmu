@@ -17,6 +17,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -74,9 +75,6 @@ namespace AscEmu::Launcher
         // a frame that took longer moves the background only this far
         constexpr float LongestFrameSeconds = 0.1f;
 
-        constexpr std::array<GradientStop, 2> TitleStops = {{ { 0.0f, Palette::LogoTop }, { 1.0f, Palette::LogoMiddle } }};
-        constexpr std::array<GradientStop, 2> PlayStops = {{ { 0.0f, Palette::Accent }, { 1.0f, Palette::AccentDeep } }};
-        constexpr std::array<GradientStop, 2> PlayHoverStops = {{ { 0.0f, Palette::AccentHigh }, { 1.0f, Palette::Accent } }};
 
         // font with its line height in device independent pixels
         struct TextStyle
@@ -89,7 +87,7 @@ namespace AscEmu::Launcher
         class Canvas
         {
         public:
-            Canvas(ImDrawList* drawList, ImVec2 origin, float scale) : m_drawList(drawList), m_origin(origin), m_scale(scale)
+            Canvas(ImDrawList* drawList, const Theme& theme, ImVec2 origin, float scale) : m_drawList(drawList), m_theme(theme), m_origin(origin), m_scale(scale)
             {
             }
 
@@ -123,8 +121,8 @@ namespace AscEmu::Launcher
             // translucent box that lets the grid shine through
             void panel(float left, float top, float right, float bottom) const
             {
-                fill(left, top, right, bottom, color(Palette::Panel, 0.86f), PanelRounding);
-                frame(left, top, right, bottom, color(Palette::Line), PanelRounding);
+                fill(left, top, right, bottom, color(m_theme.panel, 0.86f), PanelRounding);
+                frame(left, top, right, bottom, color(m_theme.line), PanelRounding);
             }
 
             void dot(float x, float y, float radius, unsigned int rgb, bool glowing) const
@@ -199,6 +197,7 @@ namespace AscEmu::Launcher
             }
 
             ImDrawList* m_drawList;
+            const Theme& m_theme;
             ImVec2 m_origin;
             float m_scale;
         };
@@ -317,17 +316,19 @@ namespace AscEmu::Launcher
         const std::optional<ClientInfo> client = locateClient();
         if (!client)
         {
+            m_flavor = ClientFlavor::Forever;
             m_clientReady = false;
             m_buildText = std::format("{} not found", ExpectedBinaryNames);
             m_patchDetails = std::format("Place AscEmu Launcher.exe next to {}", ExpectedBinaryNames);
             return;
         }
 
-        m_clientReady = isSupportedBuild(client->build);
-        m_buildText = getBuildLabel(client->build);
+        m_flavor = client->flavor;
+        m_clientReady = isSupportedBuild(client->flavor, client->build);
+        m_buildText = getBuildLabel(client->flavor, client->build);
         m_patchDetails = m_clientReady
-            ? std::format("Supported Forever build · {}", getSupportedBuildRange())
-            : std::format("Unsupported build · supported {}", getSupportedBuildRange());
+            ? std::format("Supported {} build · {}", getFlavorName(client->flavor), getSupportedBuildRange(client->flavor))
+            : std::format("Unsupported build · supported {}", getSupportedBuildRange(client->flavor));
     }
 
     void LauncherApp::setPatchStatus(const std::string& text)
@@ -363,10 +364,11 @@ namespace AscEmu::Launcher
             return;
         }
 
-        if (!isSupportedBuild(client->build))
+        m_flavor = client->flavor;
+        if (!isSupportedBuild(client->flavor, client->build))
         {
             m_clientReady = false;
-            showMessage(std::format("Unsupported Forever build {}. Supported builds are {} through {}.", client->build, MinSupportedBuild, MaxSupportedBuild), MB_ICONWARNING);
+            showMessage(std::format("Unsupported {} build {}. Supported builds are {}.", getFlavorName(client->flavor), client->build, getSupportedBuildRange(client->flavor)), MB_ICONWARNING);
             return;
         }
 
@@ -407,9 +409,20 @@ namespace AscEmu::Launcher
         ImGui::PopStyleVar(3);
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        m_backdrop.draw(drawList, viewport->Pos, viewport->Size, scale);
 
-        const Canvas canvas(drawList, viewport->Pos, scale);
+        const Theme& theme = getTheme(m_flavor);
+        const std::array<GradientStop, 2> titleStops = {{ { 0.0f, theme.logoTop }, { 1.0f, theme.logoMiddle } }};
+        const std::array<GradientStop, 2> playStops = {{ { 0.0f, theme.accent }, { 1.0f, theme.accentDeep } }};
+        const std::array<GradientStop, 2> playHoverStops = {{ { 0.0f, theme.accentHigh }, { 1.0f, theme.accent } }};
+
+        // name of the client for the headings, "FOREVER" / "MIDNIGHT"
+        std::string flavorUpper = getFlavorName(m_flavor);
+        for (char& letter : flavorUpper)
+            letter = static_cast<char>(std::toupper(static_cast<unsigned char>(letter)));
+
+        m_backdrop.draw(drawList, theme, viewport->Pos, viewport->Size, scale);
+
+        const Canvas canvas(drawList, theme, viewport->Pos, scale);
         const float width = viewport->Size.x / scale;
         const float height = viewport->Size.y / scale;
         const float footerTop = height - FooterHeight;
@@ -428,15 +441,15 @@ namespace AscEmu::Launcher
         const unsigned int serverColor = !server.checked ? Palette::Idle : server.online ? Palette::Ok : Palette::Danger;
 
         // top bar with the wordmark
-        canvas.fillVertical(0.0f, 0.0f, width, TopBarHeight, color(Palette::Panel, 0.95f), color(Palette::Background, 0.97f));
-        canvas.rule(0.0f, width, TopBarHeight, color(Palette::Line));
-        canvas.rule(0.0f, width, TopBarHeight + 1.0f, color(Palette::Grid, 0.25f));
+        canvas.fillVertical(0.0f, 0.0f, width, TopBarHeight, color(theme.panel, 0.95f), color(theme.background, 0.97f));
+        canvas.rule(0.0f, width, TopBarHeight, color(theme.line));
+        canvas.rule(0.0f, width, TopBarHeight + 1.0f, color(theme.grid, 0.25f));
 
-        drawWordmark(drawList, canvas.toScreen(OuterMargin, (TopBarHeight - WordmarkHeight) / 2.0f), std::floor(WordmarkHeight * scale));
+        drawWordmark(drawList, theme, canvas.toScreen(OuterMargin, (TopBarHeight - WordmarkHeight) / 2.0f), std::floor(WordmarkHeight * scale));
 
         const TextStyle barLabel = display(12.5f);
         canvas.spacedText(barLabel, OuterMargin + getWordmarkWidth(WordmarkHeight) + 16.0f, centerDisplay(barLabel, 0.0f, TopBarHeight),
-            color(Palette::TextDim), "FOREVER LAUNCHER", LabelSpacing);
+            color(theme.textDim), flavorUpper + " LAUNCHER", LabelSpacing);
 
         // state of the service as a chip on the right
         const std::string_view chipLabel = !server.checked ? "BATTLE.NET CHECKING" : server.online ? "BATTLE.NET ONLINE" : "BATTLE.NET OFFLINE";
@@ -459,27 +472,27 @@ namespace AscEmu::Launcher
         {
             const float headingBottom = top + WidgetPadding + widgetHeading.size + 7.0f;
             canvas.panel(columnLeft, top, columnLeft + WidgetWidth, headingBottom + 11.0f + contentHeight + WidgetPadding);
-            canvas.text(widgetHeading, widgetLeft, top + WidgetPadding, color(Palette::Text), heading);
-            canvas.rule(widgetLeft, widgetLeft + widgetInner, headingBottom, color(Palette::Line));
+            canvas.text(widgetHeading, widgetLeft, top + WidgetPadding, color(theme.text), heading);
+            canvas.rule(widgetLeft, widgetLeft + widgetInner, headingBottom, color(theme.line));
             return headingBottom + 11.0f;
         };
 
         // the build line wraps inside the panel
         float y = widget(TopBarHeight + OuterMargin, "Game", strongText.size + 4.0f + canvas.measure(regularText, m_buildText, widgetInner));
-        y = canvas.text(strongText, widgetLeft, y, color(Palette::Text), "World of Warcraft") + 4.0f;
-        y = canvas.text(regularText, widgetLeft, y, color(Palette::TextDim), m_buildText, widgetInner) + WidgetPadding;
+        y = canvas.text(strongText, widgetLeft, y, color(theme.text), "World of Warcraft") + 4.0f;
+        y = canvas.text(regularText, widgetLeft, y, color(theme.textDim), m_buildText, widgetInner) + WidgetPadding;
 
         const float serverLeft = widgetLeft + 2.0f * DotRadius + DotGap;
         const float serverWidth = widgetInner - 2.0f * DotRadius - DotGap;
         y = widget(y + WidgetGap, "Services", canvas.measure(regularText, server.text, serverWidth));
         canvas.dot(widgetLeft + DotRadius, y + regularText.size / 2.0f, DotRadius, serverColor, server.online);
-        const float serverBottom = canvas.text(regularText, serverLeft, y, color(server.checked && !server.online ? Palette::Danger : Palette::Text),
+        const float serverBottom = canvas.text(regularText, serverLeft, y, color(server.checked && !server.online ? Palette::Danger : theme.text),
             server.text, serverWidth);
         if (ImGui::IsMouseHoveringRect(canvas.toScreen(widgetLeft, y), canvas.toScreen(widgetLeft + widgetInner, serverBottom)))
         {
-            ImGui::PushStyleColor(ImGuiCol_PopupBg, color(Palette::Panel));
-            ImGui::PushStyleColor(ImGuiCol_Border, color(Palette::Line));
-            ImGui::PushStyleColor(ImGuiCol_Text, color(Palette::Text));
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, color(theme.panel));
+            ImGui::PushStyleColor(ImGuiCol_Border, color(theme.line));
+            ImGui::PushStyleColor(ImGuiCol_Text, color(theme.text));
             ImGui::PushFont(m_regularFont, regularText.size * scale);
             ImGui::SetTooltip("%s", m_loadedSettings.path.empty() ? "default settings" : toUtf8(m_loadedSettings.path.native()).c_str());
             ImGui::PopFont();
@@ -495,28 +508,28 @@ namespace AscEmu::Launcher
         const float titleHeight = titleLabel.size + 8.0f + title.size + 12.0f + 19.0f + titleText.size + 10.0f + regularText.size;
 
         y = TopBarHeight + (footerTop - TopBarHeight - titleHeight) / 2.0f;
-        y = canvas.spacedText(titleLabel, titleLeft, y, color(Palette::Accent), "WORLD OF WARCRAFT", LabelSpacing) + 8.0f;
+        y = canvas.spacedText(titleLabel, titleLeft, y, color(theme.accent), "WORLD OF WARCRAFT", LabelSpacing) + 8.0f;
 
         // ivory lettering that turns to bronze at its foot
         const int titleVertex = drawList->VtxBuffer.Size;
         const float titleTop = y;
-        y = canvas.text(title, titleLeft - 3.0f, y, IM_COL32_WHITE, "Forever") + 12.0f;
-        shadeVertical(drawList, titleVertex, canvas.toScreen(0.0f, titleTop + 0.08f * title.size).y, canvas.toScreen(0.0f, titleTop + 0.80f * title.size).y, TitleStops);
+        y = canvas.text(title, titleLeft - 3.0f, y, IM_COL32_WHITE, getFlavorName(m_flavor)) + 12.0f;
+        shadeVertical(drawList, titleVertex, canvas.toScreen(0.0f, titleTop + 0.08f * title.size).y, canvas.toScreen(0.0f, titleTop + 0.80f * title.size).y, titleStops);
 
-        canvas.rule(titleLeft, titleLeft + titleRule, y, color(Palette::Line));
-        canvas.rule(titleLeft, titleLeft + TitleAccentWidth, y, color(Palette::Accent));
-        y = canvas.text(titleText, titleLeft, y + 19.0f, color(Palette::Text), "Because Burralis snitched") + 10.0f;
-        canvas.text(regularText, titleLeft, y, color(Palette::TextDim), std::format("Forever client support · builds {}", getSupportedBuildRange()));
+        canvas.rule(titleLeft, titleLeft + titleRule, y, color(theme.line));
+        canvas.rule(titleLeft, titleLeft + TitleAccentWidth, y, color(theme.accent));
+        y = canvas.text(titleText, titleLeft, y + 19.0f, color(theme.text), "Because Burralis snitched") + 10.0f;
+        canvas.text(regularText, titleLeft, y, color(theme.textDim), std::format("{} client support · builds {}", getFlavorName(m_flavor), getSupportedBuildRange(m_flavor)));
 
         // footer with the status and the play button
-        canvas.fill(0.0f, footerTop, width, height, color(Palette::Background, 0.85f));
-        canvas.rule(0.0f, width, footerTop, color(Palette::Line));
+        canvas.fill(0.0f, footerTop, width, height, color(theme.background, 0.85f));
+        canvas.rule(0.0f, width, footerTop, color(theme.line));
 
         const TextStyle statusText = body(m_semiboldFont, 13.0f);
         const TextStyle detailText = body(m_regularFont, 11.5f);
         y = footerTop + (FooterHeight - statusText.size - 3.0f - detailText.size) / 2.0f;
-        y = canvas.text(statusText, titleLeft, y, color(Palette::Text), patchStatus) + 3.0f;
-        canvas.text(detailText, titleLeft, y, color(Palette::TextDim), m_patchDetails);
+        y = canvas.text(statusText, titleLeft, y, color(theme.text), patchStatus) + 3.0f;
+        canvas.text(detailText, titleLeft, y, color(theme.textDim), m_patchDetails);
 
         const bool canPlay = m_clientReady && server.online;
         const float playLeft = width - OuterMargin - PlayButtonWidth;
@@ -540,19 +553,19 @@ namespace AscEmu::Launcher
             {
                 const float spread = static_cast<float>(ring) * 3.0f * scale;
                 drawList->AddRectFilled(ImVec2(playMin.x - spread, playMin.y - spread), ImVec2(playMax.x + spread, playMax.y + spread),
-                    color(Palette::Grid, playHovered ? 0.08f : 0.05f), PlayButtonRounding * scale + spread);
+                    color(theme.grid, playHovered ? 0.08f : 0.05f), PlayButtonRounding * scale + spread);
             }
         }
 
         const float playOpacity = canPlay ? 1.0f : DisabledOpacity;
         const int playVertex = drawList->VtxBuffer.Size;
         drawList->AddRectFilled(playMin, playMax, color(0xFFFFFF, playOpacity), PlayButtonRounding * scale);
-        shadeVertical(drawList, playVertex, playMin.y, playMax.y, playHovered ? PlayHoverStops : PlayStops);
+        shadeVertical(drawList, playVertex, playMin.y, playMax.y, playHovered ? playHoverStops : playStops);
 
         const TextStyle playText = display(21.0f);
         const float playLabelWidth = canvas.spacedWidth(playText, "PLAY", LabelSpacing);
         canvas.spacedText(playText, playLeft + (PlayButtonWidth - playLabelWidth) / 2.0f, centerDisplay(playText, playTop, PlayButtonHeight),
-            color(Palette::OnAccent, playOpacity), "PLAY", LabelSpacing);
+            color(theme.onAccent, playOpacity), "PLAY", LabelSpacing);
 
         ImGui::End();
     }

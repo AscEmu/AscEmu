@@ -19,8 +19,8 @@ namespace AscEmu::Launcher
 {
     std::unique_ptr<RegionKeyMonitor> launchGame(const ClientInfo& client, const LauncherSettings& settings, StatusCallback status)
     {
-        if (!isSupportedBuild(client.build))
-            throw std::runtime_error(std::format("Supported Forever builds are {} through {}. Detected {}.", MinSupportedBuild, MaxSupportedBuild, client.build));
+        if (!isSupportedBuild(client.flavor, client.build))
+            throw std::runtime_error(std::format("Supported {} builds are {}. Detected {}.", getFlavorName(client.flavor), getSupportedBuildRange(client.flavor), client.build));
 
         writePortal(client.gameDirectory, settings.portal);
 

@@ -121,13 +121,6 @@ namespace AscEmu::Launcher
             { 0, 24 }, { 24, 11 }, { 35, 44 }, { 79, 44 }, { 123, 31 }, { 154, 50 }, { 204, 49 },
         };
 
-        constexpr std::array<GradientStop, 3> WordmarkStops =
-        {{
-            { 0.0f, Palette::LogoTop },
-            { 0.55f, Palette::LogoMiddle },
-            { 1.0f, Palette::LogoBottom },
-        }};
-
         constexpr float TwoPi = 6.28318530718f;
 
         // the glow: copies of the letters on rings around them, radius in parts of the height
@@ -146,7 +139,7 @@ namespace AscEmu::Launcher
         return height * BoxWidth / BoxHeight;
     }
 
-    void drawWordmark(ImDrawList* drawList, ImVec2 position, float height)
+    void drawWordmark(ImDrawList* drawList, const Theme& theme, ImVec2 position, float height)
     {
         const float factor = height / BoxHeight;
         const auto place = [position, factor](const Point& point) { return ImVec2(position.x + point.x * factor, position.y + point.y * factor); };
@@ -173,7 +166,7 @@ namespace AscEmu::Launcher
             for (unsigned int copy = 0; copy < GlowCopies; ++copy)
             {
                 const float angle = TwoPi * static_cast<float>(copy) / static_cast<float>(GlowCopies);
-                fill(ImVec2(std::cos(angle) * ring.radius * height, std::sin(angle) * ring.radius * height), Palette::color(Palette::Grid, ring.opacity));
+                fill(ImVec2(std::cos(angle) * ring.radius * height, std::sin(angle) * ring.radius * height), Palette::color(theme.grid, ring.opacity));
             }
         }
 
@@ -191,6 +184,12 @@ namespace AscEmu::Launcher
             drawList->AddPolyline(outline.data(), static_cast<int>(outline.size()), IM_COL32_WHITE, 1.0f, ImDrawFlags_Closed);
         }
 
-        shadeVertical(drawList, firstVertex, position.y, position.y + height, WordmarkStops);
+        const std::array<GradientStop, 3> wordmarkStops =
+        {{
+            { 0.0f, theme.logoTop },
+            { 0.55f, theme.logoMiddle },
+            { 1.0f, theme.logoBottom },
+        }};
+        shadeVertical(drawList, firstVertex, position.y, position.y + height, wordmarkStops);
     }
 }
