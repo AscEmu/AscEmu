@@ -37,4 +37,9 @@ if (BUILD_TOOLS)
     # MPQArchive/MPQFile wrapper) and the separate dbcfile/loadlib libraries
     # are retired.
     add_subdirectory(mpqlib)
+
+    # Dear ImGui for the launcher of the Forever client
+    if (MSVC)
+        add_subdirectory(imgui)
+    endif ()
 endif ()
