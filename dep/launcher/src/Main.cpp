@@ -41,8 +41,10 @@ namespace
     // frames drawn after the last message, hover and click effects need more than one
     constexpr int FramesAfterInput = 3;
     constexpr DWORD IdleWaitMs = 250;
+    // wait between two frames while the background moves
+    constexpr DWORD AnimationWaitMs = 12;
 
-    constexpr float ClearColor[4] = { 0.035f, 0.051f, 0.078f, 1.0f };
+    constexpr float ClearColor[4] = { 0.027f, 0.051f, 0.071f, 1.0f };
 
     class LauncherWindow
     {
@@ -59,6 +61,8 @@ namespace
         bool createDevice();
         void createRenderTarget();
         void placeWindow() const;
+        void readAnimationSetting();
+        bool isAnimated() const;
         void renderFrame();
 
         int scaled(int value) const { return MulDiv(value, static_cast<int>(m_dpi), USER_DEFAULT_SCREEN_DPI); }
@@ -69,6 +73,7 @@ namespace
         UINT m_pendingHeight = 0;
         int m_framesPending = FramesAfterInput;
         bool m_interfaceReady = false;
+        bool m_animationsEnabled = true;
 
         ComPtr<ID3D11Device> m_device;
         ComPtr<ID3D11DeviceContext> m_deviceContext;
@@ -118,6 +123,7 @@ namespace
 
         m_dpi = GetDpiForWindow(m_window);
         placeWindow();
+        readAnimationSetting();
 
         if (!createDevice())
             return false;
@@ -159,6 +165,20 @@ namespace
 
         SetWindowPos(m_window, nullptr, monitor.rcWork.left + (workWidth - width) / 2, monitor.rcWork.top + (workHeight - height) / 2, width, height,
             SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+
+    // follows the Windows setting for animations inside of windows
+    void LauncherWindow::readAnimationSetting()
+    {
+        BOOL enabled = TRUE;
+        if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0))
+            m_animationsEnabled = enabled != FALSE;
+    }
+
+    // the background only moves while the launcher is the window in front
+    bool LauncherWindow::isAnimated() const
+    {
+        return m_animationsEnabled && GetForegroundWindow() == m_window;
     }
 
     bool LauncherWindow::createDevice()
@@ -212,7 +232,7 @@ namespace
         ImGui_ImplWin32_NewFrame();
         ImGui::NewFrame();
 
-        m_app->draw(static_cast<float>(m_dpi) / static_cast<float>(USER_DEFAULT_SCREEN_DPI));
+        m_app->draw(static_cast<float>(m_dpi) / static_cast<float>(USER_DEFAULT_SCREEN_DPI), isAnimated());
 
         ImGui::Render();
 
@@ -231,7 +251,7 @@ namespace
         for (;;)
         {
             if (m_framesPending == 0)
-                MsgWaitForMultipleObjects(0, nullptr, FALSE, IdleWaitMs, QS_ALLINPUT);
+                MsgWaitForMultipleObjects(0, nullptr, FALSE, isAnimated() ? AnimationWaitMs : IdleWaitMs, QS_ALLINPUT);
 
             MSG message{};
             while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE))
@@ -300,6 +320,9 @@ namespace
                     SWP_NOZORDER | SWP_NOACTIVATE);
                 return 0;
             }
+            case WM_SETTINGCHANGE:
+                readAnimationSetting();
+                break;
             case WM_SYSCOMMAND:
                 // no window menu on ALT
                 if ((wParam & 0xFFF0) == SC_KEYMENU)

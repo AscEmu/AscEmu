@@ -5,6 +5,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
+#include "Backdrop.hpp"
 #include "RegionKeyMonitor.hpp"
 #include "Settings.hpp"
 
@@ -34,8 +35,8 @@ namespace AscEmu::Launcher
         // begins the background work: host and certificate setup, then the service check
         void start();
 
-        // draws one frame, scale is the DPI factor of the window
-        void draw(float scale);
+        // draws one frame, scale is the DPI factor of the window, animate moves the background on
+        void draw(float scale, bool animate);
         // runs what the last frame asked for, outside of the frame
         void processRequests();
 
@@ -60,7 +61,12 @@ namespace AscEmu::Launcher
 
         ImFont* m_regularFont = nullptr;
         ImFont* m_semiboldFont = nullptr;
-        ImFont* m_boldFont = nullptr;
+        ImFont* m_displayFont = nullptr;
+        // line height and optical centering of the display font in parts of its size
+        float m_displayLineHeight = 1.0f;
+        float m_displayCenterShift = 0.0f;
+
+        Backdrop m_backdrop;
 
         std::string m_buildText = "Forever";
         std::string m_patchDetails = "AscEmu Forever";

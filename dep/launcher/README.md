@@ -107,7 +107,7 @@ The launcher already has a account UI area and a direct TLS reachability check a
 
 The launcher links the C++ runtime statically, also when it is built with the server, and uses only
 Windows components besides Dear ImGui: Direct3D 11 for the window, SChannel for the TLS check of the Battle.net service
-and the certificate store API for the root certificate. The interface font is Segoe UI of the system.
+and the certificate store API for the root certificate. The interface fonts are Segoe UI and Bahnschrift of the system.
 
 ## Battle.net availability
 

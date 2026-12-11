@@ -37,6 +37,13 @@ set(LAUNCHER_SOURCES
     TlsProbe.cpp
     TlsProbe.hpp
     AscEmuLauncher.manifest
+    Backdrop.cpp
+    Backdrop.hpp
+    Palette.hpp
+    Shading.cpp
+    Shading.hpp
+    Wordmark.cpp
+    Wordmark.hpp
 )
 
 add_executable(ascemu_launcher WIN32 ${LAUNCHER_SOURCES})

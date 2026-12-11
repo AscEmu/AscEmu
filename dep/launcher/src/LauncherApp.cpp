@@ -9,9 +9,14 @@ This file is released under the MIT license. See README-MIT for more information
 #include "BuildProfiles.hpp"
 #include "ClientLocator.hpp"
 #include "GameLauncher.hpp"
+#include "Palette.hpp"
+#include "Shading.hpp"
 #include "SystemTrust.hpp"
 #include "Text.hpp"
+#include "Wordmark.hpp"
 
+#include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
@@ -20,6 +25,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <format>
 #include <mutex>
 #include <optional>
+#include <string_view>
 
 #include <windows.h>
 #include <shlobj.h>
@@ -30,41 +36,54 @@ namespace AscEmu::Launcher
 {
     namespace
     {
+        using Palette::color;
+
         constexpr auto ServiceCheckInterval = std::chrono::seconds(10);
 
-        constexpr ImU32 rgb(unsigned int color)
-        {
-            return IM_COL32((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF, 255);
-        }
-
-        constexpr ImU32 BackgroundColor = rgb(0x090D14);
-        constexpr ImU32 SidebarColor = rgb(0x0C121C);
-        constexpr ImU32 BorderColor = rgb(0x1B2738);
-        constexpr ImU32 PanelColor = rgb(0x111824);
-        constexpr ImU32 FooterColor = rgb(0x0D141E);
-        constexpr ImU32 AccentColor = rgb(0x2F8CFF);
-        constexpr ImU32 AccentHoverColor = rgb(0x4FA0FF);
-        constexpr ImU32 TextColor = rgb(0xF4F7FB);
-        constexpr ImU32 MutedColor = rgb(0x8D9AAF);
-        constexpr ImU32 SuccessColor = rgb(0x57D18C);
-        constexpr ImU32 DangerColor = rgb(0xFF6B73);
-        constexpr ImU32 HeroLabelColor = rgb(0xAFCBEE);
-        constexpr ImU32 HeroStartColor = rgb(0x172A46);
-        constexpr ImU32 HeroMiddleColor = rgb(0x0F1A29);
-        constexpr ImU32 HeroEndColor = rgb(0x0A0E15);
-
         // layout in device independent pixels
-        constexpr float SidebarWidth = 228.0f;
-        constexpr float SidebarMargin = 22.0f;
+        constexpr float TopBarHeight = 72.0f;
         constexpr float FooterHeight = 92.0f;
-        constexpr float ContentMargin = 34.0f;
-        constexpr float FooterMargin = 16.0f;
+        constexpr float OuterMargin = 24.0f;
+        constexpr float ContentInset = 14.0f;
+        constexpr float WordmarkHeight = 32.0f;
+        constexpr float WidgetWidth = 300.0f;
+        constexpr float WidgetPadding = 16.0f;
+        constexpr float WidgetGap = 16.0f;
+        constexpr float PanelRounding = 4.0f;
+        constexpr float ChipHeight = 24.0f;
+        constexpr float ChipPadding = 10.0f;
+        constexpr float DotRadius = 3.5f;
+        constexpr float DotGap = 8.0f;
+        constexpr float TitleRuleWidth = 460.0f;
+        constexpr float TitleAccentWidth = 72.0f;
         constexpr float PlayButtonWidth = 225.0f;
-        constexpr float PlayButtonHeight = 58.0f;
+        constexpr float PlayButtonHeight = 54.0f;
+        constexpr float PlayButtonRounding = 3.0f;
         constexpr float DisabledOpacity = 0.45f;
+
+        // letter spacing in parts of the font size
+        constexpr float LabelSpacing = 0.14f;
+        constexpr float ChipSpacing = 0.08f;
 
         // line height of the interface font for a font size of one
         constexpr float LineHeight = 1.33f;
+        // the display font: line height and how far its capitals sit above the middle of the line
+        constexpr float DisplayLineHeight = 1.0f;
+        constexpr float DisplayCenterShift = 0.06f;
+
+        // a frame that took longer moves the background only this far
+        constexpr float LongestFrameSeconds = 0.1f;
+
+        constexpr std::array<GradientStop, 2> TitleStops = {{ { 0.0f, Palette::LogoTop }, { 1.0f, Palette::LogoMiddle } }};
+        constexpr std::array<GradientStop, 2> PlayStops = {{ { 0.0f, Palette::Accent }, { 1.0f, Palette::AccentDeep } }};
+        constexpr std::array<GradientStop, 2> PlayHoverStops = {{ { 0.0f, Palette::AccentHigh }, { 1.0f, Palette::Accent } }};
+
+        // font with its line height in device independent pixels
+        struct TextStyle
+        {
+            ImFont* font;
+            float size;
+        };
 
         // draws in device independent pixels, the scale of the window is applied here
         class Canvas
@@ -74,44 +93,111 @@ namespace AscEmu::Launcher
             {
             }
 
-            float scale() const { return m_scale; }
-
             ImVec2 toScreen(float x, float y) const
             {
                 return ImVec2(std::floor(m_origin.x + x * m_scale), std::floor(m_origin.y + y * m_scale));
             }
 
-            void fill(float left, float top, float right, float bottom, ImU32 color, float rounding = 0.0f) const
+            void fill(float left, float top, float right, float bottom, ImU32 fillColor, float rounding = 0.0f) const
             {
-                m_drawList->AddRectFilled(toScreen(left, top), toScreen(right, bottom), color, rounding * m_scale);
+                m_drawList->AddRectFilled(toScreen(left, top), toScreen(right, bottom), fillColor, rounding * m_scale);
             }
 
-            void fillGradient(float left, float top, float right, float bottom, ImU32 start, ImU32 middle, ImU32 end) const
+            void fillVertical(float left, float top, float right, float bottom, ImU32 topColor, ImU32 bottomColor) const
             {
-                m_drawList->AddRectFilledMultiColor(toScreen(left, top), toScreen(right, bottom), start, middle, end, middle);
+                m_drawList->AddRectFilledMultiColor(toScreen(left, top), toScreen(right, bottom), topColor, topColor, bottomColor, bottomColor);
             }
 
-            static float heightOf(float fontSize)
+            void frame(float left, float top, float right, float bottom, ImU32 lineColor, float rounding) const
             {
-                return fontSize * LineHeight;
+                m_drawList->AddRect(toScreen(left, top), toScreen(right, bottom), lineColor, rounding * m_scale, getLineWidth());
+            }
+
+            // horizontal line
+            void rule(float left, float right, float y, ImU32 lineColor) const
+            {
+                const ImVec2 start = toScreen(left, y);
+                m_drawList->AddRectFilled(start, ImVec2(toScreen(right, y).x, start.y + getLineWidth()), lineColor);
+            }
+
+            // translucent box that lets the grid shine through
+            void panel(float left, float top, float right, float bottom) const
+            {
+                fill(left, top, right, bottom, color(Palette::Panel, 0.86f), PanelRounding);
+                frame(left, top, right, bottom, color(Palette::Line), PanelRounding);
+            }
+
+            void dot(float x, float y, float radius, unsigned int rgb, bool glowing) const
+            {
+                const ImVec2 center(m_origin.x + x * m_scale, m_origin.y + y * m_scale);
+                if (glowing)
+                    m_drawList->AddCircleFilled(center, (radius + 3.0f) * m_scale, color(rgb, 0.25f));
+                m_drawList->AddCircleFilled(center, radius * m_scale, color(rgb));
             }
 
             // height of the text in device independent pixels
-            float measure(ImFont* font, float fontSize, const std::string& text, float wrapWidth = 0.0f) const
+            float measure(const TextStyle& style, std::string_view text, float wrapWidth = 0.0f) const
             {
-                const float pixelSize = heightOf(fontSize) * m_scale;
-                return font->CalcTextSizeA(pixelSize, FLT_MAX, wrapWidth * m_scale, text.data(), text.data() + text.size()).y / m_scale;
+                return style.font->CalcTextSizeA(style.size * m_scale, FLT_MAX, wrapWidth * m_scale, text.data(), text.data() + text.size()).y / m_scale;
             }
 
             // draws the text and returns the y below it
-            float text(ImFont* font, float fontSize, float x, float y, ImU32 color, const std::string& text, float wrapWidth = 0.0f) const
+            float text(const TextStyle& style, float x, float y, ImU32 textColor, std::string_view text, float wrapWidth = 0.0f) const
             {
-                const float pixelSize = heightOf(fontSize) * m_scale;
-                m_drawList->AddText(font, pixelSize, toScreen(x, y), color, text.data(), text.data() + text.size(), wrapWidth * m_scale);
-                return y + (wrapWidth > 0.0f ? measure(font, fontSize, text, wrapWidth) : heightOf(fontSize));
+                m_drawList->AddText(style.font, style.size * m_scale, toScreen(x, y), textColor, text.data(), text.data() + text.size(), wrapWidth * m_scale);
+                return y + (wrapWidth > 0.0f ? measure(style, text, wrapWidth) : style.size);
+            }
+
+            // width of a line with extra room between its letters
+            float spacedWidth(const TextStyle& style, std::string_view text, float spacing) const
+            {
+                float width = 0.0f;
+                for (const char* letter = text.data(); letter != text.data() + text.size();)
+                {
+                    const char* next = getNextLetter(letter, text.data() + text.size());
+                    width += getLetterWidth(style, letter, next);
+                    if (next != text.data() + text.size())
+                        width += spacing * style.size * m_scale;
+                    letter = next;
+                }
+                return width / m_scale;
+            }
+
+            // draws one line with extra room between its letters and returns the y below it
+            float spacedText(const TextStyle& style, float x, float y, ImU32 textColor, std::string_view text, float spacing) const
+            {
+                ImVec2 pen = toScreen(x, y);
+                for (const char* letter = text.data(); letter != text.data() + text.size();)
+                {
+                    const char* next = getNextLetter(letter, text.data() + text.size());
+                    m_drawList->AddText(style.font, style.size * m_scale, pen, textColor, letter, next);
+                    pen.x += getLetterWidth(style, letter, next) + spacing * style.size * m_scale;
+                    letter = next;
+                }
+                return y + style.size;
             }
 
         private:
+            float getLineWidth() const
+            {
+                return std::max(1.0f, std::floor(m_scale + 0.5f));
+            }
+
+            // end of the UTF-8 letter that starts here
+            static const char* getNextLetter(const char* letter, const char* end)
+            {
+                ++letter;
+                while (letter != end && (static_cast<unsigned char>(*letter) & 0xC0) == 0x80)
+                    ++letter;
+                return letter;
+            }
+
+            // in pixels
+            float getLetterWidth(const TextStyle& style, const char* letter, const char* next) const
+            {
+                return style.font->CalcTextSizeA(style.size * m_scale, FLT_MAX, 0.0f, letter, next).x;
+            }
+
             ImDrawList* m_drawList;
             ImVec2 m_origin;
             float m_scale;
@@ -165,13 +251,24 @@ namespace AscEmu::Launcher
         if (m_regularFont == nullptr)
             m_regularFont = ImGui::GetIO().Fonts->AddFontDefault();
 
-        m_boldFont = loadSystemFont(L"segoeuib.ttf");
-        if (m_boldFont == nullptr)
-            m_boldFont = m_regularFont;
-
         m_semiboldFont = loadSystemFont(L"seguisb.ttf");
         if (m_semiboldFont == nullptr)
-            m_semiboldFont = m_boldFont;
+            m_semiboldFont = loadSystemFont(L"segoeuib.ttf");
+        if (m_semiboldFont == nullptr)
+            m_semiboldFont = m_regularFont;
+
+        // headings in the narrow technical face of Windows, the interface font stands in for it
+        m_displayFont = loadSystemFont(L"bahnschrift.ttf");
+        if (m_displayFont != nullptr)
+        {
+            m_displayLineHeight = DisplayLineHeight;
+            m_displayCenterShift = DisplayCenterShift;
+        }
+        else
+        {
+            m_displayFont = m_semiboldFont;
+            m_displayLineHeight = LineHeight;
+        }
     }
 
     void LauncherApp::start()
@@ -286,7 +383,7 @@ namespace AscEmu::Launcher
         }
     }
 
-    void LauncherApp::draw(float scale)
+    void LauncherApp::draw(float scale, bool animate)
     {
         std::string patchStatus;
         ServerState server;
@@ -295,6 +392,9 @@ namespace AscEmu::Launcher
             patchStatus = m_patchStatus;
             server = m_server;
         }
+
+        if (animate)
+            m_backdrop.advance(std::min(ImGui::GetIO().DeltaTime, LongestFrameSeconds));
 
         const ImGuiViewport* viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(viewport->Pos);
@@ -306,81 +406,153 @@ namespace AscEmu::Launcher
             ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleVar(3);
 
-        const Canvas canvas(ImGui::GetWindowDrawList(), viewport->Pos, scale);
+        ImDrawList* drawList = ImGui::GetWindowDrawList();
+        m_backdrop.draw(drawList, viewport->Pos, viewport->Size, scale);
+
+        const Canvas canvas(drawList, viewport->Pos, scale);
         const float width = viewport->Size.x / scale;
         const float height = viewport->Size.y / scale;
         const float footerTop = height - FooterHeight;
 
-        canvas.fill(0.0f, 0.0f, width, height, BackgroundColor);
+        const auto body = [](ImFont* font, float size) { return TextStyle{ font, size * LineHeight }; };
+        const auto display = [this](float size) { return TextStyle{ m_displayFont, size * m_displayLineHeight }; };
+        // top of a display line whose capitals sit in the middle of a box
+        const auto centerDisplay = [this](const TextStyle& style, float top, float boxHeight)
+        {
+            return top + (boxHeight - style.size) / 2.0f + style.size * m_displayCenterShift;
+        };
 
-        // sidebar
-        canvas.fill(0.0f, 0.0f, SidebarWidth, height, SidebarColor);
-        canvas.fill(SidebarWidth - 1.0f, 0.0f, SidebarWidth, height, BorderColor);
+        const TextStyle regularText = body(m_regularFont, 12.0f);
+        const TextStyle strongText = body(m_semiboldFont, 12.5f);
 
-        const float sidebarInner = SidebarWidth - 2.0f * SidebarMargin;
-        float y = canvas.text(m_boldFont, 27.0f, SidebarMargin, SidebarMargin, TextColor, "ASCEMU");
-        y = canvas.text(m_semiboldFont, 12.0f, SidebarMargin, y, AccentColor, "LAUNCHER");
+        const unsigned int serverColor = !server.checked ? Palette::Idle : server.online ? Palette::Ok : Palette::Danger;
 
-        y = canvas.text(m_semiboldFont, 10.0f, SidebarMargin, y + 46.0f, MutedColor, "GAME") + 8.0f;
+        // top bar with the wordmark
+        canvas.fillVertical(0.0f, 0.0f, width, TopBarHeight, color(Palette::Panel, 0.95f), color(Palette::Background, 0.97f));
+        canvas.rule(0.0f, width, TopBarHeight, color(Palette::Line));
+        canvas.rule(0.0f, width, TopBarHeight + 1.0f, color(Palette::Grid, 0.25f));
+
+        drawWordmark(drawList, canvas.toScreen(OuterMargin, (TopBarHeight - WordmarkHeight) / 2.0f), std::floor(WordmarkHeight * scale));
+
+        const TextStyle barLabel = display(12.5f);
+        canvas.spacedText(barLabel, OuterMargin + getWordmarkWidth(WordmarkHeight) + 16.0f, centerDisplay(barLabel, 0.0f, TopBarHeight),
+            color(Palette::TextDim), "FOREVER LAUNCHER", LabelSpacing);
+
+        // state of the service as a chip on the right
+        const std::string_view chipLabel = !server.checked ? "BATTLE.NET CHECKING" : server.online ? "BATTLE.NET ONLINE" : "BATTLE.NET OFFLINE";
+        const TextStyle chipText = body(m_semiboldFont, 10.5f);
+        const float chipWidth = 2.0f * ChipPadding + 2.0f * DotRadius + DotGap + canvas.spacedWidth(chipText, chipLabel, ChipSpacing);
+        const float chipLeft = width - OuterMargin - chipWidth;
+        const float chipTop = (TopBarHeight - ChipHeight) / 2.0f;
+        canvas.fill(chipLeft, chipTop, chipLeft + chipWidth, chipTop + ChipHeight, color(serverColor, 0.08f), 2.0f);
+        canvas.frame(chipLeft, chipTop, chipLeft + chipWidth, chipTop + ChipHeight, color(serverColor, 0.45f), 2.0f);
+        canvas.dot(chipLeft + ChipPadding + DotRadius, chipTop + ChipHeight / 2.0f, DotRadius, serverColor, server.online);
+        canvas.spacedText(chipText, chipLeft + ChipPadding + 2.0f * DotRadius + DotGap, chipTop + (ChipHeight - chipText.size) / 2.0f,
+            color(serverColor), chipLabel, ChipSpacing);
+
+        // widgets on the right: a panel with a heading, the function returns the top of its content
+        const float columnLeft = width - OuterMargin - WidgetWidth;
+        const float widgetLeft = columnLeft + WidgetPadding;
+        const float widgetInner = WidgetWidth - 2.0f * WidgetPadding;
+        const TextStyle widgetHeading = display(20.0f);
+        const auto widget = [&](float top, std::string_view heading, float contentHeight)
+        {
+            const float headingBottom = top + WidgetPadding + widgetHeading.size + 7.0f;
+            canvas.panel(columnLeft, top, columnLeft + WidgetWidth, headingBottom + 11.0f + contentHeight + WidgetPadding);
+            canvas.text(widgetHeading, widgetLeft, top + WidgetPadding, color(Palette::Text), heading);
+            canvas.rule(widgetLeft, widgetLeft + widgetInner, headingBottom, color(Palette::Line));
+            return headingBottom + 11.0f;
+        };
 
         // the build line wraps inside the panel
-        constexpr float PanelPadding = 13.0f;
-        const float panelInner = sidebarInner - 2.0f * PanelPadding;
-        const float panelHeight = 2.0f * PanelPadding + Canvas::heightOf(12.0f) + 4.0f + canvas.measure(m_regularFont, 12.0f, m_buildText, panelInner);
-        canvas.fill(SidebarMargin, y, SidebarMargin + sidebarInner, y + panelHeight, PanelColor, 7.0f);
-        const float buildTop = canvas.text(m_semiboldFont, 12.0f, SidebarMargin + PanelPadding, y + PanelPadding, TextColor, "World of Warcraft") + 4.0f;
-        canvas.text(m_regularFont, 12.0f, SidebarMargin + PanelPadding, buildTop, MutedColor, m_buildText, panelInner);
-        y += panelHeight;
+        float y = widget(TopBarHeight + OuterMargin, "Game", strongText.size + 4.0f + canvas.measure(regularText, m_buildText, widgetInner));
+        y = canvas.text(strongText, widgetLeft, y, color(Palette::Text), "World of Warcraft") + 4.0f;
+        y = canvas.text(regularText, widgetLeft, y, color(Palette::TextDim), m_buildText, widgetInner) + WidgetPadding;
 
-        y = canvas.text(m_semiboldFont, 10.0f, SidebarMargin, y + 28.0f, MutedColor, "SERVICES") + 8.0f;
-
-        const ImU32 serverColor = !server.checked ? MutedColor : server.online ? SuccessColor : DangerColor;
-        const float serverBottom = canvas.text(m_regularFont, 12.0f, SidebarMargin, y, serverColor, server.text, sidebarInner);
-        if (ImGui::IsMouseHoveringRect(canvas.toScreen(SidebarMargin, y), canvas.toScreen(SidebarMargin + sidebarInner, serverBottom)))
+        const float serverLeft = widgetLeft + 2.0f * DotRadius + DotGap;
+        const float serverWidth = widgetInner - 2.0f * DotRadius - DotGap;
+        y = widget(y + WidgetGap, "Services", canvas.measure(regularText, server.text, serverWidth));
+        canvas.dot(widgetLeft + DotRadius, y + regularText.size / 2.0f, DotRadius, serverColor, server.online);
+        const float serverBottom = canvas.text(regularText, serverLeft, y, color(server.checked && !server.online ? Palette::Danger : Palette::Text),
+            server.text, serverWidth);
+        if (ImGui::IsMouseHoveringRect(canvas.toScreen(widgetLeft, y), canvas.toScreen(widgetLeft + widgetInner, serverBottom)))
         {
-            ImGui::PushFont(m_regularFont, Canvas::heightOf(12.0f) * scale);
+            ImGui::PushStyleColor(ImGuiCol_PopupBg, color(Palette::Panel));
+            ImGui::PushStyleColor(ImGuiCol_Border, color(Palette::Line));
+            ImGui::PushStyleColor(ImGuiCol_Text, color(Palette::Text));
+            ImGui::PushFont(m_regularFont, regularText.size * scale);
             ImGui::SetTooltip("%s", m_loadedSettings.path.empty() ? "default settings" : toUtf8(m_loadedSettings.path.native()).c_str());
             ImGui::PopFont();
+            ImGui::PopStyleColor(3);
         }
 
-        // title area
-        canvas.fillGradient(SidebarWidth, 0.0f, width, footerTop, HeroStartColor, HeroMiddleColor, HeroEndColor);
+        // title over the open grid
+        const TextStyle titleLabel = display(14.0f);
+        const TextStyle title = display(76.0f);
+        const TextStyle titleText = body(m_regularFont, 17.0f);
+        const float titleLeft = OuterMargin + ContentInset;
+        const float titleRule = std::min(TitleRuleWidth, columnLeft - OuterMargin - titleLeft);
+        const float titleHeight = titleLabel.size + 8.0f + title.size + 12.0f + 19.0f + titleText.size + 10.0f + regularText.size;
 
-        const float titleHeight = Canvas::heightOf(12.0f) + 2.0f + Canvas::heightOf(54.0f) + 5.0f + Canvas::heightOf(17.0f) + 24.0f + Canvas::heightOf(12.0f);
-        const float titleLeft = SidebarWidth + ContentMargin;
-        y = (footerTop - titleHeight) / 2.0f;
-        y = canvas.text(m_semiboldFont, 12.0f, titleLeft, y, HeroLabelColor, "WORLD OF WARCRAFT");
-        y = canvas.text(m_boldFont, 54.0f, titleLeft, y + 2.0f, TextColor, "Forever");
-        y = canvas.text(m_regularFont, 17.0f, titleLeft, y + 5.0f, MutedColor, "Powered by AscEmu");
-        canvas.text(m_regularFont, 12.0f, titleLeft, y + 24.0f, MutedColor, std::format("Forever client support · builds {}", getSupportedBuildRange()));
+        y = TopBarHeight + (footerTop - TopBarHeight - titleHeight) / 2.0f;
+        y = canvas.spacedText(titleLabel, titleLeft, y, color(Palette::Accent), "WORLD OF WARCRAFT", LabelSpacing) + 8.0f;
+
+        // ivory lettering that turns to bronze at its foot
+        const int titleVertex = drawList->VtxBuffer.Size;
+        const float titleTop = y;
+        y = canvas.text(title, titleLeft - 3.0f, y, IM_COL32_WHITE, "Forever") + 12.0f;
+        shadeVertical(drawList, titleVertex, canvas.toScreen(0.0f, titleTop + 0.08f * title.size).y, canvas.toScreen(0.0f, titleTop + 0.80f * title.size).y, TitleStops);
+
+        canvas.rule(titleLeft, titleLeft + titleRule, y, color(Palette::Line));
+        canvas.rule(titleLeft, titleLeft + TitleAccentWidth, y, color(Palette::Accent));
+        y = canvas.text(titleText, titleLeft, y + 19.0f, color(Palette::Text), "Because Burralis snitched") + 10.0f;
+        canvas.text(regularText, titleLeft, y, color(Palette::TextDim), std::format("Forever client support · builds {}", getSupportedBuildRange()));
 
         // footer with the status and the play button
-        canvas.fill(SidebarWidth, footerTop, width, height, FooterColor);
-        canvas.fill(SidebarWidth, footerTop, width, footerTop + 1.0f, BorderColor);
+        canvas.fill(0.0f, footerTop, width, height, color(Palette::Background, 0.85f));
+        canvas.rule(0.0f, width, footerTop, color(Palette::Line));
 
-        const float statusHeight = Canvas::heightOf(12.0f) + 4.0f + Canvas::heightOf(11.0f);
-        y = footerTop + (FooterHeight - statusHeight) / 2.0f;
-        y = canvas.text(m_semiboldFont, 12.0f, titleLeft, y, TextColor, patchStatus);
-        canvas.text(m_regularFont, 11.0f, titleLeft, y + 4.0f, MutedColor, m_patchDetails);
+        const TextStyle statusText = body(m_semiboldFont, 13.0f);
+        const TextStyle detailText = body(m_regularFont, 11.5f);
+        y = footerTop + (FooterHeight - statusText.size - 3.0f - detailText.size) / 2.0f;
+        y = canvas.text(statusText, titleLeft, y, color(Palette::Text), patchStatus) + 3.0f;
+        canvas.text(detailText, titleLeft, y, color(Palette::TextDim), m_patchDetails);
 
         const bool canPlay = m_clientReady && server.online;
-        ImGui::SetCursorScreenPos(canvas.toScreen(width - ContentMargin - PlayButtonWidth, footerTop + (FooterHeight - PlayButtonHeight) / 2.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f * scale);
-        ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, DisabledOpacity);
-        ImGui::PushStyleColor(ImGuiCol_Button, AccentColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, AccentHoverColor);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, AccentHoverColor);
-        ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_WHITE);
-        ImGui::PushFont(m_semiboldFont, Canvas::heightOf(20.0f) * scale);
+        const float playLeft = width - OuterMargin - PlayButtonWidth;
+        const float playTop = footerTop + (FooterHeight - PlayButtonHeight) / 2.0f;
+        const ImVec2 playMin = canvas.toScreen(playLeft, playTop);
+        const ImVec2 playMax = canvas.toScreen(playLeft + PlayButtonWidth, playTop + PlayButtonHeight);
+
+        ImGui::SetCursorScreenPos(playMin);
         ImGui::BeginDisabled(!canPlay);
-        if (ImGui::Button("PLAY", ImVec2(PlayButtonWidth * scale, PlayButtonHeight * scale)))
+        if (ImGui::InvisibleButton("##play", ImVec2(playMax.x - playMin.x, playMax.y - playMin.y)))
             m_playRequested = true;
-        if (ImGui::IsItemHovered())
-            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        const bool playHovered = ImGui::IsItemHovered();
         ImGui::EndDisabled();
-        ImGui::PopFont();
-        ImGui::PopStyleColor(4);
-        ImGui::PopStyleVar(2);
+        if (playHovered)
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+        // light around the button while it can be used
+        if (canPlay)
+        {
+            for (int ring = 1; ring <= 4; ++ring)
+            {
+                const float spread = static_cast<float>(ring) * 3.0f * scale;
+                drawList->AddRectFilled(ImVec2(playMin.x - spread, playMin.y - spread), ImVec2(playMax.x + spread, playMax.y + spread),
+                    color(Palette::Grid, playHovered ? 0.08f : 0.05f), PlayButtonRounding * scale + spread);
+            }
+        }
+
+        const float playOpacity = canPlay ? 1.0f : DisabledOpacity;
+        const int playVertex = drawList->VtxBuffer.Size;
+        drawList->AddRectFilled(playMin, playMax, color(0xFFFFFF, playOpacity), PlayButtonRounding * scale);
+        shadeVertical(drawList, playVertex, playMin.y, playMax.y, playHovered ? PlayHoverStops : PlayStops);
+
+        const TextStyle playText = display(21.0f);
+        const float playLabelWidth = canvas.spacedWidth(playText, "PLAY", LabelSpacing);
+        canvas.spacedText(playText, playLeft + (PlayButtonWidth - playLabelWidth) / 2.0f, centerDisplay(playText, playTop, PlayButtonHeight),
+            color(Palette::OnAccent, playOpacity), "PLAY", LabelSpacing);
 
         ImGui::End();
     }
