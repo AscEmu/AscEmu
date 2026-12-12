@@ -28,7 +28,7 @@ struct ItemProperties
     uint32_t BuyPrice;
     uint32_t SellPrice;
     uint32_t InventoryType;
-    int32_t AllowableClass;
+    int64_t AllowableClass;
     int32_t AllowableRace;
     uint32_t ItemLevel;
     uint32_t RequiredLevel;

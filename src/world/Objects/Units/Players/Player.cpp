@@ -1772,7 +1772,9 @@ void Player::initialiseNoseLevel()
         else
             m_noseLevel = 1.93f;
         break;
-    case RACE_BLOODELF:
+        case RACE_BLOODELF:
+        case RACE_SKYBORNE_ALLIANCE:
+        case RACE_SKYBORNE_HORDE:
         if (getGender())
             m_noseLevel = 1.83f;
         else

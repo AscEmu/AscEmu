@@ -122,7 +122,13 @@ enum Races
     RACE_DRACTHYR_HORDE = 70,
     // The War Within
     RACE_EARTHEN_ALLIANCE = 84,
-    RACE_EARTHEN_HORDE = 85
+    RACE_EARTHEN_HORDE = 85,
+    // Midnight
+    RACE_HARANIR_ALLIANCE = 86,
+    RACE_HARANIR_HORDE = 91,
+    // WoW Forever
+    RACE_SKYBORNE_ALLIANCE = 95, // High Order Skyborne
+    RACE_SKYBORNE_HORDE = 96 // Windshaper Skyborne
 };
 
 enum TransferStatus : uint8_t
@@ -788,10 +794,12 @@ static inline uint8_t getSideByRace(uint8_t race)
         case RACE_DRAENEI:
         case RACE_WORGEN:
         case RACE_PANDAREN_ALLIANCE:
+        case RACE_SKYBORNE_ALLIANCE:
             return TEAM_ALLIANCE;
         case RACE_PANDAREN_NEUTRAL:
             return TEAM_NEUTRAL;
         case RACE_PANDAREN_HORDE:
+        case RACE_SKYBORNE_HORDE:
         default:
             return TEAM_HORDE;
     }

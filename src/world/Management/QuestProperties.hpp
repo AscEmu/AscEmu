@@ -24,7 +24,7 @@ struct QuestProperties
     uint32_t min_level;
     int32_t questlevel;
     uint32_t type;
-    uint32_t required_races;
+    uint64_t required_races;
     uint32_t required_class;
     uint16_t required_tradeskill;
     uint32_t required_tradeskill_value;

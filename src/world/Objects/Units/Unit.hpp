@@ -153,7 +153,7 @@ public: //\todo Zyres: public fpr LuaEngine, sort out why
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
 
-    void Update(unsigned long time_passed);                                 // hides function Object::Update
+    void Update(unsigned long time_passed); // hides function Object::Update
 
     //virtual void onPreAttachToWorld() {}
     void onAttachToWorld() override;
@@ -163,7 +163,6 @@ public: //\todo Zyres: public fpr LuaEngine, sort out why
 
     virtual void die(Unit* pAttacker, uint32_t damage, uint32_t spellid);
 
-private:
     //////////////////////////////////////////////////////////////////////////////////////////
     // WoWData
 
@@ -209,26 +208,29 @@ public:
 
     uint8_t getRace() const;
     void setRace(uint8_t race);
-    // bit of a race in the race masks of the client data and the player create tables: the races added since 8.x
+    // The bit of a race in the race masks of the client data and the player create tables: the races added since 8.x
     // reuse the bits of the unused race ids
-    static uint32_t getRaceMaskForRace(uint32_t race)
+    static uint64_t getRaceMaskForRace(uint32_t race)
     {
         switch (race)
         {
-            case 34: return 1u << 11;   // dark iron dwarf
-            case 35: return 1u << 12;   // vulpera
-            case 36: return 1u << 13;   // mag'har orc
-            case 37: return 1u << 14;   // mechagnome
-            case 70: return 1u << 15;   // dracthyr horde
-            case 52: return 1u << 16;   // dracthyr alliance
-            case 84: return 1u << 17;   // earthen horde
-            case 85: return 1u << 18;   // earthen alliance
-            case 91: return 1u << 19;   // haranir
-            case 86: return 1u << 20;   // haranir
-            default: return race >= 1 && race <= 32 ? 1u << (race - 1) : 0;
+            case 34: return 1ULL << 11; // dark iron dwarf
+            case 35: return 1ULL << 12; // vulpera
+            case 36: return 1ULL << 13; // mag'har orc
+            case 37: return 1ULL << 14; // mechagnome
+            case 70: return 1ULL << 15; // dracthyr horde
+            case 52: return 1ULL << 16; // dracthyr alliance
+            case 84: return 1ULL << 17; // earthen horde
+            case 85: return 1ULL << 18; // earthen alliance
+            case 91: return 1ULL << 19; // haranir
+            case 86: return 1ULL << 20; // haranir
+            case 95: return 1ULL << 32; // high order skyborne (alliance)
+            case 96: return 1ULL << 33; // windshaper skyborne (horde)
+            default: return race >= 1 && race <= 32 ? 1ULL << (race - 1) : 0;
         }
     }
-    uint32_t getRaceMask() const { return getRaceMaskForRace(getRace()); }
+
+    uint64_t getRaceMask() const { return getRaceMaskForRace(getRace()); }
 
     uint8_t getClass() const;
     void setClass(uint8_t class_);
@@ -302,7 +304,6 @@ public:
     void addUnitFlags2(uint32_t unitFlags2);
     void removeUnitFlags2(uint32_t unitFlags2);
     bool hasUnitFlags2(uint32_t unitFlags2) const;
-
 
     // 1.x and 2.x: the auras as unit fields
     uint32_t getAura(uint8_t slot) const;
@@ -530,7 +531,6 @@ public:
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Combat
-public:
     int32_t m_CombatResult_Dodge = 0;
     int32_t m_CombatResult_Parry = 0;
 
@@ -541,7 +541,7 @@ public:
     int32_t getCalculatedRangedAttackPower() const;
 
     bool canReachWithAttack(Unit* unitTarget);
-    bool canBeginCombat(Unit* target);  //used in CreatureAIScript
+    bool canBeginCombat(Unit* target); //used in CreatureAIScript
 
     virtual void calculateDamage();
 
@@ -593,7 +593,7 @@ public:
     void setMoveSwim(bool set_swim);
     void setMoveDisableGravity(bool disable_gravity);
     void setMoveWalk(bool set_walk);
-    void setFacing(float newo);     //only working if creature is idle
+    void setFacing(float newo); //only working if creature is idle
 
     void sendMoveInfoForPacket(uint16_t opcode, bool withGuid = true);
     // sendMoveInfoForPacket only reaches whoever is already in range at the moment a flag actually
@@ -626,7 +626,7 @@ private:
     std::map<uint32_t, int32_t> speedReductionMap;
 
 public:
-    uint8_t m_forced_speed_changes[MAX_SPEED_TYPE] = { 0 };
+    uint8_t m_forced_speed_changes[MAX_SPEED_TYPE] = {};
 
     UnitSpeedInfo const* getSpeedInfo() const { return &m_UnitSpeedInfo; }
     float getSpeedRate(UnitSpeedType type, bool current) const;
@@ -688,7 +688,7 @@ public:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Mover
     Unit* m_controledUnit = this;
-    Player* m_playerControler = nullptr;  
+    Player* m_playerControler = nullptr;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // AI Stuff
@@ -741,8 +741,8 @@ public:
     SpellCastResult castSpell(Unit* target, SpellInfo const* spellInfo, SpellForcedBasePoints forcedBasePoints, int32_t spellCharges, bool triggered = false);
     SpellCastResult castSpell(SpellCastTargets targets, uint32_t spellId, bool triggered = false);
     SpellCastResult castSpell(SpellCastTargets targets, SpellInfo const* spellInfo, bool triggered = false);
-    SpellCastResult castSpellLoc(const LocationVector location, uint32_t spellId, bool triggered = false);
-    SpellCastResult castSpellLoc(const LocationVector location, SpellInfo const* spellInfo, bool triggered = false);
+    SpellCastResult castSpellLoc(LocationVector location, uint32_t spellId, bool triggered = false);
+    SpellCastResult castSpellLoc(LocationVector location, SpellInfo const* spellInfo, bool triggered = false);
     void eventCastSpell(Unit* target, SpellInfo const* spellInfo);
 
     SpellCastResult castSpell(uint64_t targetGuid, SpellInfo const* spellInfo, SpellForcedBasePoints forcedBasepoints, bool triggered);
@@ -932,12 +932,11 @@ private:
     float _getStealthDetectionRange(Object const* obj, bool stealthSuspicionCheck) const;
 
 public:
-
     // Stealth
     int32_t getStealthLevel(StealthFlag flag) const;
     int32_t getStealthDetection(StealthFlag flag) const;
-    void modStealthLevel(StealthFlag flag, const int32_t amount);
-    void modStealthDetection(StealthFlag flag, const int32_t amount);
+    void modStealthLevel(StealthFlag flag, int32_t amount);
+    void modStealthDetection(StealthFlag flag, int32_t amount);
     bool isStealthed() const;
 
     // Invisibility
@@ -951,11 +950,11 @@ public:
 
 private:
      // Stealth
-     int32_t m_stealthLevel[STEALTH_FLAG_TOTAL] = {0};
-     int32_t m_stealthDetection[STEALTH_FLAG_TOTAL] = {0};
+     int32_t m_stealthLevel[STEALTH_FLAG_TOTAL] = {};
+     int32_t m_stealthDetection[STEALTH_FLAG_TOTAL] = {};
      // Invisibility
-     int32_t m_invisibilityLevel[INVIS_FLAG_TOTAL] = {0};
-     int32_t m_invisibilityDetection[INVIS_FLAG_TOTAL] = {0};
+     int32_t m_invisibilityLevel[INVIS_FLAG_TOTAL] = {};
+     int32_t m_invisibilityDetection[INVIS_FLAG_TOTAL] = {};
 
 public:
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -985,7 +984,7 @@ private:
     uint32_t m_powerRegenerationInterruptTime = 0;
 
     // The leftover power from power regeneration which will be added to new value on next power update
-    float_t m_powerFractions[TOTAL_PLAYER_POWER_TYPES] = {0};
+    float_t m_powerFractions[TOTAL_PLAYER_POWER_TYPES] = {};
 
 protected:
     uint16_t m_healthRegenerateTimer = 0;
@@ -994,7 +993,7 @@ protected:
     uint16_t m_rageRegenerateTimer = 0;
     uint16_t m_focusRegenerateTimer = 0;
 
-    // Classic and TBC dont have these in unitdata
+    // Classic and TBC don't have these in unitdata
     float_t m_manaRegeneration = 0.0f;
     float_t m_manaRegenerationWhileCasting = 0.0f;
     float_t m_rageRegeneration = 0.0f;
@@ -1109,9 +1108,9 @@ public:
     void deMorph();
 
 private:
-    uint32_t m_attackTimer[TOTAL_WEAPON_DAMAGE_TYPES] = {0};
+    uint32_t m_attackTimer[TOTAL_WEAPON_DAMAGE_TYPES] = {};
     //\ todo: there seems to be new haste update fields in playerdata in cata, and moved to unitdata in mop
-    float m_attackSpeed[TOTAL_WEAPON_DAMAGE_TYPES] = { 1.0f, 1.0f, 1.0f };
+    float m_attackSpeed[TOTAL_WEAPON_DAMAGE_TYPES] = {1.0f, 1.0f, 1.0f};
 
     void _updateHealth();
     // Handles some things on each damage event in the batch
@@ -1129,10 +1128,8 @@ protected:
     typedef std::list<GameObject*> GameObjectList;
     GameObjectList m_gameObj;
 
-public:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Death
-protected:
     DeathState m_deathState = ALIVE;
 
 public:
@@ -1155,7 +1152,7 @@ public:
     // VehicleSeat.dbc id of the seat this unit occupies in its own vehicle kit, 0 without vehicle support
     uint32_t getVehicleSeatId() const;
 
-    // passenger on a seat of this unit's own vehicle kit, nullptr without vehicle support
+    // Passenger on a seat of this unit's own vehicle kit, nullptr without vehicle support
     Unit* getVehiclePassenger(int8_t seatId) const;
 
 private:
@@ -1164,8 +1161,8 @@ private:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Vehicle
 protected:
-    Vehicle* m_vehicle = nullptr;               // The Unit's own vehicle component
-    std::unique_ptr<Vehicle> m_vehicleKit;      // The vehicle the unit is attached to
+    Vehicle* m_vehicle = nullptr; // The Unit's own vehicle component
+    std::unique_ptr<Vehicle> m_vehicleKit; // The vehicle the unit is attached to
 
 public:
     bool createVehicleKit(uint32_t id, uint32_t creatureEntry);
@@ -1182,7 +1179,7 @@ public:
     void callExitVehicle(LocationVector const* exitPosition = nullptr);
     void callChangeSeat(int8_t seatId, bool next = true);
 
-    // shouldnt be called directly always use the functions above
+    // Shouldn't be called directly always use the functions above
     void exitVehicle(LocationVector const* exitPosition = nullptr);
     void enterVehicle(Vehicle* vehicle, int8_t seatId);
 
@@ -1204,7 +1201,7 @@ private:
 
     //\todo: Why do we have these two vars here instead of ThreatManager?
     int32_t m_threatModifyer = 0;
-    int32_t m_generatedThreatModifyer[TOTAL_SPELL_SCHOOLS] = { 0 };
+    int32_t m_generatedThreatModifyer[TOTAL_SPELL_SCHOOLS] = {};
 
 public:
     ThreatManager& getThreatManager() { return m_threatManager; }
@@ -1324,7 +1321,6 @@ public:
     AuraCheckResponse auraCheck(SpellInfo const* spellInfo, Object* caster = nullptr);
     AuraCheckResponse auraCheck(SpellInfo const* spellInfo, Aura* aura, Object* caster = nullptr);
 
-public:
     friend class AIInterface;
     friend class Aura;
 
@@ -1340,11 +1336,11 @@ public:
     // triggeredFromAura is set if castingSpell has been triggered from aura, not if the proc is triggered from aura
     uint32_t handleProc(uint32_t flag, Unit* Victim, SpellInfo const* CastingSpell, DamageInfo damageInfo, bool isSpellTriggered, ProcEvents procEvent = PROC_EVENT_DO_ALL, Aura* triggeredFromAura = nullptr);
 
-    void handleProcDmgShield(uint32_t flag, Unit* attacker);//almost the same as handleproc :P
+    void handleProcDmgShield(uint32_t flag, Unit* attacker); // almost the same as handleproc :P
     bool m_damageShieldsInUse = false;
     std::list<DamageProc> m_damageShields;
 
-    uint32_t m_canMove = 0; //Zyres: set true in Spell::finish check for false in AIInterface::selectCurrentAgent
+    uint32_t m_canMove = 0; // Zyres: set true in Spell::finish check for false in AIInterface::selectCurrentAgent
 
     WDB::Structures::MountCapabilityEntry const* getMountCapability(uint32_t mountType);
 
@@ -1354,7 +1350,7 @@ public:
 
 protected:
     uint32_t m_meleeSpell = 0;
-    uint8_t m_meleeSpell_ecn = 0;         // extra_cast_number
+    uint8_t m_meleeSpell_ecn = 0; // extra_cast_number
 
 public:
     void setHitFromMeleeSpell(float value) { m_hitFromMeleeSpell = value; }
@@ -1377,43 +1373,43 @@ public:
     int32_t m_resistChance = 0;
 
     // Used in Aura::SpellEffectInterruptCast
-    uint32_t m_schoolCastPrevent[TOTAL_SPELL_SCHOOLS] = {0};
+    uint32_t m_schoolCastPrevent[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraReduceEffectDuration
-    int32_t m_mechanicDurationPctMod[28] = {0};
+    int32_t m_mechanicDurationPctMod[28] = {};
 
     virtual int32_t GetDamageDoneMod(uint8_t /*school*/) const { return 0; }
     virtual float GetDamageDonePctMod(uint8_t /*school*/) const { return 0; }
 
     // Used in Aura::SpellAuraModDamageTaken & Unit:strike
-    int32_t m_damageTakenMod[TOTAL_SPELL_SCHOOLS] = {0};
+    int32_t m_damageTakenMod[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraModDamagePercTaken
-    float m_damageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {0};
+    float m_damageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraModDamagePercTaken
     float m_damageTakenPctModOnHP35 = 1;
 
     // Used in Aura::SpellAuraReduceCritMeleeAttackDmg
-    float m_critMeleeDamageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {0};
+    float m_critMeleeDamageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraReduceCritRangedAttackDmg
-    float m_critRangedDamageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {0};
+    float m_critRangedDamageTakenPctMod[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraModRangedDamageTaken
     int32_t m_rangedDamageTaken = 0;
 
     // Used instead of WoWUnit field
     // note: this is base damage whereas WoWUnit field is the calculated damage -Appled
-    float m_baseDamage[2] = {0};
+    float m_baseDamage[2] = {};
 
     // Used instead of WoWUnit field
     // note: this is base damage whereas WoWUnit field is the calculated damage -Appled
-    float m_baseOffhandDamage[2] = {0};
+    float m_baseOffhandDamage[2] = {};
 
     // Used instead of WoWUnit field
     // note: this is base damage whereas WoWUnit field is the calculated damage -Appled
-    float m_baseRangedDamage[2] = {0};
+    float m_baseRangedDamage[2] = {};
 
     // Used in Aura::SpellAuraRAPAttackerBonus
     int32_t m_rangeAttackPowerModifier = 0;
@@ -1425,22 +1421,22 @@ public:
     uint64_t m_stalkedByGuid = 0;
 
     // Used in Aura::SpellAuraModDispelImmunity
-    uint32_t m_dispels[10] = {0};
+    uint32_t m_dispels[10] = {};
 
     // Used in Aura::SpellAuraTrackStealthed
     bool m_trackStealth = false;
 
     // Used in several aura functions
-    uint32_t m_mechanicsDispels[32] = {0};
+    uint32_t m_mechanicsDispels[32] = {};
 
     // Used in Aura::SpellAuraModMechanicResistance
-    float m_mechanicsResistancesPct[32] = {0};
+    float m_mechanicsResistancesPct[32] = {};
 
     // Used in Aura::SpellAuraModMechanicDmgTakenPct
-    float m_modDamageTakenByMechPct[32] = {0};
+    float m_modDamageTakenByMechPct[32] = {};
 
     // Used in Aura::SpellAuraModSpellDamageDOTPct
-    int32_t m_DoTPctIncrease[TOTAL_SPELL_SCHOOLS] = {0};
+    int32_t m_DoTPctIncrease[TOTAL_SPELL_SCHOOLS] = {};
 
     // Used in Aura::SpellAuraReduceAOEDamageTaken
     float m_AOEDmgMod = 1.0f;
@@ -1452,49 +1448,49 @@ public:
     void setcanparry(bool newstatus) { m_canParry = newstatus; }
 
 protected:
-    bool m_canParry = false;         //will be enabled by block spell
+    bool m_canParry = false; // will be enabled by block spell
 
 public:
     std::map<uint32_t, Aura*> m_tempAuraMap;
 
-    uint32_t m_baseResistance[TOTAL_SPELL_SCHOOLS] = {0};        // there are resistances for silence, fear, mechanics ....
-    uint32_t m_baseStats[5] = {0};
+    uint32_t m_baseResistance[TOTAL_SPELL_SCHOOLS] = {}; // there are resistances for silence, fear, mechanics ....
+    uint32_t m_baseStats[5] = {};
 
-    int32_t m_healDoneMod[TOTAL_SPELL_SCHOOLS] = {0};
-    float m_healDonePctMod[TOTAL_SPELL_SCHOOLS] = {0};
+    int32_t m_healDoneMod[TOTAL_SPELL_SCHOOLS] = {};
+    float m_healDonePctMod[TOTAL_SPELL_SCHOOLS] = {};
 
-    int32_t m_healTakenMod[TOTAL_SPELL_SCHOOLS] = {0};
-    float m_healTakenPctMod[TOTAL_SPELL_SCHOOLS] = {0};
+    int32_t m_healTakenMod[TOTAL_SPELL_SCHOOLS] = {};
+    float m_healTakenPctMod[TOTAL_SPELL_SCHOOLS] = {};
 
-    uint32_t m_schoolImmunityList[TOTAL_SPELL_SCHOOLS] = {0};
+    uint32_t m_schoolImmunityList[TOTAL_SPELL_SCHOOLS] = {};
 
-    float m_powerCostPctMod[TOTAL_SPELL_SCHOOLS] = {0};        // armor penetration & spell penetration
+    float m_powerCostPctMod[TOTAL_SPELL_SCHOOLS] = {}; // armor penetration & spell penetration
 
-    uint32_t m_spellDelayResist[TOTAL_SPELL_SCHOOLS] = {0};
+    uint32_t m_spellDelayResist[TOTAL_SPELL_SCHOOLS] = {};
 
-    int32_t m_creatureAttackPowerMod[12] = {0};
-    int32_t m_creatureRangedAttackPowerMod[12] = {0};
+    int32_t m_creatureAttackPowerMod[12] = {};
+    int32_t m_creatureRangedAttackPowerMod[12] = {};
 
     // Auras Modifiers
     int32_t m_interruptRegen = 0;
     int32_t m_powerRegenPct = 0;
-    
+
     int32_t m_extraAttacks = 0;
     bool m_extraStrikeTarget = false;
     int32_t m_extraStrikeTargetC = 0;
     std::list<std::unique_ptr<ExtraStrike>> m_extraStrikeTargets;
-    
-    int64_t m_magnetCasterGuid = 0;   // Unit who acts as a magnet for this unit
+
+    int64_t m_magnetCasterGuid = 0; // Unit who acts as a magnet for this unit
 
     // aurastate counters
     int8_t m_ascFrozen = 0;
     int8_t m_ascEnraged = 0;
     int8_t m_ascSeal = 0;
     int8_t m_ascBleed = 0;
-    
+
     bool m_isDisarmed = false;
-    uint64_t m_detectRangeGuids[5] = {0};
-    int32_t  m_detectRangeMods[5] = {0};
+    uint64_t m_detectRangeGuids[5] = {};
+    int32_t m_detectRangeMods[5] = {};
 
     uint32_t getCharmTempVal() const { return m_tempCharm; }
     void setCharmTempVal(uint32_t val) { m_tempCharm = val; }
@@ -1505,9 +1501,9 @@ protected:
 public:
     void setDiminishTimer(uint32_t index) { m_diminishTimer[index] = 15000; }
 
-    uint16_t m_diminishCount[DIMINISHING_GROUP_COUNT] = {0};
-    uint8_t m_diminishAuraCount[DIMINISHING_GROUP_COUNT] = {0};
-    uint16_t m_diminishTimer[DIMINISHING_GROUP_COUNT] = {0};
+    uint16_t m_diminishCount[DIMINISHING_GROUP_COUNT] = {};
+    uint8_t m_diminishAuraCount[DIMINISHING_GROUP_COUNT] = {};
+    uint16_t m_diminishTimer[DIMINISHING_GROUP_COUNT] = {};
     bool m_diminishActive = false;
 
     DynamicObject* m_dynamicObject = nullptr;
@@ -1529,11 +1525,11 @@ public:
         int32_t m_amount = 0;
         int32_t m_max = 0;
     } m_soulSiphon;
-    
-    inline float getModelHalfSize() const { return m_modelHalfSize * getScale(); }
+
+    float getModelHalfSize() const { return m_modelHalfSize * getScale(); }
 
 protected:
-    float m_modelHalfSize = 1.0f;      // used to calculate if something is in range of this unit
+    float m_modelHalfSize = 1.0f; // used to calculate if something is in range of this unit
 
 public:
     float getCollisionHeight() const override;
@@ -1555,5 +1551,5 @@ protected:
     UniqueAuraTargetMap m_singleTargetAura;
 
     // Used in Aura::SpellAuraBlockMultipleDamage
-    uint32_t m_blockModPct = 0;       // is % but does not need float and does not need /100!
+    uint32_t m_blockModPct = 0; // is % but does not need float and does not need /100!
 };

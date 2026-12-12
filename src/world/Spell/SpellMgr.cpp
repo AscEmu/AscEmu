@@ -1653,7 +1653,7 @@ void SpellMgr::loadSpellAreas()
         spellArea.questStartCanActive = fields[3].asBool();
         spellArea.questEnd = fields[4].asUint32();
         spellArea.auraSpell = fields[5].asInt32();
-        spellArea.raceMask = fields[6].asUint32();
+        spellArea.raceMask = fields[6].asUint64();
         spellArea.gender = Gender(fields[7].asUint32());
         spellArea.autoCast = fields[8].asBool();
 

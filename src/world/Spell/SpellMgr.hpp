@@ -31,7 +31,7 @@ struct SpellArea
     uint32_t questStart;        // Quest id if casted on accepting quest
     uint32_t questEnd;          // If not 0, spell won't be casted (and removed if applied) if the quest id given here has been completed
     int32_t auraSpell;          // If negative, spell won't be casted if player has this aura id. If positive, spell won't be casted if player does not have this aura id
-    uint32_t raceMask;          // Can only be applied to certain races (bitmask)
+    uint64_t raceMask;          // Can only be applied to certain races (bitmask)
     Gender gender;              // Can only be applied to either gender
     bool questStartCanActive;   // If true, aura is applied on quest start. If false, aura is applied on quest complete?
     bool autoCast;              // If true, then aura is auto applied at entering area

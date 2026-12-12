@@ -7,7 +7,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "Server/ClientProtocol.hpp"
 
-inline constexpr uint32_t DBC_NUM_RACES = 92;
+inline constexpr uint32_t DBC_NUM_RACES = 97;
 
 inline constexpr size_t MAX_TAXI_MASK_SIZE = 512;
 
