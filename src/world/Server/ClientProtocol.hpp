@@ -364,7 +364,8 @@ namespace WoW {
             case 70529:
             case 70575:
             case 70688:
-            case 70961: return Expansion::_Midnight;
+            case 70961:
+            case 71401: return Expansion::_Midnight;
             case 70862:
             case 71037:
             case 71139:

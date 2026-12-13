@@ -333,9 +333,12 @@ namespace AscEmu::Launcher
         }
         else
         {
-            const PortalAddress portal = parsePortal(settings.portal);
+            // no server set means the local default; a cleared field also resets a stale hosts override
+            const PortalAddress portal = parsePortal(LauncherSettings{}.portal);
             portalHost = portal.host;
             portalPort = portal.port;
+            serverAddress = LauncherSettings{}.serverAddress;
+            activePortal = std::format("{}:{}", portal.host, portal.port);
         }
 
         {

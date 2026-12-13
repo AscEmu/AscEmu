@@ -564,6 +564,7 @@ namespace AscEmu::Battlenet
                 case 70688u:
                 case 70783u:
                 case 70961u: return { 12u, 1u, 5u };
+                case 71401u: return { 12u, 1u, 7u };
                 default:     return { 0u, 0u, 0u };
             }
         }
