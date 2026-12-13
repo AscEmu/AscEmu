@@ -638,7 +638,7 @@ public:
 
     utf8_string getName() const;
     void setName(std::string name);
-    const std::string& getSurname() const;
+    utf8_string getSurname() const;
     void setSurname(std::string surname);
 
     uint32_t getLoginFlag() const;
