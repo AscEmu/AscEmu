@@ -1536,7 +1536,7 @@ bool ChatCommandHandler::HandleCharSetNameCommand(const char* args, WorldSession
     if (current_name.empty() || current_name.size() > maxNameLength || new_name_cmd.empty() || new_name_cmd.size() > maxNameLength)
     {
         return false;
-    };
+    }
 
     auto isAlphaAscii = [](unsigned char c)
     {
