@@ -41,8 +41,11 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <memory>
+#include <mutex>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <vector>
@@ -296,6 +299,49 @@ namespace
     }
 }
 
+namespace
+{
+    // a client that connects next, the newest announcement decides the numbering of the auth challenge
+    struct ExpectedClient
+    {
+        uint32_t build;
+        std::string remoteIp;
+        std::chrono::steady_clock::time_point announced;
+    };
+
+    constexpr std::chrono::seconds ExpectedClientLifetime{ 60 };
+
+    std::mutex expectedClientLock;
+    std::vector<ExpectedClient> expectedClients;
+}
+
+void WorldSocket::expectAesClientBuild(uint32_t build, const std::string& remoteIp)
+{
+    const auto now = std::chrono::steady_clock::now();
+
+    std::lock_guard lock(expectedClientLock);
+    std::erase_if(expectedClients, [now](const ExpectedClient& client) { return now - client.announced > ExpectedClientLifetime; });
+    expectedClients.push_back({ build, remoteIp, now });
+}
+
+uint32_t WorldSocket::expectedAesClientBuild(const std::string& remoteIp)
+{
+    const auto now = std::chrono::steady_clock::now();
+
+    std::lock_guard lock(expectedClientLock);
+    for (auto itr = expectedClients.rbegin(); itr != expectedClients.rend(); ++itr)
+    {
+        if (now - itr->announced > ExpectedClientLifetime)
+            break;
+
+        // an announcement without an address fits every client
+        if (itr->remoteIp.empty() || itr->remoteIp == remoteIp)
+            return itr->build;
+    }
+
+    return 0;
+}
+
 template <typename Profile>
 bool WorldSocket::initializeAesConnection()
 {
@@ -402,6 +448,12 @@ bool WorldSocket::processAesInitializer()
     }
     challenge.challenge = m_aesServerChallenge;
 
+    // the challenge is the first packet with an opcode, its numbering follows the build of the announced client
+    auto protocol = getClientProtocol();
+    protocol.build = expectedAesClientBuild(getRemoteIp());
+    setClientProtocol(protocol);
+    sLogger.debug("WorldSocket::{}: {}:{} is expected with build {}", Profile::Name, getRemoteIp(), getRemotePort(), protocol.build);
+
     m_aesWorldState = AesWorldState::AwaitAuthSession;
     sendManagedPacket(challenge);
     return true;
@@ -450,16 +502,25 @@ bool WorldSocket::processAesPacket()
         return false;
     }
 
-    const uint32_t rawOpcode = readOpcode<Profile>(data.data());
+    const uint32_t wireOpcode = readOpcode<Profile>(data.data());
     const uint32_t payloadSize = m_aesPacketSize - static_cast<uint32_t>(AesWorld::OpcodeSize<Profile>);
+
+    // inside the server a packet carries the hex of the expansion table, the numbering of the client build ends here
+    const uint32_t opcode = Version::opcodeIdForWireHex(wireOpcode, m_protocol);
+    const uint32_t rawOpcode = Version::hasBuildOpcodes(m_protocol) ? Version::opcodeHexFor(opcode, m_protocol) : wireOpcode;
 
     auto packet = std::make_unique<WorldPacket>(rawOpcode, payloadSize);
     packet->resize(payloadSize);
     if (payloadSize != 0)
         std::memcpy(packet->contents(), data.data() + AesWorld::OpcodeSize<Profile>, payloadSize);
 
-    const uint32_t opcode = Version::opcodeIdForHex(rawOpcode, m_protocol);
     sWorldPacketLog.logPacket(payloadSize, static_cast<uint16_t>(opcode), payloadSize ? packet->contents() : nullptr, 0, (m_session ? m_session->GetAccountId() : 0), m_protocol.expansion);
+
+    if (rawOpcode == 0 && wireOpcode != 0)
+    {
+        sLogger.debugOpcode("WorldSocket::{}: opcode 0x{:06X} of build {} has no entry ({} bytes)", Profile::Name, wireOpcode, m_protocol.build, payloadSize);
+        return true;
+    }
 
     if (opcode == CMSG_AUTH_SESSION)
     {
@@ -554,10 +615,18 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
 
     if (!verified)
     {
-        sLogger.failure("WorldSocket::{}: digest mismatch for game account {} ('{}') from {}:{}", Profile::Name, pending.gameAccountId, pending.gameAccountName, getRemoteIp(), getRemotePort());
-        m_aesWorldState = AesWorldState::Disabled;
-        disconnect();
-        return;
+        // a build the server supports but has no auth key for: the account is authenticated over bnet, so the client authenticity check is skipped
+        if (sVersionRegistry.buildOpcodes(pending.clientBuild) != nullptr)
+        {
+            sLogger.warning("WorldSocket::{}: build {} has no known auth key, client authenticity of game account {} not verified", Profile::Name, pending.clientBuild, pending.gameAccountId);
+        }
+        else
+        {
+            sLogger.failure("WorldSocket::{}: digest mismatch for game account {} ('{}') from {}:{}", Profile::Name, pending.gameAccountId, pending.gameAccountName, getRemoteIp(), getRemotePort());
+            m_aesWorldState = AesWorldState::Disabled;
+            disconnect();
+            return;
+        }
     }
 
     PendingWorldSession consumed;
@@ -585,6 +654,7 @@ void WorldSocket::handleAesAuthSession(WorldPacket& packet)
     protocol.regionId = authSession.regionId;
     protocol.battlegroupId = authSession.battlegroupId;
     protocol.realmId = authSession.realmId;
+    protocol.build = pending.clientBuild;
     setClientProtocol(protocol);
 
     m_accountName = pending.gameAccountName;
@@ -856,6 +926,9 @@ bool WorldSocket::sendAesConnectTo(uint64_t key, uint32_t serial)
 
     const uint16_t port = static_cast<uint16_t>(worldConfig.listen.listenPort);
 
+    // the second connection gets its auth challenge in the numbering of this client
+    expectAesClientBuild(m_protocol.build, getRemoteIp());
+
     if constexpr (Profile::Expansion == WoW::Expansion::_Midnight || Profile::Expansion == WoW::Expansion::_WoWForever)
     {
         // 12.x: no signature; count, serial, connection type, key, native realm address, third key, then every
@@ -929,7 +1002,7 @@ bool WorldSocket::sendAesPacket(WorldPacket* packet)
     if (packet == nullptr)
         return true;
 
-    const uint32_t rawOpcode = Version::opcodeHexFor(packet->getOpcode(), m_protocol);
+    const uint32_t rawOpcode = Version::opcodeWireHexFor(packet->getOpcode(), m_protocol);
     if (rawOpcode == 0)
     {
         sLogger.debug("WorldSocket::{}: dropped {} without an opcode of this client ({} bytes)", Profile::Name, Version::opcodeNameForId(packet->getOpcode(), m_protocol.expansion), packet->size());
@@ -989,7 +1062,7 @@ bool WorldSocket::writeAesPacket(uint32_t rawOpcode, const uint8_t* payload, uin
 
         deflated.resize(deflated.size() - stream->avail_out);
 
-        const uint32_t compressedOpcode = Version::opcodeHexFor(SMSG_COMPRESSED_PACKET, m_protocol);
+        const uint32_t compressedOpcode = Version::opcodeWireHexFor(SMSG_COMPRESSED_PACKET, m_protocol);
         appendOpcode<Profile>(body, compressedOpcode);
         appendUInt32LE(body, payloadSize + static_cast<uint32_t>(AesWorld::OpcodeSize<Profile>));
         appendUInt32LE(body, uncompressedAdler);

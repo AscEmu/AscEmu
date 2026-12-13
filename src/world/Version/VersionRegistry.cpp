@@ -42,11 +42,24 @@ namespace Version
             opcodeCount += m_opcodeTables[i].size();
         }
 
+        m_buildTables.clear();
+        for (const BuildOpcodeSource& source : buildOpcodeSources())
+        {
+            // on a Forever server the Midnight slot holds the 1.60 numbering
+            if (foreverServer && source.expansion == WoW::Expansion::_Midnight)
+                continue;
+
+            BuildTable& entry = m_buildTables.emplace_back();
+            entry.build = source.build;
+            entry.table.build(source.expansion, source.source);
+            opcodeCount += entry.table.size();
+        }
+
         const auto serverExpansion = WoW::getServerExpansion();
         m_layouts = &layoutsForExpansion(serverExpansion);
 
         sLogger.info("Version::Registry : {} opcodes in {} version tables, struct layouts bound to {} ({} unit values, {} player values).",
-            opcodeCount, kTableCount, WoW::getExpansionName(serverExpansion), m_layouts->unit.valueCount(), m_layouts->player.valueCount());
+            opcodeCount, kTableCount + m_buildTables.size(), WoW::getExpansionName(serverExpansion), m_layouts->unit.valueCount(), m_layouts->player.valueCount());
     }
 
     void Registry::finalize()
@@ -54,6 +67,7 @@ namespace Version
         for (auto& table : m_opcodeTables)
             table.clear();
 
+        m_buildTables.clear();
         m_layouts = nullptr;
     }
 
@@ -67,6 +81,20 @@ namespace Version
             index = 0;
 
         return m_opcodeTables[static_cast<size_t>(index)];
+    }
+
+    const OpcodeTable* Registry::buildOpcodes(uint32_t build) const noexcept
+    {
+        if (build == 0)
+            return nullptr;
+
+        for (const BuildTable& entry : m_buildTables)
+        {
+            if (entry.build == build)
+                return &entry.table;
+        }
+
+        return nullptr;
     }
 
     const ExpansionLayouts& Registry::layouts() const noexcept

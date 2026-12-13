@@ -189,6 +189,8 @@ namespace WoW {
         uint32_t regionId{0};
         uint32_t battlegroupId{0};
         uint32_t realmId{0};
+        // client build, 0 until the connection knows it
+        uint32_t build{0};
 
         [[nodiscard]] Expansion getExpansion() const { return expansion; }
 

@@ -54,6 +54,12 @@ public:
     template <typename Profile>
     void sendAesEnterEncryptedModeDeferred();
 
+    // Build of a client that connects next: the realm join and SMSG_CONNECT_TO announce it, the auth challenge needs it.
+    static void expectAesClientBuild(uint32_t build, const std::string& remoteIp = {});
+
+protected:
+    static uint32_t expectedAesClientBuild(const std::string& remoteIp);
+
 private:
     enum class AesWorldState : uint8_t
     {
