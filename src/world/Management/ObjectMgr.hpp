@@ -215,6 +215,7 @@ public:
     CachedCharacterInfo* getCachedCharacterInfoByName(std::string _playerName) const;
     CachedCharacterInfo* getCachedCharacterInfoByNameAndSurname(std::string _playerName, std::string _playerSurname) const;
     void updateCachedCharacterInfoName(const CachedCharacterInfo* _characterInfo, const std::string& _newName) const;
+    void updateCachedCharacterInfoNameAndSurname(const CachedCharacterInfo* _characterInfo, const std::string& _newName, const std::string& _newSurname) const;
     void deleteCachedCharacterInfo(uint32_t _playerGuid);
 
 private:

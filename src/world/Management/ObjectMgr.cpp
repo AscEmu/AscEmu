@@ -487,6 +487,21 @@ void ObjectMgr::updateCachedCharacterInfoName(const CachedCharacterInfo* _charac
             characterPair.second->name = _newName;
 }
 
+void ObjectMgr::updateCachedCharacterInfoNameAndSurname(const CachedCharacterInfo* _characterInfo, const std::string& _newName, const std::string& _newSurname) const
+{
+    std::lock_guard guard(m_cachedCharacterLock);
+
+    for (const auto& characterPair : m_cachedCharacterInfo)
+    {
+        if (_characterInfo == characterPair.second.get())
+        {
+            characterPair.second->name = _newName;
+            characterPair.second->surname = _newSurname;
+            return;
+        }
+    }
+}
+
 void ObjectMgr::deleteCachedCharacterInfo(const uint32_t _playerGuid)
 {
     std::lock_guard guard(m_cachedCharacterLock);

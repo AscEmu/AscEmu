@@ -2826,7 +2826,9 @@ WDB::Structures::ChrRacesEntry const* Player::getDbcRaceEntry() { return m_dbcRa
 WDB::Structures::ChrClassesEntry const* Player::getDbcClassEntry() { return m_dbcClass; };
 
 utf8_string Player::getName() const { return m_name; }
-void Player::setName(utf8_string name) { m_name = name; }
+void Player::setName(utf8_string name) { m_name = std::move(name); }
+const std::string& Player::getSurname() const { return m_surname; }
+void Player::setSurname(utf8_string surname) { m_surname = std::move(surname); }
 
 uint32_t Player::getLoginFlag() const { return m_loginFlag; }
 void Player::setLoginFlag(uint32_t flag) { m_loginFlag = flag; }
