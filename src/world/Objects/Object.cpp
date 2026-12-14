@@ -4074,8 +4074,9 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
                 // progress this class of object was relying on to sync movement to
                 // clients. Checking the object type directly covers both.
                 const bool isMovingTransport = gameobject->getGoType() == GAMEOBJECT_TYPE_TRANSPORT || gameobject->getGoType() == GAMEOBJECT_TYPE_MO_TRANSPORT;
+                // 5.x: -1 leaves the animation to the state of the object
                 if (!isMovingTransport)
-                    field_parts.pathProgress = 0;
+                    field_parts.pathProgress = WoW::isServerExpansion(WoW::Expansion::_Mop) ? int16_t(-1) : int16_t(0);
 
                 const auto gobProperties = gameobject->GetGameObjectProperties();
 
