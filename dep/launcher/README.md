@@ -58,27 +58,26 @@ the tools folder.
 From a Visual Studio Developer Command Prompt in this folder:
 
 ```bat
-configure.bat
-build.bat
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+cmake --build build --config Release --target ascemu_launcher
+```
+
+Built output:
+
+```text
+build\bin\ascemu_launcher\Release\
 ```
 
 Copy the finished executable into the publish folder:
 
 ```bat
-publish.bat
+cmake --build build --config Release --target ascemu_launcher_publish
 ```
 
 Published output:
 
 ```text
 build\publish\ascemu_launcher\
-```
-
-Or manually:
-
-```bat
-cmake -S . -B build -G "Visual Studio 18 2026" -A x64
-cmake --build build --config Release --target ascemu_launcher_publish
 ```
 
 ## Settings
