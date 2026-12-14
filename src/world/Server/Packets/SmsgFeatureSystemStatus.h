@@ -96,7 +96,8 @@ namespace AscEmu::Packets
                 packet << uint32_t(0);                  // recruit a friend: days in cycle
                 packet << uint32_t(0);                  // recruit a friend: rewards version
                 packet << uint32_t(300);                // commerce price poll time in seconds
-                packet << uint32_t(0);                  // kiosk session minutes
+                if (m_protocol.isForever())
+                    packet << uint32_t(0);              // kiosk session minutes, 12.x has none
                 // quick join: the throttle values of the social queue, then toasts disabled
                 packet << float(7) << float(10) << float(1);    // toast duration, delay, queue multiplier
                 for (uint8_t i = 0; i < 19; ++i)
@@ -144,8 +145,8 @@ namespace AscEmu::Packets
                 packet.writeBit(1);                     // tutorials
                 packet.writeBit(0);                     // veteran token redeem will kick
                 packet.writeBit(0);                     // world token redeem will kick
-                packet.writeBit(0);                     // kiosk mode
-                packet.writeBit(0);                     // competitive mode
+                if (m_protocol.isForever())
+                    packet.writeBits(0, 2);             // kiosk mode and competitive mode, 12.x has none
                 packet.writeBit(0);                     // redeem for balance
                 packet.writeBit(0);                     // war mode
                 packet.writeBit(0);                     // communities

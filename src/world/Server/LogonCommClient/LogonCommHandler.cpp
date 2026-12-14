@@ -770,9 +770,6 @@ void LogonCommHandler::storePendingSession(PendingWorldSession session)
     const uint64_t now = static_cast<uint64_t>(UNIXTIME);
     std::erase_if(pendingSessions, [now](const auto& entry) { return entry.second.expiresAt < now; });
 
-    // the world connection of this client follows
-    WorldSocket::expectAesClientBuild(session.clientBuild);
-
     const std::string ticket = session.realmJoinTicket;
     pendingSessions[ticket] = std::move(session);
 }

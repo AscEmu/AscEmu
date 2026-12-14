@@ -18,7 +18,6 @@ This file is released under the MIT license. See README-MIT for more information
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
-#include <span>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -60,7 +59,6 @@ namespace Version
         extern const OpcodeSource dragonflightOpcodes;
         extern const OpcodeSource theWarWithinOpcodes;
         extern const OpcodeSource midnightOpcodes;
-        extern const OpcodeSource midnight1217Opcodes;
         extern const OpcodeSource foreverOpcodes;
 
         extern const OpcodeMeta opcodeMeta[NUM_OPCODES];
@@ -68,17 +66,6 @@ namespace Version
 
     /// The generated table for an expansion, nullptr when no table exists for it
     [[nodiscard]] const OpcodeSource* opcodeSourceFor(WoW::Expansion expansion) noexcept;
-
-    /// a client build that numbers its opcodes differently than the table of its expansion
-    struct BuildOpcodeSource
-    {
-        uint32_t build;
-        WoW::Expansion expansion;
-        const OpcodeSource* source;
-    };
-
-    /// The builds with a generated table of their own
-    [[nodiscard]] std::span<const BuildOpcodeSource> buildOpcodeSources() noexcept;
 
     [[nodiscard]] inline std::string_view opcodeName(uint32_t internalId) noexcept
     {
@@ -95,7 +82,6 @@ namespace Version
     {
     public:
         void build(WoW::Expansion expansion);
-        void build(WoW::Expansion expansion, const OpcodeSource* source);
         void clear();
 
         [[nodiscard]] WoW::Expansion getExpansion() const noexcept { return m_expansion; }

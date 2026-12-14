@@ -146,7 +146,15 @@ namespace AscEmu::Packets
                 packet << int32_t(input.questLevel);
             }
             packet << int32_t(2);                   // quest type: normal
-            if (contentTuning)
+            if (isMidnight && !m_protocol.isForever())
+            {
+                // 12.x: level, quest package, minimum level, content tuning
+                packet << int32_t(input.questLevel);
+                packet << int32_t(0);
+                packet << int32_t(input.questMinLevel);
+                packet << int32_t(0);
+            }
+            else if (contentTuning)
             {
                 packet << int32_t(0);               // quest package
                 packet << int32_t(0);               // content tuning

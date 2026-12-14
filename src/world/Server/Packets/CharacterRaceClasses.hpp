@@ -73,8 +73,8 @@ namespace AscEmu::Packets
         return forever ? std::span<const RaceClasses>(foreverRaceClasses) : std::span<const RaceClasses>(midnightRaceClasses);
     }
 
-    // the logonserver announces the 1.60 realm with this super district and content set
-    inline constexpr uint32_t foreverSuperDistrictId = 2;
+    // the super district the realm announces, and the 1.60 content set
+    inline constexpr uint32_t superDistrictId = 2;
     inline constexpr int32_t foreverContentSetId = 137;
 
     inline constexpr uint32_t classCountOf(RaceClasses const& entry)

@@ -46,6 +46,8 @@ namespace AscEmu::Packets
             {
                 packet << mapId << location.x << location.y << location.z << location.o;
                 packet << uint32_t(0);                  // reason
+                if (m_protocol.isMidnight() && !m_protocol.isForever())
+                    packet << uint32_t(0);              // 12.x: server id
             }
             else if (m_protocol.expansion != WoW::Expansion::_Mop)
             {

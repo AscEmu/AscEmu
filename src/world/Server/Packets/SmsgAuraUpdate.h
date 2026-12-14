@@ -56,11 +56,16 @@ namespace AscEmu::Packets
         bool serialiseLegion(WorldPacket& packet)
         {
             // one aura per packet: update all, count, the slot with its data, the unit last; 12.x: the unit before the slot
+            // 12.x: the unit and the count as value follow the update all bit, 1.60 keeps the count bits
+            const bool countValue = m_protocol.isMidnight() && !m_protocol.isForever();
             packet.writeBit(false);
-            packet.writeBits(1, 9);
+            if (!countValue)
+                packet.writeBits(1, 9);
             packet.flushBits();
             if (m_protocol.isMidnight())
                 packet << guid.toGuid128(m_protocol.realmId, m_receiverMapId);
+            if (countValue)
+                packet << uint32_t(1);
 
             if (m_protocol.isTheWarWithinOrLater())
                 writeAuraSlotTheWarWithin(packet, aura_updates, remove, m_protocol.realmId, m_receiverMapId, guid.getLowGuid());

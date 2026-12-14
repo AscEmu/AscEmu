@@ -43,15 +43,16 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            const uint8_t wireCount = getWireCount();
+            const uint16_t wireCount = getWireCount();
 
             if (m_protocol.isMainlineAtLeast(WoW::Expansion::_WoD))
             {
-                // every button packed: action in the low 56 bits, type in the high byte
-                for (uint8_t i = 0; i < wireCount; ++i)
+                // every button packed: action in the low 56 bits, type in the high byte; buttons the server does not store stay empty
+                for (uint16_t i = 0; i < wireCount; ++i)
                 {
-                    packet << uint64_t((uint64_t(buttons[i].action) & 0x00FFFFFFFFFFFFFFULL) |
-                        (uint64_t(buttons[i].type & 0xFF) << 56));
+                    const ActionButtonEntry button = i < buttons.size() ? buttons[i] : ActionButtonEntry{};
+                    packet << uint64_t((uint64_t(button.action) & 0x00FFFFFFFFFFFFFFULL) |
+                        (uint64_t(button.type & 0xFF) << 56));
                 }
                 packet << action;
                 return true;
@@ -127,8 +128,12 @@ namespace AscEmu::Packets
         bool internalDeserialise(WorldPacket& /*packet*/) override { return false; }
 
     private:
-        [[nodiscard]] uint8_t getWireCount() const noexcept
+        [[nodiscard]] uint16_t getWireCount() const noexcept
         {
+            // 12.x: twice the buttons, 1.60 keeps 180
+            if (m_protocol.isMidnight() && !m_protocol.isForever())
+                return 360;
+
             if (m_protocol.isMainlineAtLeast(WoW::Expansion::_Dragonflight))
                 return 180;
 
@@ -149,7 +154,7 @@ namespace AscEmu::Packets
 
         [[nodiscard]] size_t getPacketSize() const noexcept
         {
-            const uint8_t count = getWireCount();
+            const uint16_t count = getWireCount();
 
             if (m_protocol.isMainlineAtLeast(WoW::Expansion::_WoD))
                 return (count * 8) + 1;

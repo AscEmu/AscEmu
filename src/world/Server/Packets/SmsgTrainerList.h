@@ -131,9 +131,9 @@ namespace AscEmu::Packets
                     }
 
                     packet << static_cast<uint32_t>(spellInfo->getId());
-                    if (m_protocol.isForever())
+                    if (m_protocol.isMidnight())
                     {
-                        // 1.60: the state in four bytes after the spell, the level ahead of the skill
+                        // 12.x: the state in four bytes after the spell, the level ahead of the skill
                         packet << static_cast<uint32_t>(clientSpellState(&trainerSpell));
                         packet << static_cast<uint32_t>(trainerSpell.cost);
                         packet << static_cast<uint8_t>(trainerSpell.requiredLevel);

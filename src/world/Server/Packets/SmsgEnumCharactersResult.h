@@ -668,21 +668,21 @@ namespace AscEmu::Packets
             packet << int32_t(0);                               // timerunning season
             packet << uint32_t(0);                              // override of the select screen file
             packet << uint32_t(0);                              // 12.x: realm queue
-            if (forever)
-                packet << foreverSuperDistrictId;               // 1.60: super district of the realm
+            if (midnight)
+                packet << superDistrictId;                      // super district of the realm
 
             for (const auto& customization : customizations)
                 packet << customization.optionId << customization.choiceId;
 
             packet.writeBits(static_cast<uint32_t>(data.name.length()), 6);
-            if (forever)
-                packet.writeBits(static_cast<uint32_t>(data.surname.length()), 6); // 1.60: length of the surname
+            if (midnight)
+                packet.writeBits(static_cast<uint32_t>(data.surname.length()), 6); // length of the surname
             packet.writeBit(data.loginFlags & 0x20);            // first login
             packet.writeBit(regionwide);                        // 12.x: realm info found
             packet.writeBit(0);                                 // 12.x: realm offline
             packet.flushBits();
             packet.append(data.name.c_str(), data.name.length());
-            if (forever)
+            if (midnight)
                 packet.append(data.surname.c_str(), data.surname.length());
 
             // region wide entry: money, item level, mythic plus score, pvp rating with its bracket and specialization

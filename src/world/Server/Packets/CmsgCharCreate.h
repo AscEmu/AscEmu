@@ -46,6 +46,32 @@ namespace AscEmu::Packets
 
         bool internalDeserialise(WorldPacket& packet) override
         {
+            if (m_protocol.isMidnight() && !m_protocol.isForever())
+            {
+                // 12.x: name length, trial boost, new player experience, hardcore self found, surname length;
+                // race, class, sex; the customization count; the template set; the timerunning season; name; surname
+                const uint32_t nameLength = packet.readBits(6);
+                packet.readBit();                       // trial boost
+                packet.readBit();                       // new player experience
+                packet.readBit();                       // hardcore self found
+                const uint32_t surnameLength = packet.readBits(9);
+                packet.resetBitPos();
+
+                packet >> createStruct._race >> createStruct._class >> createStruct.gender;
+                const uint32_t customizationCount = packet.read<uint32_t>();
+                packet.read<uint32_t>();                // template set
+                packet.read<int32_t>();                 // timerunning season
+                createStruct.skin = createStruct.face = createStruct.hairStyle = createStruct.hairColor = createStruct.facialHair = 0;
+                createStruct.outfitId = 0;
+                createStruct.name = packet.readString(nameLength);
+                if (surnameLength != 0)
+                    createStruct.surname = packet.readString(surnameLength);
+
+                readCustomizations(packet, customizationCount);
+
+                return !packet.hadReadFailure();
+            }
+
             if (m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
             {
                 // 10.x and 11.x: name length, template set, trial boost, new player experience, hardcore self found; race,

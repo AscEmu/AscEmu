@@ -28,23 +28,9 @@ namespace Version
         }
     }
 
-    std::span<const BuildOpcodeSource> buildOpcodeSources() noexcept
-    {
-        static const BuildOpcodeSource sources[] =
-        {
-            { 71401, WoW::Expansion::_Midnight, &Tables::midnight1217Opcodes },
-        };
-
-        return sources;
-    }
-
     void OpcodeTable::build(WoW::Expansion expansion)
     {
-        build(expansion, opcodeSourceFor(expansion));
-    }
-
-    void OpcodeTable::build(WoW::Expansion expansion, const OpcodeSource* source)
-    {
+        const OpcodeSource* source = opcodeSourceFor(expansion);
         clear();
         m_expansion = expansion;
 

@@ -174,9 +174,9 @@ namespace AscEmu::Packets
 
             const bool allow = info != nullptr || entry == 300000;
 
-            if (m_protocol.isForever())
+            if (m_protocol.isMidnight())
             {
-                // 1.60: entry list and a result byte, 0 = found
+                // 12.x: entry list and a result byte, 0 = found
                 packet.writeBits(1, 6);
                 packet.flushBits();
                 packet << entry;

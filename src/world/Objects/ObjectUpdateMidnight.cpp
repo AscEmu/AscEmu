@@ -526,10 +526,9 @@ namespace
         uint16_t itemVisual;
         unitVisibleItem(unit, slot, itemId, appearanceModId, itemVisual);
         data << itemId;
+        data << int32_t(0);                                                 // original item
         data << int32_t(0);                                                 // secondary item modified appearance
         data << int32_t(0);                                                 // conditional item appearance
-        if (isForever())
-            data << int32_t(0);                                             // 1.60 value without a name
         data << appearanceModId << itemVisual;
         data << uint32_t(0);                                                // item modified appearance
         data << uint8_t(0);                                                 // transmog slot option
@@ -544,13 +543,10 @@ namespace
         data.flushBits();
     }
 
-    // the mask of a visible item with every field, 1.60 has one field more
+    // the mask of a visible item with every field
     void visibleItemMask(ByteBuffer& data)
     {
-        if (isForever())
-            data.writeBits(0xFFF, 12);
-        else
-            data.writeBits(0x7FF, 11);
+        data.writeBits(0xFFF, 12);
     }
 
     // the visible item with its own mask: every field, the bits precede the fields
@@ -590,6 +586,14 @@ namespace
     {
         if (Player* player = unit->ToPlayer())
             return player->getGuildId();
+        return 0;
+    }
+
+    // 12.x keeps the pet spell power of a player in the unit fields
+    int32_t unitPetSpellPower(Unit* unit)
+    {
+        if (Player* player = unit->ToPlayer())
+            return int32_t(player->getField<uint32_t>(PlayerField::PetSpellPower));
         return 0;
     }
 
@@ -692,6 +696,8 @@ namespace
         }
         data << uint8_t(unit->getStandState());
         data << uint8_t(unit->getPetTalentPoints());
+        if (!forever)
+            data << uint8_t(0);                                             // pet loyalty
         data << uint8_t(unit->getStandStateFlags());
         data << uint8_t(unit->getAnimationFlags());
         if (forever)
@@ -704,14 +710,14 @@ namespace
         data << float(forever ? 1.0f : 0.0f);                               // mod casting speed neg, no server value
         if (!forever || ctx.owner())
             data << unit->getField<float>(UnitField::ModCastHaste);         // mod spell haste, 1.60 shows it to the owner
-        data << unit->getField<float>(UnitField::ModHaste);
+        if (forever || ctx.owner())
+            data << unit->getField<float>(UnitField::ModHaste);             // 12.x shows it to the owner
         data << unit->getField<float>(UnitField::ModRangedHaste);
         data << unit->getField<float>(UnitField::ModHasteRegen);
         data << float(1.0f);                                                // mod time rate
         data << int32_t(unit->getCreatedBySpellId());
         data << int32_t(unit->getEmoteState());
-        if (forever)
-            data << int16_t(0) << int16_t(0);                               // pet training points: used, total
+        data << uint16_t(0) << uint16_t(0);                                 // pet training points: used, total
 
         if (ctx.owner())
         {
@@ -756,6 +762,11 @@ namespace
             data << int32_t(unit->getField<uint32_t>(UnitField::AttackPowerModNeg));
             data << float(unit->getAttackPowerMultiplier());
             data << int32_t(0);                                             // attack power mod support
+            if (!forever)
+            {
+                data << unitPetSpellPower(unit);
+                data << float(0.0f) << float(0.0f) << float(0.0f) << int32_t(0); // pet hit, melee crit, spell crit, dodge
+            }
             data << int32_t(unit->getRangedAttackPower());
             data << int32_t(unit->getField<uint32_t>(UnitField::RangedAttackPowerModsPos));
             data << int32_t(unit->getField<uint32_t>(UnitField::RangedAttackPowerModsNeg));
@@ -803,13 +814,13 @@ namespace
         data << int32_t(0);                                                 // max health modifier flat neg
         data << int32_t(0);                                                 // max health modifier flat pos
         data << uint32_t(0);                                                // silenced school mask
-        if (forever && ctx.owner())
-            data << float(0.0f) << uint32_t(0);                             // 1.60 value without a name and an empty list
+        if (ctx.owner())
+            data << float(0.0f) << uint32_t(0);                             // pet spell hit chance modifier, shapeshift weapon requirements
         data << uint32_t(0);                                                // current area
-        if (forever && ctx.owner())
+        if (ctx.owner())
         {
             data << WoWGuid128();                                           // combo target
-            data << int32_t(0) << float(0.0f);                              // two 1.60 values without a name
+            data << int32_t(0) << float(0.0f);                              // combat health regen percent, mod quiver haste
         }
         data << float(0.0f);                                                // nameplate distance mod
         data << float(0.0f);                                                // auto attack range mod
@@ -944,9 +955,9 @@ namespace
         }
         mask.filter(allowed);
 
-        // 1.60 shows the spell haste to the owner
-        if (isForever() && !(flags & FlagOwner))
-            mask.clear(78);
+        // the owner alone sees the spell haste of 1.60 and the haste of 12.x
+        if (!(flags & FlagOwner))
+            mask.clear(isForever() ? 78 : 79);
     }
 
     // 1.60: eight blocks, fields of its own behind 71, 84, 101, 105, 109, 133 and 134
@@ -954,6 +965,11 @@ namespace
     {
         { 69, 0 }, { 70, 1 }, { 71, -1 }, { 84, 1 }, { 92, 3 }, { 95, 4 }, { 96, 0 }, { 101, 3 }, { 105, 4 }, { 109, 5 },
         { 119, 8 }, { 127, 9 }, { 128, 0 }, { 133, 8 }, { 134, 10 }, { 229, 13 }
+    };
+    // 12.x: the same blocks, fields of its own behind 69, 84, 95, 133 and 134
+    constexpr MaskRun UnitWireRunsMidnight[] =
+    {
+        { 69, 0 }, { 84, 1 }, { 92, 3 }, { 95, 4 }, { 96, 0 }, { 119, 8 }, { 127, 9 }, { 128, 0 }, { 133, 8 }, { 134, 10 }, { 229, 13 }
     };
     constexpr MaskGroup UnitWireGroups[] =
     {
@@ -971,19 +987,12 @@ namespace
         uint8_t creatureType;
         unitCreatureInfo(unit, creatureFamily, creatureType);
 
-        // the assist action bit closes the fifth block, 1.60 holds other fields in it
-        bool lateGroup = mask[128];
-        if (forever)
-        {
-            const auto wire = renumberMask<UnitWireBlocks>(mask, UnitWireRuns, UnitWireGroups);
-            writeWireBlocks<UnitWireBlocks>(data, wire);
-            data.writeBit(false);                                           // 1.60 bit without a name
-            lateGroup = wireBit<UnitWireBlocks>(wire, UnitWireLateGroup);
-        }
-        else
-        {
-            mask.writeBlocks(data);
-        }
+        // the assist action bit closes the fifth block of the wire numbering
+        const auto wire = forever ? renumberMask<UnitWireBlocks>(mask, UnitWireRuns, UnitWireGroups) :
+            renumberMask<UnitWireBlocks>(mask, UnitWireRunsMidnight, UnitWireGroups);
+        writeWireBlocks<UnitWireBlocks>(data, wire);
+        data.writeBit(false);                                               // the owner fields keep their change masks
+        const bool lateGroup = wireBit<UnitWireBlocks>(wire, UnitWireLateGroup);
 
         if (mask[0])
         {
@@ -1385,10 +1394,9 @@ namespace
     void playerVisibleItemFields(Player* player, uint8_t slot, ByteBuffer& data)
     {
         data << int32_t(player->getVisibleItemEntry(slot));
+        data << int32_t(isForever() ? 0 : player->getVisibleItemEntry(slot)); // original item, empty in 1.60
         data << int32_t(0);                                                 // secondary item modified appearance
         data << int32_t(0);                                                 // conditional item appearance
-        if (isForever())
-            data << int32_t(0);                                             // 1.60 value without a name
         data << uint16_t(0);                                                // appearance modifier
         data << uint16_t(player->getVisibleItemEnchantment(slot, 0));       // visual: the permanent enchantment
         data << uint32_t(0);                                                // item modified appearance
@@ -1474,12 +1482,12 @@ namespace
         data << WoWGuid128();
     }
 
-    // the district of 1.60: id and four empty values
+    // a district: id and four empty values, 12.x leaves the id empty
     constexpr uint32_t ForeverDistrictId = 2;
 
     void playerDistrictCreate(ByteBuffer& data)
     {
-        data << uint32_t(ForeverDistrictId) << uint32_t(0) << uint32_t(0) << uint32_t(0) << int8_t(0);
+        data << uint32_t(isForever() ? ForeverDistrictId : 0) << uint32_t(0) << uint32_t(0) << uint32_t(0) << int8_t(0);
     }
 
     // the look of a player as customization choices, converted from the stored bytes
@@ -1500,7 +1508,6 @@ namespace
     void playerCreate(Player* player, Context const& ctx)
     {
         ByteBuffer& data = ctx.data;
-        const bool forever = isForever();
         const std::string name = player->getName();
         const uint32_t accountId = player->getSession() != nullptr ? player->getSession()->GetAccountId() : 0;
 
@@ -1514,8 +1521,7 @@ namespace
         data << uint32_t(player->getGuildRank());
         data << uint32_t(player->getField<uint32_t>(PlayerField::GuildDeleteDate));
         data << int32_t(player->getField<uint32_t>(PlayerField::GuildLevel));
-        if (forever)
-            playerDistrictCreate(data);
+        playerDistrictCreate(data);                                         // guild district
         const auto customizations = playerCustomizations(player);
         data << uint32_t(customizations.size());
         data << uint32_t(0);                                                // random customizations
@@ -1570,18 +1576,17 @@ namespace
             data << uint32_t(0);                                            // plunderstorm item display
         playerPersonalTabardCreate(data);
         playerNpcAsPlayerInfoCreate(data);
-        if (forever)
-            playerDistrictCreate(data);
+        playerDistrictCreate(data);
         for (const auto& customization : customizations)
             data << customization.optionId << customization.choiceId;
 
         data.writeBits(static_cast<uint32_t>(name.size()), 6);
-        if (forever)
-            data.writeBits(0, 9);                                           // surname, not stored
+        data.writeBits(0, 9);                                               // surname, not stored
         if (ctx.partyMember())
             data.writeBit(false);                                           // has a quest session
         data.writeBit(false);                                               // has a level link
         data.writeBit(false);                                               // has declined names
+        data.writeBit(false);                                               // has declined surnames
         data.flushBits();
         data.writeString(name);
     }
@@ -1643,7 +1648,7 @@ namespace
         mask.filter(allowed);
     }
 
-    // 1.60: eleven blocks, fields of its own behind 18, 36, 47 and 49
+    // the wire numbering: eleven blocks, fields the server layout does not carry behind 18, 36, 47 and 49
     constexpr MaskRun PlayerWireRuns[] = { { 18, 0 }, { 30, 1 }, { 31, 2 }, { 32, 0 }, { 36, 1 }, { 47, 2 }, { 49, 3 }, { 325, 4 } };
     constexpr MaskGroup PlayerWireGroups[] =
     {
@@ -1655,24 +1660,15 @@ namespace
     void playerUpdate(Player* player, Context const& ctx, PlayerMask const& mask)
     {
         ByteBuffer& data = ctx.data;
-        const bool forever = isForever();
         const std::string name = player->getName();
         const uint32_t accountId = player->getSession() != nullptr ? player->getSession()->GetAccountId() : 0;
 
         const auto customizations = mask[3] ? playerCustomizations(player) : std::vector<CharacterCustomizations::ChrCustomizationChoice>();
 
-        // the declined names bit closes the second block, 1.60 holds the taxi mount anim kit in it
-        bool lateGroup = mask[32];
-        if (forever)
-        {
-            const auto wire = renumberMask<PlayerWireBlocks>(mask, PlayerWireRuns, PlayerWireGroups);
-            writeWireBlocks<PlayerWireBlocks>(data, wire);
-            lateGroup = wireBit<PlayerWireBlocks>(wire, PlayerWireLateGroup);
-        }
-        else
-        {
-            mask.writeBlocks(data);
-        }
+        // the declined names bits close the second block, the wire numbering holds the taxi mount anim kit in it
+        const auto wire = renumberMask<PlayerWireBlocks>(mask, PlayerWireRuns, PlayerWireGroups);
+        writeWireBlocks<PlayerWireBlocks>(data, wire);
+        const bool lateGroup = wireBit<PlayerWireBlocks>(wire, PlayerWireLateGroup);
 
         data.writeBit(false);                                               // the party member fields keep their change masks
         if (mask[0])
@@ -1785,7 +1781,7 @@ namespace
                 data.writeBits(static_cast<uint32_t>(name.size()), 6);
         }
         if (lateGroup)
-            data.writeBits(0, 1);                                           // has declined names
+            data.writeBits(0, 2);                                           // has declined names, has declined surnames
         data.flushBits();
         if (mask[32])
         {
@@ -1900,7 +1896,7 @@ namespace
         return false;
     }
 
-    // 1.60: 145 slots, three more bank bags move every slot from the buyback on
+    // the wire layout: 145 slots, three more bank bags move every slot from the buyback on
     constexpr uint8_t ForeverInvSlotCount = 145;
     constexpr uint8_t ForeverInvSlotGapFirst = 69;
     constexpr uint8_t ForeverInvSlotGapSize = 3;
@@ -1992,7 +1988,8 @@ namespace
         activeSkillCreate(player, data);
     }
 
-    void activeStatsCreate(Player* player, ByteBuffer& data)
+    // 12.x carries the melee hit chance taken behind the sturdiness, a value without a bit in the server layout
+    void activeStatsCreate(Player* player, ByteBuffer& data, bool withHitChanceTaken = false)
     {
         data << player->getField<float>(PlayerField::Expertise);
         data << player->getField<float>(PlayerField::OffhandExpertise);
@@ -2013,6 +2010,8 @@ namespace
         data << float(0.0f);                                                // speed
         data << float(0.0f);                                                // avoidance
         data << float(0.0f);                                                // sturdiness
+        if (withHitChanceTaken)
+            data << float(0.0f);                                            // melee hit chance taken modifier
         data << int32_t(0);                                                 // versatility
         data << float(0.0f);                                                // versatility bonus
         data << player->getField<float>(PlayerField::PvpPowerDamage);
@@ -2066,8 +2065,7 @@ namespace
         data.writeBits(1, 24);
         data.flushBits();
         data << uint64_t(0) << uint8_t(0) << uint64_t(0) << uint8_t(0) << uint8_t(0);
-        if (isForever())
-            data << WoWGuid128();                                           // 1.60 guid without a name
+        data << WoWGuid128();                                               // player
     }
 
     // the level link info: target and level
@@ -2118,16 +2116,8 @@ namespace
         ByteBuffer& data = ctx.data;
         const bool forever = isForever();
 
-        if (forever)
-        {
-            for (uint8_t i = 0; i < ForeverInvSlotCount; ++i)
-                ctx.guid(activeForeverInvSlot(player, i));
-        }
-        else
-        {
-            for (uint8_t i = 0; i < InvSlotCount; ++i)
-                ctx.guid(activeInvSlot(player, i));
-        }
+        for (uint8_t i = 0; i < ForeverInvSlotCount; ++i)
+            ctx.guid(activeForeverInvSlot(player, i));
         ctx.guid(player->getFarsightGuid());
         ctx.guid(player->getField<uint64_t>(PlayerField::SummonedBattlePetGuid));
         data << uint32_t(KnownTitleCount);
@@ -2140,7 +2130,7 @@ namespace
         data << int32_t(player->getField<uint32_t>(PlayerField::CharacterPoints1));
         data << int32_t(player->getField<uint32_t>(PlayerField::MaxTalentTiers));
         data << uint32_t(player->getTrackCreature());
-        activeStatsCreate(player, data);
+        activeStatsCreate(player, data, !forever);
         activeBitVectorsCreate(player, data);
         data << uint32_t(0);                                                // character data elements
         data << uint32_t(0);                                                // account data elements
@@ -2178,6 +2168,8 @@ namespace
         data << uint8_t(player->getEnabledActionBars());
         data << uint8_t(player->getField<uint8_t>(PlayerField::PlayerFieldBytesMaxPvpRank));
         data << uint8_t(0);                                                 // respecs
+        if (!forever)
+            data << int32_t(0);                                             // ammo
         data << uint32_t(player->getField<uint32_t>(PlayerField::FieldPvpMedals));
         if (forever)
             data << uint32_t(0);                                            // 1.60 value without a name
@@ -2190,8 +2182,7 @@ namespace
 
         data << player->getField<uint16_t>(PlayerField::FieldKillsKillsToday);
         data << player->getField<uint16_t>(PlayerField::FieldKillsKillsYesterday);
-        if (forever)
-            data << float(0.0f);                                            // 1.60 value without a name
+        data << float(0.0f);                                                // health regen
         data << player->getField<uint32_t>(PlayerField::FieldLifetimeHonorableKills);
         data << int32_t(player->getWatchedFaction());
 
@@ -2207,14 +2198,12 @@ namespace
         for (uint8_t i = 0; i < 4; ++i)
             data << player->getField<uint32_t>(PlayerField::NoReagentCost, i);
 
-        // 1.60 has no pet spell power
-        if (!forever)
-            data << int32_t(player->getField<uint32_t>(PlayerField::PetSpellPower));
-
         for (uint8_t i = 0; i < 2; ++i)
             data << int32_t(player->getProfessionSkillLine(i));
 
         data << player->getField<float>(PlayerField::UiHitMod);
+        if (!forever)
+            data << float(0.0f) << float(0.0f);                             // ui offhand hit modifier, ui ranged hit modifier
         data << player->getField<float>(PlayerField::UiHitSpellMod);
         if (forever)
             data << float(0.0f) << float(0.0f);                             // two 1.60 values without a name
@@ -2267,8 +2256,7 @@ namespace
         activeDungeonScoreCreate(data);
         activeTraitConfigsCreate(player, data);                             // trait configs
         data << uint32_t(player->getField<uint32_t>(PlayerField::ActiveCombatTraitConfigId));
-        if (forever)
-            data << uint8_t(0);                                             // 1.60 value without a name
+        data << uint8_t(0);                                                 // lfg roles
         data << uint32_t(0);                                                // crafting orders
         data << uint32_t(0);                                                // personal crafting order counts
         data << uint32_t(0);                                                // npc crafting orders
@@ -2276,8 +2264,7 @@ namespace
         data << uint32_t(0);                                                // weekly spell uses
         activeItemUpgradeCreate(data);
         data << uint64_t(0);                                                // loot history instance
-        if (forever)
-            data << uint8_t(0);                                             // stable slots
+        data << uint8_t(0);                                                 // stable slots
         data << uint32_t(0);                                                // tracked collectable sources
         data << uint8_t(0);                                                 // required mount capability flags
         writeMapFieldCreate(data);                                          // delve data
@@ -2297,12 +2284,11 @@ namespace
         data.writeBit(false);                                               // has a perks program pending reward
         data.writeBits(0, 1);                                               // has a quest session
         data.writeBits(0, 1);                                               // has a pet stable
-        data.writeBits(0, forever ? 4u : 3u);                               // character bank tab settings
-        data.writeBits(0, 3);                                               // account bank tab settings
+        data.writeBits(0, 4);                                               // character bank tab settings
+        data.writeBits(0, 4);                                               // account bank tab settings
         data.writeBits(0, 1);                                               // has walk in data
         data.writeBits(0, 1);                                               // has challenge mode data
-        if (forever)
-            data.writeBits(0, 1);                                           // 1.60 bit without a name
+        data.writeBits(0, 1);                                               // has a shard transfer
         data.flushBits();
     }
 
@@ -2330,9 +2316,8 @@ namespace
             if (changed.changed(single.field))
                 mask.set(single.bit);
 
-        // 1.60 has no pet spell power
-        if (isForever())
-            mask.clear(116);
+        // the pet spell power left the player fields
+        mask.clear(116);
 
         // 1.60: the talents are trait configs
         if (isForever())
@@ -2415,6 +2400,17 @@ namespace
         { 0, 31 }, { 32, 69 }, { 70, 101 }, { 102, 133 }, { 134, 165 }, { 166, 169 }, { 170, 315 }, { 316, 318 }, { 319, 347 },
         { 348, 354 }, { 355, 379 }, { 380, 412 }, { 413, 417 }, { 418, 420 }, { 421, 426 }, { 427, 444 }
     };
+    // 12.x: one field more behind 86 than 1.60, the challenge mode data moves into the outfit block
+    constexpr MaskRun ActivePlayerWireRunsMidnight[] =
+    {
+        { 86, 0 }, { 100, 1 }, { 101, 2 }, { 102, 0 }, { 106, 1 }, { 109, 2 }, { 115, 3 }, { 116, NoWireBit }, { 117, 2 }, { 129, 4 },
+        { 133, 5 }, { 134, 0 }, { 148, 4 }, { 155, 5 }, { 159, 6 }, { 162, 7 }, { 232, 8 }, { 268, 11 }, { 397, 48 }
+    };
+    constexpr MaskGroup ActivePlayerWireGroupsMidnight[] =
+    {
+        { 0, 31 }, { 32, 69 }, { 70, 101 }, { 102, 133 }, { 134, 165 }, { 166, 170 }, { 171, 316 }, { 317, 319 }, { 320, 348 },
+        { 349, 355 }, { 356, 380 }, { 381, 413 }, { 414, 418 }, { 419, 421 }, { 422, 427 }, { 428, 445 }
+    };
     constexpr size_t ActivePlayerWireBlocks = 14;
     constexpr size_t ActivePlayerWireLateGroup = 134;
     constexpr size_t ActivePlayerWireOutfitGroup = 166;
@@ -2424,20 +2420,12 @@ namespace
         ByteBuffer& data = ctx.data;
         const bool forever = isForever();
 
-        // the optional bits close the fifth block, 1.60 holds the bank counts in it and has a bit for the outfit block
-        bool lateGroup = mask[134];
-        bool outfitGroup = false;
-        if (forever)
-        {
-            const auto wire = renumberMask<ActivePlayerWireBlocks>(mask, ActivePlayerWireRuns, ActivePlayerWireGroups);
-            writeWireBlocks<ActivePlayerWireBlocks>(data, wire);
-            lateGroup = wireBit<ActivePlayerWireBlocks>(wire, ActivePlayerWireLateGroup);
-            outfitGroup = wireBit<ActivePlayerWireBlocks>(wire, ActivePlayerWireOutfitGroup);
-        }
-        else
-        {
-            mask.writeBlocks(data);
-        }
+        // the optional bits close the fifth block and the outfit block of the wire numbering
+        const auto wire = forever ? renumberMask<ActivePlayerWireBlocks>(mask, ActivePlayerWireRuns, ActivePlayerWireGroups) :
+            renumberMask<ActivePlayerWireBlocks>(mask, ActivePlayerWireRunsMidnight, ActivePlayerWireGroupsMidnight);
+        writeWireBlocks<ActivePlayerWireBlocks>(data, wire);
+        const bool lateGroup = wireBit<ActivePlayerWireBlocks>(wire, ActivePlayerWireLateGroup);
+        const bool outfitGroup = wireBit<ActivePlayerWireBlocks>(wire, ActivePlayerWireOutfitGroup);
 
         if (mask[0])
         {
@@ -2481,11 +2469,11 @@ namespace
         data.flushBits();
         if (mask[32])
         {
-            // the bank tab settings: the size takes three bits, four for the character tabs of 1.60
+            // the bank tab settings: the size takes four bits
             if (mask[48])
-                writeDynamicMask(data, 0, forever ? 4u : 3u);
+                writeDynamicMask(data, 0, 4);
             if (mask[49])
-                writeDynamicMask(data, 0, 3);
+                writeDynamicMask(data, 0, 4);
         }
         data.flushBits();
 
@@ -2837,8 +2825,7 @@ namespace
         data << uint32_t(item->getFlags());
         for (uint8_t i = 0; i < EnchantmentCount; ++i)
             itemEnchantmentCreate(item, i, data);
-        if (forever)
-            data << int32_t(0) << uint32_t(0) << int16_t(0) << uint16_t(0); // 1.60 carries one enchantment more
+        data << int32_t(0) << uint32_t(0) << int16_t(0) << uint16_t(0); // 12.x has one more enchantment slot
         if (ctx.owner())
         {
             data << uint32_t(item->getDurability());
@@ -3046,8 +3033,7 @@ namespace
         for (uint8_t i = 0; i < 4; ++i)
             data << float(gameobject->getParentRotation(i));
         data << int32_t(gameobject->getFactionTemplate());
-        if (isForever())
-            data << int32_t(gameobject->getLevel());                        // 1.60 carries the level twice
+        data << int32_t(isForever() ? gameobject->getLevel() : 0);          // required level, 1.60 carries the level
         data << int8_t(gameobject->getClientState());
         data << int8_t(gameobject->getGoType());
         data << uint8_t(gameobject->getField<uint8_t>(GameObjectField::Bytes1Health));
@@ -3090,16 +3076,9 @@ namespace
         ByteBuffer& data = ctx.data;
         const bool forever = isForever();
 
-        if (forever)
-        {
-            // 1.60: the second level is bit 16, the later bits move up
-            const uint32_t bits = mask.block(0);
-            data.writeBits((bits & 0xFFFFu) | ((bits & ~0xFFFFu) << 1) | (mask[21] ? 1u << 16 : 0u), 28);
-        }
-        else
-        {
-            mask.writeSmall(data);
-        }
+        // the required level is bit 16 of the wire numbering, the later bits move up; 1.60 carries the level in it
+        const uint32_t bits = mask.block(0);
+        data.writeBits((bits & 0xFFFFu) | ((bits & ~0xFFFFu) << 1) | (forever && mask[21] ? 1u << 16 : 0u), 28);
 
         if (mask[0] && mask[1])
             data.writeBits(0, 32);                                          // state world effects

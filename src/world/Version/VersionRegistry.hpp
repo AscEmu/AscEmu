@@ -16,7 +16,6 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <array>
 #include <string>
-#include <vector>
 
 #include <fmt/format.h>
 
@@ -46,23 +45,13 @@ namespace Version
         [[nodiscard]] const OpcodeTable& opcodes(WoW::Expansion expansion) const noexcept;
         [[nodiscard]] const OpcodeTable& opcodes(WoW::ClientProtocol const& protocol) const noexcept { return opcodes(protocol.expansion); }
 
-        /// opcode table of a client build with its own numbering, nullptr when the build uses the table of its expansion
-        [[nodiscard]] const OpcodeTable* buildOpcodes(uint32_t build) const noexcept;
-
         /// struct layouts bound to the server expansion
         [[nodiscard]] const ExpansionLayouts& layouts() const noexcept;
 
     private:
         static constexpr size_t kTableCount = 12;
 
-        struct BuildTable
-        {
-            uint32_t build = 0;
-            OpcodeTable table;
-        };
-
         std::array<OpcodeTable, kTableCount> m_opcodeTables{};
-        std::vector<BuildTable> m_buildTables;
         const ExpansionLayouts* m_layouts = nullptr;
     };
 }
@@ -109,26 +98,5 @@ namespace Version
     [[nodiscard]] inline std::string opcodeNameForHex(uint32_t hex, WoW::ClientProtocol const& protocol)
     {
         return opcodeNameForHex(hex, protocol.expansion);
-    }
-
-    // Lookup helpers for the sockets: inside the server a packet carries the hex of its expansion table, the numbering of a client build ends at the socket
-
-    [[nodiscard]] inline bool hasBuildOpcodes(WoW::ClientProtocol const& protocol) noexcept
-    {
-        return sVersionRegistry.buildOpcodes(protocol.build) != nullptr;
-    }
-
-    /// internal id for a hex value on the wire, MSG_NULL_ACTION when unknown
-    [[nodiscard]] inline uint32_t opcodeIdForWireHex(uint32_t hex, WoW::ClientProtocol const& protocol) noexcept
-    {
-        const OpcodeTable* table = sVersionRegistry.buildOpcodes(protocol.build);
-        return table != nullptr ? table->internalIdFor(hex) : opcodeIdForHex(hex, protocol);
-    }
-
-    /// hex value on the wire for this client, 0 when the opcode does not exist in its build
-    [[nodiscard]] inline uint32_t opcodeWireHexFor(uint32_t internalId, WoW::ClientProtocol const& protocol) noexcept
-    {
-        const OpcodeTable* table = sVersionRegistry.buildOpcodes(protocol.build);
-        return table != nullptr ? table->hexFor(internalId) : opcodeHexFor(internalId, protocol);
     }
 }

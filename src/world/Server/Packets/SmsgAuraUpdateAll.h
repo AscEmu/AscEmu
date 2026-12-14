@@ -81,11 +81,16 @@ namespace AscEmu::Packets
             {
                 // 7.x sends the full update as SMSG_AURA_UPDATE with the update all bit
                 packet.initialize(SMSG_AURA_UPDATE, 16 + aura_updates.size() * 40);
+                // 12.x: the unit and the count as value follow the update all bit, 1.60 keeps the count bits
+                const bool countValue = m_protocol.isMidnight() && !m_protocol.isForever();
                 packet.writeBit(true);
-                packet.writeBits(static_cast<uint32_t>(aura_updates.size()), 9);
+                if (!countValue)
+                    packet.writeBits(static_cast<uint32_t>(aura_updates.size()), 9);
                 packet.flushBits();
                 if (m_protocol.isMidnight())
-                    packet << guid.toGuid128(m_protocol.realmId, m_receiverMapId);   // 12.x: the unit before the auras
+                    packet << guid.toGuid128(m_protocol.realmId, m_receiverMapId);
+                if (countValue)
+                    packet << uint32_t(aura_updates.size());
 
                 for (const auto& auras : aura_updates)
                 {

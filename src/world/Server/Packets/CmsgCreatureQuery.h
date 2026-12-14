@@ -34,9 +34,9 @@ namespace AscEmu::Packets
         {
             entries.clear();
 
-            if (m_protocol.isForever())
+            if (m_protocol.isMidnight())
             {
-                // 1.60: several entries in one query
+                // 12.x: several entries in one query
                 const uint32_t count = packet.readBits(6);
                 packet.resetBitPos();
                 if (packet.remaining() < count * sizeof(uint32_t))

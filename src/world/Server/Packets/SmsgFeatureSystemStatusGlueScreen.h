@@ -69,8 +69,6 @@ namespace AscEmu::Packets
                     packet.writeBit(0);                     // veteran token redeem will kick
                     packet.writeBit(0);                     // world token redeem will kick
                     packet.writeBit(0);                     // expansion preorder in the shop
-                    packet.writeBit(0);                     // kiosk mode
-                    packet.writeBit(0);                     // competitive mode
                     packet.writeBit(0);                     // boost
                     packet.writeBit(0);                     // trial boost
                     packet.writeBit(0);                     // redeem for balance
@@ -95,11 +93,12 @@ namespace AscEmu::Packets
                     packet.writeBit(0);                     // navigation bar
                     packet.writeBit(0);                     // global user generated content mute
                     packet.writeBit(0);                     // account user generated content is risky
+                    packet.writeBit(0);                     // realms cheat button
+                    packet.writeBit(0);                     // has a splash screen game mode
+                    packet.writeBit(0);                     // has a splash screen game mode record
                     packet.flushBits();
                 }
                 packet << uint32_t(300);                // commerce price poll time in seconds
-                if (!forever)
-                    packet << uint32_t(0);              // kiosk session minutes
                 packet << int64_t(0);                   // redeem for balance amount
                 packet << int32_t(10);                  // characters per realm
                 packet << uint32_t(0);                  // live region copy source regions

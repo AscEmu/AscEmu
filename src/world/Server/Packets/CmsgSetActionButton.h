@@ -75,7 +75,17 @@ namespace AscEmu::Packets
             {
                 // 6.x+: action in the low 56 bits, type in the high byte, then the button index
                 uint64_t packed = 0;
-                packet >> packed >> button;
+                packet >> packed;
+                if (m_protocol.isMidnight() && !m_protocol.isForever())
+                {
+                    // 12.x: the index takes two bytes, an index the server does not store is refused
+                    const uint16_t wideButton = packet.read<uint16_t>();
+                    button = wideButton > 0xFF ? 0xFF : static_cast<uint8_t>(wideButton);
+                }
+                else
+                {
+                    packet >> button;
+                }
                 action = static_cast<uint32_t>(packed & 0x00FFFFFFFFFFFFFFULL);
                 type = static_cast<uint32_t>(packed >> 56);
                 misc = 0;

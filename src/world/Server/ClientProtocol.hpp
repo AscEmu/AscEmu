@@ -189,8 +189,6 @@ namespace WoW {
         uint32_t regionId{0};
         uint32_t battlegroupId{0};
         uint32_t realmId{0};
-        // client build, 0 until the connection knows it
-        uint32_t build{0};
 
         [[nodiscard]] Expansion getExpansion() const { return expansion; }
 
@@ -361,12 +359,6 @@ namespace WoW {
             case Build::SHADOWLANDS_BUILD: return Expansion::_Shadowlands;
             case Build::DRAGONFLIGHT_BUILD: return Expansion::_Dragonflight;
             case Build::TWW_BUILD: return Expansion::_TheWarWithin;
-            case Build::MIDNIGHT_BUILD:
-            case 70391:
-            case 70529:
-            case 70575:
-            case 70688:
-            case 70961:
             case 71401: return Expansion::_Midnight;
             case 70862:
             case 71037:

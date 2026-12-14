@@ -61,10 +61,10 @@ namespace AscEmu::Packets
 
                 packet.writeBit(0);                     // deleted
                 packet.writeBits(static_cast<uint32_t>(player_name.length()), 6);
-                if (m_protocol.isForever())
+                if (m_protocol.isMidnight())
                 {
                     packet.writeBits(0, 9);             // surname, not stored
-                    packet.writeBits(0, 9);             // second text of 1.60
+                    packet.writeBits(0, 9);             // second text of 12.x
                 }
                 for (const auto& declinedName : declinedNames)
                     packet.writeBits(static_cast<uint32_t>(declinedName.length()), 7);
