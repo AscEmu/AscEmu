@@ -34,8 +34,19 @@ namespace AscEmu::Packets
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
-            packet >> hair >> hairColor >> facialHairOrPiercing >> skinColor;
-            return true;
+            if (m_protocol.expansion <= WoW::Expansion::_Cata)
+            {
+                packet >> hair >> hairColor >> facialHairOrPiercing >> skinColor;
+                return true;
+            }
+            else if (m_protocol.isMop())
+            {
+                // 5.x: the skin color leads, the facial hair closes
+                packet >> skinColor >> hairColor >> hair >> facialHairOrPiercing;
+                return true;
+            }
+
+            return false;
         }
     };
 }
