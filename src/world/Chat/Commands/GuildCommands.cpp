@@ -132,7 +132,12 @@ bool ChatCommandHandler::HandleGuildJoinCommand(const char* args, WorldSession* 
             return true;
         }
 
-        guild->addMember(selected_player->getGuid(), 4);
+        if (!guild->addMember(selected_player->getGuid(), 4))
+        {
+            redSystemMessage(m_session, "{} could not join guild '{}'.", selected_player->getName(), guild->getName());
+            return true;
+        }
+
         greenSystemMessage(m_session, "Joined guild '{}'.", guild->getName());
         sGMLog.writefromsession(m_session, "Joined guild '{}'.", guild->getName());
         return true;
@@ -149,7 +154,7 @@ bool ChatCommandHandler::HandleGuildListMembersCommand(const char* /*args*/, Wor
     if (selected_player == nullptr)
         return true;
 
-    if (selected_player->getGuild())
+    if (!selected_player->isInGuild())
     {
         redSystemMessage(m_session, "{} not in a guild.", selected_player->getName());
         return true;
@@ -166,7 +171,7 @@ bool ChatCommandHandler::HandleRenameGuildCommand(const char* args, WorldSession
     if (selected_player == nullptr)
         return true;
 
-    if (selected_player->isInGuild())
+    if (!selected_player->isInGuild())
     {
         redSystemMessage(m_session, "{} not in a guild.", selected_player->getName());
         return true;
@@ -195,7 +200,7 @@ bool ChatCommandHandler::HandleGuildRemovePlayerCommand(const char* /*args*/, Wo
     if (selected_player == nullptr)
         return true;
 
-    if (selected_player->getGuild())
+    if (!selected_player->isInGuild())
     {
         redSystemMessage(m_session, "{} not in a guild.", selected_player->getName());
         return true;

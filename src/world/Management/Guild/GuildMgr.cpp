@@ -173,12 +173,15 @@ void GuildMgr::loadGuildDataFromDB()
 
         CharacterDatabase.execute("DELETE gm FROM guild_members gm LEFT JOIN guilds g ON gm.guildId = g.guildId WHERE g.guildId IS NULL");
 
-        auto result = CharacterDatabase.query("SELECT guildId, playerid, guildRank, publicNote, officerNote FROM guild_members");
-        auto result2 = CharacterDatabase.query("SELECT guid, tab0, tab1, tab2, tab3, tab4, tab5, tab6, tab7, money FROM guild_members_withdraw");
+        // every member with the withdraw row of the same player, a missing row reads as zero
+        constexpr uint8_t withdrawOffset = 5;
+        auto result = CharacterDatabase.query("SELECT gm.guildId, gm.playerid, gm.guildRank, gm.publicNote, gm.officerNote, "
+            "w.guid, w.tab0, w.tab1, w.tab2, w.tab3, w.tab4, w.tab5, w.tab6, w.tab7, w.money "
+            "FROM guild_members gm LEFT JOIN guild_members_withdraw w ON w.guid = gm.playerid");
 
-        if (result == nullptr || result2 == nullptr)
+        if (result == nullptr)
         {
-            sLogger.debug("Loaded 0 guild members. DB table `guild_members` OR `guild_members_withdraw` is empty.");
+            sLogger.debug("Loaded 0 guild members. DB table `guild_members` is empty.");
         }
         else
         {
@@ -187,14 +190,14 @@ void GuildMgr::loadGuildDataFromDB()
             do
             {
                 Field* fields = result->fetch();
-                Field* fields2 = result2->fetch();
+                Field* fields2 = fields + withdrawOffset;
                 uint32_t guildId = fields[0].asUint32();
 
                 if (Guild* guild = getGuildById(guildId))
                     guild->loadMemberFromDB(fields, fields2);
 
                 ++count;
-            } while (result->nextRow() && result2->nextRow());
+            } while (result->nextRow());
 
             sLogger.debug("Loaded {} guild members int {} ms", count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
         }

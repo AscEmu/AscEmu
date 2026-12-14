@@ -1099,7 +1099,7 @@ bool Guild::loadMemberFromDB(Field* fields, Field* fields2)
     auto member = std::make_unique<GuildMember>(m_id, WoWGuid(lowguid, 0, HIGHGUID_TYPE_PLAYER).getRawGuid(), fields[2].asUint8());
     if (!member->loadGuildMembersFromDB(fields, fields2))
     {
-        CharacterDatabase.execute("DELETE FROM guild_members WHERE guildId = %u", lowguid);
+        CharacterDatabase.execute("DELETE FROM guild_members WHERE playerid = %u", lowguid);
         return false;
     }
 
@@ -1412,7 +1412,8 @@ bool Guild::addMember(uint64_t guid, uint8_t rankId)
 
     memberPtr->saveGuildMembersToDB(false);
 
-    CharacterDatabase.execute("INSERT INTO guild_members_withdraw VALUES(%u, 0, 0, 0, 0, 0, 0, 0, 0, 0)", m_id);
+    // the withdraw row belongs to the member, not to the guild
+    CharacterDatabase.execute("REPLACE INTO guild_members_withdraw VALUES(%u, 0, 0, 0, 0, 0, 0, 0, 0, 0)", lowguid);
 
     updateAccountsNumber();
 
@@ -1479,7 +1480,8 @@ void Guild::deleteMember(uint64_t guid, bool isDisbanding, bool /*isKicked*/)
         }
     }
 
-    CharacterDatabase.execute("DELETE FROM guild_members WHERE guildId = %u", lowguid);
+    CharacterDatabase.execute("DELETE FROM guild_members WHERE playerid = %u", lowguid);
+    CharacterDatabase.execute("DELETE FROM guild_members_withdraw WHERE guid = %u", lowguid);
 
     if (!isDisbanding)
         updateAccountsNumber();

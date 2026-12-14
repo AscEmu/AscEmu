@@ -2417,7 +2417,9 @@ Summon* WorldMap::summonCreature(uint32_t entry, LocationVector pos, WDB::Struct
                     } break;
                     default:
                     {
-                        if (properties->Flags & 512) // Mirror Image, Summon Gargoyle
+                        if (properties->ID == 121) // totems of items come without a type
+                            summon = new TotemSummon(guid, properties);
+                        else if (properties->Flags & 512) // Mirror Image, Summon Gargoyle
                             summon = new WildSummon(guid, properties);
                     } break;
                 }
@@ -2432,8 +2434,9 @@ Summon* WorldMap::summonCreature(uint32_t entry, LocationVector pos, WDB::Struct
         summon = new Summon(guid, properties);
     }
 
+    // properties without a matching summon class create nothing
     const auto* cp = sMySQLStore.getCreatureProperties(entry);
-    if (cp == nullptr)
+    if (cp == nullptr || summon == nullptr)
     {
         delete summon;
         return nullptr;
