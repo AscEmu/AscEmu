@@ -85,7 +85,7 @@ CommandTableStorage::CommandTableStorage()
         {"character set gender",          "m", 1, wrap(&ChatCommandHandler::HandleCharSetGenderCommand),        "Changes gender of target. 0=male, 1=female." },
         {"character set itemsrepaired",   "n", 0, wrap(&ChatCommandHandler::HandleCharSetItemsRepairedCommand), "Sets all items repaired for selected player" },
         {"character set level",           "m", 1, wrap(&ChatCommandHandler::HandleCharSetLevelCommand),         "Sets level of selected target to <x>." },
-        {"character set name",            "m", 2, wrap(&ChatCommandHandler::HandleCharSetNameCommand),          "Renames character x to y." },
+        {"character set name",            "m", 2, wrap(&ChatCommandHandler::HandleCharSetNameCommand),          "Renames character x to y; Forever: x1 x2 to y1 y2." },
         {"character set phase",           "m", 1, wrap(&ChatCommandHandler::HandleCharSetPhaseCommand),         "Sets phase of selected player" },
         {"character set speed",           "m", 1, wrap(&ChatCommandHandler::HandleCharSetSpeedCommand),         "Sets speed of the selected target to <x>." },
         {"character set standing",        "m", 2, wrap(&ChatCommandHandler::HandleCharSetStandingCommand),      "Sets standing of faction x to y." },

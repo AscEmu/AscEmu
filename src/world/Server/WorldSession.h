@@ -309,7 +309,7 @@ public:
         //////////////////////////////////////////////////////////////////////////////////////////
         // AuctionHandler.cpp
         void handleAuctionHelloOpcode(WorldPacket& recvPacket);
-        void handleAuctionHelloRequestOpcode(WorldPacket& recvPacket);      //Mop
+        void handleAuctionHelloRequestOpcode(WorldPacket& recvPacket); // Mop
         void handleAuctionListItems(WorldPacket& recvPacket);
         void handleAuctionListBidderItems(WorldPacket& recvPacket);
         void handleAuctionSellItem(WorldPacket& recvPacket);
@@ -345,24 +345,24 @@ public:
         //////////////////////////////////////////////////////////////////////////////////////////
         // CalendarHandler.cpp
         // \todo handle it
-        void handleCalendarGetCalendar(WorldPacket& /*recvPacket*/);    //> TBC
-        void handleCalendarComplain(WorldPacket& recvPacket);           //> TBC
-        void handleCalendarGetNumPending(WorldPacket& /*recvPacket*/);  //> TBC
-        void handleCalendarAddEvent(WorldPacket& recvPacket);           //> TBC
-        void handleCalendarGetEvent(WorldPacket& recvPacket);           //> TBC
-        void handleCalendarGuildFilter(WorldPacket& recvPacket);        //> TBC
-        void handleCalendarArenaTeam(WorldPacket& recvPacket);          //> TBC
-        void handleCalendarUpdateEvent(WorldPacket& recvPacket);        //> TBC
-        void handleCalendarRemoveEvent(WorldPacket& recvPacket);        //> TBC
-        void handleCalendarCopyEvent(WorldPacket& recvPacket);          //> TBC
-        void handleCalendarEventInvite(WorldPacket& recvPacket);        //> TBC
-        void handleCalendarEventRsvp(WorldPacket& recvPacket);          //> TBC
-        void handleCalendarEventRemoveInvite(WorldPacket& recvPacket);  //> TBC
-        void handleCalendarEventStatus(WorldPacket& recvPacket);        //> TBC
+        void handleCalendarGetCalendar(WorldPacket& /*recvPacket*/);        //> TBC
+        void handleCalendarComplain(WorldPacket& recvPacket);               //> TBC
+        void handleCalendarGetNumPending(WorldPacket& /*recvPacket*/);      //> TBC
+        void handleCalendarAddEvent(WorldPacket& recvPacket);               //> TBC
+        void handleCalendarGetEvent(WorldPacket& recvPacket);               //> TBC
+        void handleCalendarGuildFilter(WorldPacket& recvPacket);            //> TBC
+        void handleCalendarArenaTeam(WorldPacket& recvPacket);              //> TBC
+        void handleCalendarUpdateEvent(WorldPacket& recvPacket);            //> TBC
+        void handleCalendarRemoveEvent(WorldPacket& recvPacket);            //> TBC
+        void handleCalendarCopyEvent(WorldPacket& recvPacket);              //> TBC
+        void handleCalendarEventInvite(WorldPacket& recvPacket);            //> TBC
+        void handleCalendarEventRsvp(WorldPacket& recvPacket);              //> TBC
+        void handleCalendarEventRemoveInvite(WorldPacket& recvPacket);      //> TBC
+        void handleCalendarEventStatus(WorldPacket& recvPacket);            //> TBC
         void handleCalendarEventModeratorStatus(WorldPacket& recvPacket);   //> TBC
-        void handleCalendarEventSignup(WorldPacket& recvPacket);        //> TBC
-        void handleCalendarEventInviteNotes(WorldPacket& recvPacket);   //> TBC
-        void handleSetSavedInstanceExtend(WorldPacket& recvPacket);     //> TBC
+        void handleCalendarEventSignup(WorldPacket& recvPacket);            //> TBC
+        void handleCalendarEventInviteNotes(WorldPacket& recvPacket);       //> TBC
+        void handleSetSavedInstanceExtend(WorldPacket& recvPacket);         //> TBC
 
 public:
         void sendCalendarRaidLockout(InstanceSaved const* save, bool add);  //> TBC
@@ -417,11 +417,11 @@ protected:
         void handleSetForeverExperiencePresetOpcode(WorldPacket& recvPacket);       // Forever
         void handleSelectForeverExperiencePresetOpcode(WorldPacket& recvPacket);    // Forever
         void handleGetLastCatalogFetchOpcode(WorldPacket& /*recvPacket*/);          // Forever
-        void handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket); // declined names (Cyrillic client)
+        void handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket);           // declined names (Cyrillic client)
         void handleCharEnumOpcode(WorldPacket& /*recvPacket*/);
 
-        void handleCharFactionOrRaceChange(WorldPacket& recvPacket);    //> TBC
-        void handleCharCustomizeLooksOpcode(WorldPacket& recvPacket);   //> TBC
+        void handleCharFactionOrRaceChange(WorldPacket& recvPacket); //> TBC
+        void handleCharCustomizeLooksOpcode(WorldPacket& recvPacket); //> TBC
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // ChatHandler.cpp
@@ -446,8 +446,8 @@ protected:
         // DuelHandler.cpp
         void handleDuelAccepted(WorldPacket& /*recvPacket*/);
         void handleDuelCancelled(WorldPacket& /*recvPacket*/);
-        void handleDuelProposed(WorldPacket& recvPacket);       //>= Mop
-        void handleDuelResponse(WorldPacket& recvPacket);       //>= Mop
+        void handleDuelProposed(WorldPacket& recvPacket); //>= Mop
+        void handleDuelResponse(WorldPacket& recvPacket); //>= Mop
 
     private:
         void performDuelAccept();
@@ -504,7 +504,7 @@ protected:
         void handleGuildQuery(WorldPacket& recvPacket);
         void handleInviteToGuild(WorldPacket& recvPacket);
 
-        void handleGuildInfo(WorldPacket& /*recvPacket*/);          //< Cata
+        void handleGuildInfo(WorldPacket& /*recvPacket*/); //< Cata
 
         void handleSaveGuildEmblem(WorldPacket& recvPacket);
         void handleGuildAccept(WorldPacket& /*recvPacket*/);
@@ -540,10 +540,10 @@ protected:
 
         //\brief this was two seperated opcodes on versions < Cata.
         //       now it is one since cata.
-        void handleGuildSetPublicNote(WorldPacket& recvPacket);     //<Cata
-        void handleGuildSetOfficerNote(WorldPacket& recvPacket);    //<Cata
+        void handleGuildSetPublicNote(WorldPacket& recvPacket); //<Cata
+        void handleGuildSetOfficerNote(WorldPacket& recvPacket); //<Cata
 
-        void handleGuildSetNoteOpcode(WorldPacket& recvPacket);     //>=Cata
+        void handleGuildSetNoteOpcode(WorldPacket& recvPacket); //>=Cata
 
         //\brief this was an empty opcodes on versions < Cata.
         //       now it has some content since cata.
@@ -552,7 +552,7 @@ protected:
         //\brief this was an MSG opcode on versions < Cata.
         //       now it is split into CMSG and SMSG packets since cata.
         void handleGuildBankQueryText(WorldPacket& recvPacket);
-        void handleQueryGuildBankTabText(WorldPacket& recvPacket);  //>=Cata
+        void handleQueryGuildBankTabText(WorldPacket& recvPacket); //>=Cata
 
         void handleCharterShowSignatures(WorldPacket& recvPacket);
         void handleCharterOffer(WorldPacket& recvPacket);
@@ -594,24 +594,24 @@ protected:
         void sendSellItem(uint64_t vendorguid, uint64_t itemid, uint8_t error);
 
         // Void Storage
-        void handleVoidStorageUnlock(WorldPacket& recvData);        //>= Cata
-        void handleVoidStorageQuery(WorldPacket& recvData);         //>= Cata
-        void handleVoidStorageTransfer(WorldPacket& recvData);      //>= Cata
-        void handleVoidSwapItem(WorldPacket& recvData);             //>= Cata
-        void sendVoidStorageTransferResult(uint8_t result);         //>= Cata
+        void handleVoidStorageUnlock(WorldPacket& recvData); //>= Cata
+        void handleVoidStorageQuery(WorldPacket& recvData); //>= Cata
+        void handleVoidStorageTransfer(WorldPacket& recvData); //>= Cata
+        void handleVoidSwapItem(WorldPacket& recvData); //>= Cata
+        void sendVoidStorageTransferResult(uint8_t result); //>= Cata
 
         // Transmogrification
-        void handleTransmogrifyItems(WorldPacket& recvData);        //>= Cata
+        void handleTransmogrifyItems(WorldPacket& recvData); //>= Cata
 
         // Reforge
-        void handleReforgeItemOpcode(WorldPacket& recvData);        //>= Cata
-        void sendReforgeResult(bool success);                       //>= Cata
+        void handleReforgeItemOpcode(WorldPacket& recvData); //>= Cata
+        void sendReforgeResult(bool success); //>= Cata
 
-        void sendRefundInfo(uint64_t guid);                             //>= WotLK
+        void sendRefundInfo(uint64_t guid); //>= WotLK
 
     protected:
-        void handleItemRefundInfoOpcode(WorldPacket& recvPacket);       //>= WotLK
-        void handleItemRefundRequestOpcode(WorldPacket& recvPacket);    //>= WotLK
+        void handleItemRefundInfoOpcode(WorldPacket& recvPacket); //>= WotLK
+        void handleItemRefundRequestOpcode(WorldPacket& recvPacket); //>= WotLK
 
         void handleUseItemOpcode(WorldPacket& recvPacket);
         void handleSwapItemOpcode(WorldPacket& recvPacket);
@@ -633,12 +633,12 @@ protected:
         void handleAutoStoreBankItemOpcode(WorldPacket& recvPacket);
         void handleCancelTemporaryEnchantmentOpcode(WorldPacket& recvPacket);
 
-        void handleInsertGemOpcode(WorldPacket& recvPacket);        //> Classic
+        void handleInsertGemOpcode(WorldPacket& recvPacket); //> Classic
 
         void handleWrapItemOpcode(WorldPacket& recvPacket);
-        void handleEquipmentSetUse(WorldPacket& recvPacket);        //> TBC
-        void handleEquipmentSetSave(WorldPacket& recvPacket);       //> TBC
-        void handleEquipmentSetDelete(WorldPacket& recvPacket);     //> TBC
+        void handleEquipmentSetUse(WorldPacket& recvPacket); //> TBC
+        void handleEquipmentSetSave(WorldPacket& recvPacket); //> TBC
+        void handleEquipmentSetDelete(WorldPacket& recvPacket); //> TBC
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // LfgHandler.cpp
@@ -659,19 +659,19 @@ protected:
 
     protected:
         void handleLfgSetCommentOpcode(WorldPacket& recvPacket);
-        void handleLfgLockInfoOpcode(WorldPacket& recvPacket);      //>= Cata
+        void handleLfgLockInfoOpcode(WorldPacket& recvPacket); //>= Cata
 
-        void handleLfgJoinOpcode(WorldPacket& recvPacket);          //> TBC
-        void handleLfgLeaveOpcode(WorldPacket& recvPacket);         //> TBC
-        void handleLfgSearchOpcode(WorldPacket& recvPacket);        //> TBC
-        void handleLfgSearchLeaveOpcode(WorldPacket& recvPacket);   //> TBC
+        void handleLfgJoinOpcode(WorldPacket& recvPacket); //> TBC
+        void handleLfgLeaveOpcode(WorldPacket& recvPacket); //> TBC
+        void handleLfgSearchOpcode(WorldPacket& recvPacket); //> TBC
+        void handleLfgSearchLeaveOpcode(WorldPacket& recvPacket); //> TBC
         void handleLfgProposalResultOpcode(WorldPacket& recvPacket); //> TBC
-        void handleLfgSetRolesOpcode(WorldPacket& recvPacket);      //> TBC
-        void handleLfgSetBootVoteOpcode(WorldPacket& recvPacket);   //> TBC
+        void handleLfgSetRolesOpcode(WorldPacket& recvPacket); //> TBC
+        void handleLfgSetBootVoteOpcode(WorldPacket& recvPacket); //> TBC
         void handleLfgPlayerLockInfoRequestOpcode(WorldPacket& recvPacket); //> TBC
-        void handleLfgTeleportOpcode(WorldPacket& recvPacket);      //> TBC
+        void handleLfgTeleportOpcode(WorldPacket& recvPacket); //> TBC
         void handleLfgPartyLockInfoRequestOpcode(WorldPacket& recvPacket); //> TBC
-        void handleLfgGetStatusOpcode(WorldPacket& recvPacket);      //>= WotLK
+        void handleLfgGetStatusOpcode(WorldPacket& recvPacket); //>= WotLK
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // MeetingStoneHandler.cpp
@@ -732,7 +732,7 @@ protected:
     public:
         void sendAccountDataTimes(uint32_t mask);
         void sendMOTD();
-        void sendClientCacheVersion(uint32_t version);    //> TBC
+        void sendClientCacheVersion(uint32_t version); //> TBC
 
     protected:
         void handleStandStateChangeOpcode(WorldPacket& recvPacket);
@@ -747,8 +747,8 @@ protected:
         void handlePlayedTimeOpcode(WorldPacket& recvPacket);
         void handleSetActionButtonOpcode(WorldPacket& recvPacket);
         void handleSetWatchedFactionIndexOpcode(WorldPacket& recvPacket);
-        void handleRequestForcedReactions(WorldPacket& recvPacket);   //Mop
-        void handleRequestConquestFormulaConstants(WorldPacket& recvPacket);  //Mop
+        void handleRequestForcedReactions(WorldPacket& recvPacket); // Mop
+        void handleRequestConquestFormulaConstants(WorldPacket& recvPacket); // Mop
         void handleRandomRollOpcode(WorldPacket& recvPacket);
         void handleRealmSplitOpcode(WorldPacket& recvPacket);
         void handleSetTaxiBenchmarkOpcode(WorldPacket& recvPacket);
@@ -757,7 +757,7 @@ protected:
         void handleDungeonDifficultyOpcode(WorldPacket& recvPacket);
         void handleRaidDifficultyOpcode(WorldPacket& recvPacket);
         void handleInstanceLockResponse(WorldPacket& recvPacket);
-        void handleViolenceLevel(WorldPacket& recvPacket);                  //>= Cata
+        void handleViolenceLevel(WorldPacket& recvPacket); //>= Cata
         void handleSetAutoLootPassOpcode(WorldPacket& recvPacket);
         void handleSetActionBarTogglesOpcode(WorldPacket& recvPacket);
         void handleLootRollOpcode(WorldPacket& recvPacket);
@@ -774,9 +774,9 @@ protected:
         void handleRequestAccountData(WorldPacket& recvPacket);
         void handleBugOpcode(WorldPacket& recvPacket);
 
-        void handleSuggestionOpcode(WorldPacket& recvPacket);               //>= Cata
-        void handleReturnToGraveyardOpcode(WorldPacket& /*recvPacket*/);    //>= Cata
-        void handleLogDisconnectOpcode(WorldPacket& recvPacket);            //>= Cata
+        void handleSuggestionOpcode(WorldPacket& recvPacket); //>= Cata
+        void handleReturnToGraveyardOpcode(WorldPacket& /*recvPacket*/); //>= Cata
+        void handleLogDisconnectOpcode(WorldPacket& recvPacket); //>= Cata
 
         void handleCompleteCinematic(WorldPacket& /*recvPacket*/);
         void handleNextCinematic(WorldPacket& /*recvPacket*/);
@@ -786,23 +786,23 @@ protected:
         void handlePlayerLogoutOpcode(WorldPacket& /*recvPacket*/);
         void handleCorpseReclaimOpcode(WorldPacket& recvPacket);
 
-        void handleLoadScreenOpcode(WorldPacket& recvPacket);               //>= Cata
-        void handleUITimeRequestOpcode(WorldPacket& /*recvPacket*/);        //>= Cata
-        void handleGetUndeleteCooldownStatusOpcode(WorldPacket& /*recvPacket*/);    //>= WoD
+        void handleLoadScreenOpcode(WorldPacket& recvPacket); //>= Cata
+        void handleUITimeRequestOpcode(WorldPacket& /*recvPacket*/); //>= Cata
+        void handleGetUndeleteCooldownStatusOpcode(WorldPacket& /*recvPacket*/); //>= WoD
         void handleNoResponseOpcode(WorldPacket& /*recvPacket*/);
-        void handleQueryCountdownTimerOpcode(WorldPacket& recvPacket);     //>= WoD
-        void handleServerTimeOffsetRequestOpcode(WorldPacket& /*recvPacket*/);  //>= Dragonflight
-        void handleSocialContractRequestOpcode(WorldPacket& /*recvPacket*/);    //>= Dragonflight
-        void handleBattlenetRequestOpcode(WorldPacket& recvPacket);             //>= TheWarWithin
-        void handleRequestLatestSplashScreenOpcode(WorldPacket& /*recvPacket*/);   //>= Shadowlands
-        void handleGetGarrisonInfoOpcode(WorldPacket& /*recvPacket*/);          //>= Legion
-        void handleAdventureJournalUpdateSuggestionsOpcode(WorldPacket& recvPacket);   //>= Shadowlands
+        void handleQueryCountdownTimerOpcode(WorldPacket& recvPacket); //>= WoD
+        void handleServerTimeOffsetRequestOpcode(WorldPacket& /*recvPacket*/); //>= Dragonflight
+        void handleSocialContractRequestOpcode(WorldPacket& /*recvPacket*/); //>= Dragonflight
+        void handleBattlenetRequestOpcode(WorldPacket& recvPacket); //>= TheWarWithin
+        void handleRequestLatestSplashScreenOpcode(WorldPacket& /*recvPacket*/); //>= Shadowlands
+        void handleGetGarrisonInfoOpcode(WorldPacket& /*recvPacket*/); //>= Legion
+        void handleAdventureJournalUpdateSuggestionsOpcode(WorldPacket& recvPacket); //>= Shadowlands
         void handleTimeSyncRespOpcode(WorldPacket& recvPacket);
-        void handleObjectUpdateFailedOpcode(WorldPacket& recvPacket);       //>= Cata
-        void handleRequestCemeteryListOpcode(WorldPacket& /*recvPacket*/);  //>= Cata
+        void handleObjectUpdateFailedOpcode(WorldPacket& recvPacket); //>= Cata
+        void handleRequestCemeteryListOpcode(WorldPacket& /*recvPacket*/); //>= Cata
 
-        void handleRemoveGlyph(WorldPacket& recvPacket);                    //> TBC
-        void handleBarberShopResult(WorldPacket& recvPacket);               //> TBC
+        void handleRemoveGlyph(WorldPacket& recvPacket); //> TBC
+        void handleBarberShopResult(WorldPacket& recvPacket); //> TBC
         void handleRepopRequestOpcode(WorldPacket& /*recvPacket*/);
         void handleWhoIsOpcode(WorldPacket& recvPacket);
         void handleAmmoSetOpcode(WorldPacket& recvPacket);
@@ -811,42 +811,42 @@ protected:
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // HotfixHandler.cpp
-        void handleRequestHotfix(WorldPacket& recvPacket);                  //>= Cata
-        void sendItemDb2Reply(uint32_t entry);                              //>= Cata
+        void handleRequestHotfix(WorldPacket& recvPacket); //>= Cata
+        void sendItemDb2Reply(uint32_t entry); //>= Cata
         void writeItemRecordLegion(uint32_t entry, ByteBuffer& record);
         void writeItemSparseRecordLegion(uint32_t entry, ByteBuffer& record);
         void writeItemRecordTheWarWithin(uint32_t entry, ByteBuffer& record, bool midnightLayout);
         void writeItemSparseRecordTheWarWithin(uint32_t entry, ByteBuffer& record, bool midnightLayout);
         void writeBroadcastTextRecordTheWarWithin(uint32_t entry, ByteBuffer& record);
-        void sendItemSparseDb2Reply(uint32_t entry);                        //>= Cata
-        void sendBroadcastDb2Reply(uint32_t entry);                         //>= Mop
+        void sendItemSparseDb2Reply(uint32_t entry); //>= Cata
+        void sendBroadcastDb2Reply(uint32_t entry); //>= Mop
 
     // \todo move to seperated file
     private:
-        bool isAddonMessageFiltered;                                        //>= Cata
-        std::vector<std::string> mRegisteredAddonPrefixesVector;            //>= Cata
-        typedef std::list<AddonEntry> AddonsList;                           //>= Cata
-        AddonsList m_addonList;                                             //>= Cata
+        bool isAddonMessageFiltered; //>= Cata
+        std::vector<std::string> mRegisteredAddonPrefixesVector; //>= Cata
+        typedef std::list<AddonEntry> AddonsList; //>= Cata
+        AddonsList m_addonList; //>= Cata
 
     public:
-        bool isAddonRegistered(const std::string& addon_name) const;        //>= Cata
-        void readAddonInfoPacket(ByteBuffer& recvPacket);                   //>= Cata
-        void sendAddonInfo();                                               //>= Cata
+        bool isAddonRegistered(const std::string& addon_name) const; //>= Cata
+        void readAddonInfoPacket(ByteBuffer& recvPacket); //>= Cata
+        void sendAddonInfo(); //>= Cata
 
     protected:
         void handleUnregisterAddonPrefixesOpcode(WorldPacket& /*recvPacket*/);  //>= Cata
-        void handleClearTargetOpcode(WorldPacket& /*recvPacket*/);   //>= Mop
+        void handleClearTargetOpcode(WorldPacket& /*recvPacket*/); //>= Mop
         void handleFarSightOpcode(WorldPacket& recvPacket);
-        void handleAddonRegisteredPrefixesOpcode(WorldPacket& recvPacket);  //>= Cata
-        void handleReportOpcode(WorldPacket& recvPacket);                   //>= Cata
-        void handleReportPlayerOpcode(WorldPacket& recvPacket);             //>= Cata
+        void handleAddonRegisteredPrefixesOpcode(WorldPacket& recvPacket); //>= Cata
+        void handleReportOpcode(WorldPacket& recvPacket); //>= Cata
+        void handleReportPlayerOpcode(WorldPacket& recvPacket); //>= Cata
 
         void HandleMirrorImageOpcode(WorldPacket& recvPacket);
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // MovementHandler.cpp
         void handleSetActiveMoverOpcode(WorldPacket& recvPacket);
-        void handleMoveInitActiveMoverCompleteOpcode(WorldPacket& recvPacket);    //>= Shadowlands
+        void handleMoveInitActiveMoverCompleteOpcode(WorldPacket& recvPacket); //>= Shadowlands
         void handleMoveTimeSkippedOpcode(WorldPacket& recvPacket);
         void updatePlayerMovementVars(uint16_t opcode);
         bool isHackDetectedInMovementData(uint16_t opcode);
@@ -962,17 +962,17 @@ protected:
         void handleQuestgiverCompleteQuestOpcode(WorldPacket& recvPacket);
         void handleQuestlogRemoveQuestOpcode(WorldPacket& recvPacket);
         void handlePushQuestToPartyOpcode(WorldPacket& recvPacket);
-        void handleQuestPOIQueryOpcode(WorldPacket& recvPacket);        //> TBC
-        void handleQuestNpcQueryOpcode(WorldPacket& recvPacket);        //>= Mop
+        void handleQuestPOIQueryOpcode(WorldPacket& recvPacket); //> TBC
+        void handleQuestNpcQueryOpcode(WorldPacket& recvPacket); //>= Mop
 
         //////////////////////////////////////////////////////////////////////////////////////////
         // SkillHandler.cpp
         void handleUnlearnSkillOpcode(WorldPacket& recvPacket);
         void handleLearnTalentOpcode(WorldPacket& recvPacket);
-        void handleTraitsCommitConfigOpcode(WorldPacket& recvPacket);               // Forever
+        void handleTraitsCommitConfigOpcode(WorldPacket& recvPacket); // Forever
         void handleUnlearnTalents(WorldPacket& recvPacket);
         void handleLearnMultipleTalentsOpcode(WorldPacket& recvPacket); //< Cata
-        void handleLearnPreviewTalentsOpcode(WorldPacket& recvPacket);  //>=Cata
+        void handleLearnPreviewTalentsOpcode(WorldPacket& recvPacket); //>=Cata
         void handleSetPrimaryTalentTreeOpcode(WorldPacket& recvPacket); //>=Mop
 
         //////////////////////////////////////////////////////////////////////////////////////////

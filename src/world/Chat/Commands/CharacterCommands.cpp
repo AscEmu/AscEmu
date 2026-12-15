@@ -1460,22 +1460,86 @@ bool ChatCommandHandler::HandleCharSetNameCommand(const char* args, WorldSession
         return false;
 
     constexpr std::size_t maxNameLength = 100;
-
+    std::istringstream iss(std::string{ args });
     std::string current_name;
     std::string new_name_cmd;
 
-    std::istringstream iss(std::string{ args });
+    if (m_session->getClientProtocol().isForever())
+    {
+        std::string current_surname;
+        std::string new_surname_cmd;
+        std::string extraArgument;
+
+        if (!(iss >> current_name >> current_surname >> new_name_cmd >> new_surname_cmd) || (iss >> extraArgument))
+            return false;
+
+        if (current_name.size() > maxNameLength || current_surname.empty() || current_surname.size() > maxNameLength ||
+            new_name_cmd.empty() || new_name_cmd.size() > maxNameLength ||
+            new_surname_cmd.empty() || new_surname_cmd.size() > maxNameLength)
+            return false;
+
+        auto isAlphaAscii = [](unsigned char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
+        };
+
+        if (!std::all_of(new_name_cmd.begin(), new_name_cmd.end(), isAlphaAscii) ||
+            !std::all_of(new_surname_cmd.begin(), new_surname_cmd.end(), isAlphaAscii))
+        {
+            redSystemMessage(m_session, "Name and surname may only contain letters.");
+            return true;
+        }
+
+        std::string new_name = new_name_cmd;
+        std::string new_surname = new_surname_cmd;
+        AscEmu::Util::Strings::capitalize(new_name);
+        AscEmu::Util::Strings::capitalize(new_surname);
+
+        const auto pi = sObjectMgr.getCachedCharacterInfoByNameAndSurname(current_name, current_surname);
+        if (pi == nullptr)
+        {
+            redSystemMessage(m_session, "Player not found with this name and surname.");
+            return true;
+        }
+
+        const auto existingCharacter = sObjectMgr.getCachedCharacterInfoByNameAndSurname(new_name, new_surname);
+        if (existingCharacter != nullptr && existingCharacter != pi)
+        {
+            redSystemMessage(m_session, "Name '{} {}' is already in use.", new_name, new_surname);
+            return true;
+        }
+
+        sObjectMgr.updateCachedCharacterInfoNameAndSurname(pi, new_name, new_surname);
+
+        Player* plr = sObjectMgr.getPlayer(pi->guid);
+        if (plr != nullptr)
+        {
+            plr->setName(new_name);
+            plr->setSurname(new_surname);
+            blueSystemMessage(plr->getSession(), "{} changed your name to '{} {}'.", m_session->GetPlayer()->getName(), new_name, new_surname);
+            plr->saveToDB(false);
+        }
+        else
+        {
+            CharacterDatabase.execute("UPDATE characters SET name = '%s', surname = '%s' WHERE guid = %u", CharacterDatabase.escapeString(new_name).c_str(),
+                CharacterDatabase.escapeString(new_surname).c_str(), pi->guid);
+        }
+
+        greenSystemMessage(m_session, "Changed name of '{}' to '{} {}'.", current_name + " " + current_surname, new_name, new_surname);
+        sGMLog.writefromsession(m_session, "Renamed character {} {} (GUID: {}) to {} {}.", current_name, current_surname, pi->guid, new_name, new_surname);
+        sPlrLog.writefromsession(m_session, "GM renamed character {} {} (GUID: {}) to {} {}.", current_name, current_surname, pi->guid, new_name, new_surname);
+        return true;
+    }
 
     if (!(iss >> current_name >> new_name_cmd))
         return false;
 
-    if (current_name.empty() || current_name.size() > maxNameLength ||
-        new_name_cmd.empty() || new_name_cmd.size() > maxNameLength)
+    if (current_name.empty() || current_name.size() > maxNameLength || new_name_cmd.empty() || new_name_cmd.size() > maxNameLength)
     {
         return false;
     }
 
-    auto isAlphaAscii = [](unsigned char c) {
+    auto isAlphaAscii = [](unsigned char c)
+    {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
     };
 
