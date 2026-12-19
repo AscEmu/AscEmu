@@ -152,7 +152,7 @@ public:
         bool requireGmForCommands;
         bool saveExtendedCharData;
         std::string dataDir;
-        uint32_t clientVersion; // Realm1.ClientVersion, expansion id (1 = Vanilla ... 12 = Midnight, 100 = Forever)
+        uint32_t clientVersion; // Expansion.ClientVersion, expansion id (1 = Vanilla ... 12 = Midnight, 100 = Forever)
     } server;
 
     // realm id inside the guids of the clients
