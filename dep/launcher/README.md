@@ -21,10 +21,10 @@ The launcher does not store or search for a World of Warcraft path. It always us
 
 The launcher serves two clients and themes itself after the one it finds:
 
-- **Forever** (`wowf`, version 1.60.1): builds **69893-71346**; 71346 is the live client of 2026-12-08.
+- **Forever** (`wowf`, version 1.60.1): builds **69893-72000**; 71542 is the live client of 2026-12-19.
 - **Midnight** (`wow`, version 12.x): builds **70000-72000**.
 
-The runtime region-key patch was verified on Forever with the beta builds 69893-70205 and the live clients 70959, 71037 and 71139; a run with 71346 and the Midnight client is still open.
+The runtime region-key patch was verified on Forever with the beta builds 69893-70205 and the live clients 70959, 71037 and 71139; a run with 71346, 71542 and the Midnight client is still open.
 
 For a supported build the launcher:
 

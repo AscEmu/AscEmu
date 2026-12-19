@@ -14,7 +14,7 @@ namespace AscEmu::Launcher
 {
     // Forever 1.60.1
     inline constexpr uint32_t ForeverMinBuild = 69893;
-    inline constexpr uint32_t ForeverMaxBuild = 71346;
+    inline constexpr uint32_t ForeverMaxBuild = 72000;
 
     // Midnight 12.x
     inline constexpr uint32_t MidnightMinBuild = 70000;
