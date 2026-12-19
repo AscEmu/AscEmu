@@ -1,6 +1,6 @@
 ################################################################################
 # AscEmu World Configuration File
-# Last edited: 10/21/2026
+# Last edited: 12/19/2026
 ################################################################################
 
 ################################################################################
@@ -84,40 +84,51 @@
 #
 #    TimeZone:
 #        The location of the server.
-#        0 = Korean          10 = French       21 = CN5
-#        1 = Development     11 = Spanish      22 = CN6
-#        2 = United States   12 = Russian      23 = CN7
-#        3 = Oceanic         13 = Tournament   24 = CN8
-#        4 = Latin America   14 = Taiwan       25 = Tournament
-#        5 = Tournament      15 = Tournament   26 = Test Server
-#        6 = Korean          16 = China        27 = Tournament
-#        8 = English         17 = CN1          28 = QA Server
-#        9 = German          18 = CN2          29 = CN9
-#        10 = French         19 = CN3          30 = TestServer2
-#                            20 = CN4
+#         0 = Korean          10 = French       21 = CN5
+#         1 = Development     11 = Spanish      22 = CN6
+#         2 = United States   12 = Russian      23 = CN7
+#         3 = Oceanic         13 = Tournament   24 = CN8
+#         4 = Latin America   14 = Taiwan       25 = Tournament
+#         5 = Tournament      15 = Tournament   26 = Test Server
+#         6 = Korean          16 = China        27 = Tournament
+#         8 = English         17 = CN1          28 = QA Server
+#         9 = German          18 = CN2          29 = CN9
+#        10 = French          19 = CN3          30 = TestServer2
+#                             20 = CN4
 #
 #    Lock:
 #        Locks the realm (0 = open, 1 = locked)
 #        Default: 0
+#
+
+<Realm1 Id          = "1"
+        Name        = "AscEmu"
+        Address     = "127.0.0.1:8129"
+        Icon        = "Normal"
+        TimeZone    = "1"
+        Lock        = "0">
+
+################################################################################
+# Expansion Settings
 #
 #    ClientVersion:
 #        The expansion this world server serves. Decides which version bound
 #        data is loaded from the database at startup. Changing the value
 #        requires a restart.
 #        Default: 3 (WotLK)
-#        1 = 5875 (Vanilla)     2 = 8606 (TBC)      3 = 12340 (WotLK)
-#        4 = 15595 (Cata)       5 = 18414 (Mop)     6 = 21742 (WoD)
-#        7 = 26972 (Legion)     8 = 35662 (BfA)     9 = 45745 (Shadowlands)
-#        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
+#          1 = 5875 (Vanilla)          2 = 8606 (TBC)      3 = 12340 (WotLK)
+#          4 = 15595 (Cata)            5 = 18414 (Mop)     6 = 21742 (WoD)
+#          7 = 26972 (Legion)          8 = 35662 (BfA)     9 = 45745 (Shadowlands)
+#         10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
 #        100 = 71542 (Forever)
+#
+#    DataDir
+#        Set up the data dir for DBC, Maps, VMaps and MMaps.
+#        Default: "" (root directory)
+#
 
-<Realm1 Id            = "1"
-        Name          = "AscEmu"
-        Address       = "127.0.0.1:8129"
-        Icon          = "Normal"
-        TimeZone      = "1"
-        Lock          = "0"
-        ClientVersion = "3">
+<Expansion ClientVersion = "3"
+           DataDir       = "">
 
 ################################################################################
 # Listen Config
@@ -345,10 +356,6 @@
 #        armory type services.
 #        Default: 0 (off)
 #
-#    DataDir
-#        Set up the data dir for DBC, Maps, VMaps and MMaps.
-#        Default: "" (root directory)
-#
 
 <Server PlayerLimit          = "100"
         Motd                 = "Welcome to the World of Warcraft!"
@@ -364,8 +371,7 @@
         LimitedNames         = "1"
         UseAccountData       = "0"
         AllowPlayerCommands  = "0"
-        SaveExtendedCharData = "0"
-        DataDir              = "">
+        SaveExtendedCharData = "0">
 
 ################################################################################
 # Player Settings
@@ -516,35 +522,35 @@
 #        Default: 4000
 #
 
-<Player StartingLevel       = "1"
-        LevelCap            = "0"
-        GenLevelCap         = "0"
-        DKStartingTalents   = "0"
-        DKPreReq            = "1"
-        DKLimit             = "1"
-        MaxProfessions      = "2"
-        SkipCinematic       = "0"
-        InstantLogout       = "1"
-        MinDualSpecLevel    = "40"
-        MinTalentResetLevel = "10"
-        ShowAllVendorItems  = "0"
-        InterfactionChat    = "0"
-        InterfactionChannel = "0"
-        InterfactionGroup   = "0"
-        InterfactionGuild   = "0"
-        InterfactionTrade   = "0"
-        InterfactionFriends = "0"
-        InterfactionMail    = "0"
-        InterfactionMisc    = "0"
-        CrossOverCharacters = "0"
-        EnableGoldCap       = "1"
-        StartingGold        = "0"
-        MaximumGold         = "214748"
-        AntiMasterLootNinja = "0"
-        EnablePvPToken      = "0"
-        PvPTokenID          = "0"
-        MaxHonorPointsCurrency   = "4000"
-        MaxJusticePointsCurrency = "4000">
+<Player StartingLevel               = "1"
+        LevelCap                    = "0"
+        GenLevelCap                 = "0"
+        DKStartingTalents           = "0"
+        DKPreReq                    = "1"
+        DKLimit                     = "1"
+        MaxProfessions              = "2"
+        SkipCinematic               = "0"
+        InstantLogout               = "1"
+        MinDualSpecLevel            = "40"
+        MinTalentResetLevel         = "10"
+        ShowAllVendorItems          = "0"
+        InterfactionChat            = "0"
+        InterfactionChannel         = "0"
+        InterfactionGroup           = "0"
+        InterfactionGuild           = "0"
+        InterfactionTrade           = "0"
+        InterfactionFriends         = "0"
+        InterfactionMail            = "0"
+        InterfactionMisc            = "0"
+        CrossOverCharacters         = "0"
+        EnableGoldCap               = "1"
+        StartingGold                = "0"
+        MaximumGold                 = "214748"
+        AntiMasterLootNinja         = "0"
+        EnablePvPToken              = "0"
+        PvPTokenID                  = "0"
+        MaxHonorPointsCurrency      = "4000"
+        MaxJusticePointsCurrency    = "4000">
 
 ################################################################################
 # Guild Settings
@@ -1163,33 +1169,33 @@
 #        Default 100
 #
 
-<Battleground AV_MIN               = "10"
-              AV_MAX               = "40"
-              AB_MIN               = "5"
-              AB_MAX               = "15"
-              WSG_MIN              = "5"
-              WSG_MAX              = "10"
-              EOTS_MIN             = "5"
-              EOTS_MAX             = "15"
-              SOTA_MIN             = "5"
-              SOTA_MAX             = "15"
-              IOC_MIN              = "10"
-              IOC_MAX              = "40"
-              TP_MIN               = "5"
-              TP_MAX               = "10"
-              BFG_MIN              = "8"
-              BFG_MAX              = "15"
-              SM_MIN               = "5"
-              SM_MAX               = "10"
-              TOK_MIN              = "5"
-              TOK_MAX              = "10"
+<Battleground AV_MIN                = "10"
+              AV_MAX                = "40"
+              AB_MIN                = "5"
+              AB_MAX                = "15"
+              WSG_MIN               = "5"
+              WSG_MAX               = "10"
+              EOTS_MIN              = "5"
+              EOTS_MAX              = "15"
+              SOTA_MIN              = "5"
+              SOTA_MAX              = "15"
+              IOC_MIN               = "10"
+              IOC_MAX               = "40"
+              TP_MIN                = "5"
+              TP_MAX                = "10"
+              BFG_MIN               = "8"
+              BFG_MAX               = "15"
+              SM_MIN                = "5"
+              SM_MAX                = "10"
+              TOK_MIN               = "5"
+              TOK_MAX               = "10"
 
-              RBG_FIRST_WIN_HONOR  = "30"
-              RBG_FIRST_WIN_ARENA  = "25"
-              RBG_WIN_HONOR        = "15"
-              RBG_WIN_ARENA        = "0"
-              RBG_LOSE_HONOR       = "5"
-              RBG_LOSE_ARENA       = "0"
+              RBG_FIRST_WIN_HONOR   = "30"
+              RBG_FIRST_WIN_ARENA   = "25"
+              RBG_WIN_HONOR         = "15"
+              RBG_WIN_ARENA         = "0"
+              RBG_LOSE_HONOR        = "5"
+              RBG_LOSE_ARENA        = "0"
               XP_PER_OBJECTIVE_KILL = "100">
 
 ################################################################################
