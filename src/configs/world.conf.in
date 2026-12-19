@@ -100,6 +100,21 @@
 #        Locks the realm (0 = open, 1 = locked)
 #        Default: 0
 #
+
+<Realm1 Id            = "1"
+        Name          = "AscEmu"
+        Address       = "127.0.0.1:8129"
+        Icon          = "Normal"
+        TimeZone      = "1"
+        Lock          = "0">
+
+################################################################################
+# Expansion Settings
+#
+#    DataDir
+#        Set up the data dir for DBC, Maps, VMaps and MMaps.
+#        Default: "" (root directory)
+#
 #    ClientVersion:
 #        The expansion this world server serves. Decides which version bound
 #        data is loaded from the database at startup. Changing the value
@@ -111,13 +126,8 @@
 #        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
 #        100 = 71542 (Forever)
 
-<Realm1 Id            = "1"
-        Name          = "AscEmu"
-        Address       = "127.0.0.1:8129"
-        Icon          = "Normal"
-        TimeZone      = "1"
-        Lock          = "0"
-        ClientVersion = "3">
+<Expansion DataDir       = ""
+           ClientVersion = "3">
 
 ################################################################################
 # Listen Config
@@ -345,10 +355,6 @@
 #        armory type services.
 #        Default: 0 (off)
 #
-#    DataDir
-#        Set up the data dir for DBC, Maps, VMaps and MMaps.
-#        Default: "" (root directory)
-#
 
 <Server PlayerLimit          = "100"
         Motd                 = "Welcome to the World of Warcraft!"
@@ -364,8 +370,7 @@
         LimitedNames         = "1"
         UseAccountData       = "0"
         AllowPlayerCommands  = "0"
-        SaveExtendedCharData = "0"
-        DataDir              = "">
+        SaveExtendedCharData = "0">
 
 ################################################################################
 # Player Settings
