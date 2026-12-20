@@ -1125,6 +1125,16 @@ CREATE TABLE IF NOT EXISTS `tutorials` (
 
 -- data table .tutorials: ~0 rows (ungefähr)
 
+CREATE TABLE IF NOT EXISTS `character_declinedname` (
+  `guid` int unsigned NOT NULL COMMENT 'character guid',
+  `genitive` varchar(60) NOT NULL DEFAULT '',
+  `dative` varchar(60) NOT NULL DEFAULT '',
+  `accusative` varchar(60) NOT NULL DEFAULT '',
+  `instrumental` varchar(60) NOT NULL DEFAULT '',
+  `prepositional` varchar(60) NOT NULL DEFAULT '',
+  PRIMARY KEY (`guid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Character declined names';
+
 /*!40103 SET TIME_ZONE=IFNULL(@OLD_TIME_ZONE, 'system') */;
 /*!40101 SET SQL_MODE=IFNULL(@OLD_SQL_MODE, '') */;
 /*!40014 SET FOREIGN_KEY_CHECKS=IFNULL(@OLD_FOREIGN_KEY_CHECKS, 1) */;

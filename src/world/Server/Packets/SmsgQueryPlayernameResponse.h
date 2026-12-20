@@ -160,7 +160,12 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion >= WoW::Expansion::_WotLK && m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                packet << guid << uint8_t(0) << player_name << uint8_t(0) << race << gender << class_ << uint8_t(0);
+                packet << guid << uint8_t(0) << player_name << uint8_t(0) << race << gender << class_ << uint8_t(hasDeclinedNames);
+                if (hasDeclinedNames)
+                {
+                    for (const auto& declinedName : declinedNames)
+                        packet << declinedName;
+                }
             }
             else if (m_protocol.expansion == WoW::Expansion::_Mop)
             {

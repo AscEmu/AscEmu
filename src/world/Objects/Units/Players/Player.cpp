@@ -2830,9 +2830,27 @@ WDB::Structures::ChrRacesEntry const* Player::getDbcRaceEntry() { return m_dbcRa
 WDB::Structures::ChrClassesEntry const* Player::getDbcClassEntry() { return m_dbcClass; };
 
 utf8_string Player::getName() const { return m_name; }
-void Player::setName(utf8_string name) { m_name = std::move(name); }
+void Player::setName(utf8_string name) { m_name = name; }
 utf8_string Player::getSurname() const { return m_surname; }
-void Player::setSurname(std::string surname) { m_surname = std::move(surname); }
+void Player::setSurname(std::string surname) { m_surname = surname; }
+
+const DeclinedNamesArray& Player::getDeclinedNames() const { return m_declinedNames; }
+const DeclinedNamesArray& Player::getDeclinedSurnames() const { return m_declinedSurnames; }
+
+void Player::saveDeclinedNames(DeclinedNamesArray const& declinedNames)
+{
+    m_declinedNames = declinedNames;
+
+    std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
+    for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+        escapedNames[i] = CharacterDatabase.escapeString(m_declinedNames[i]);
+
+    CharacterDatabase.waitExecute(
+        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
+        "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
+        getGuidLow(), escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
+        escapedNames[3].c_str(), escapedNames[4].c_str());
+}
 
 uint32_t Player::getLoginFlag() const { return m_loginFlag; }
 void Player::setLoginFlag(uint32_t flag) { m_loginFlag = flag; }
@@ -14449,6 +14467,20 @@ void Player::_loadPetSpells(QueryResult* result)
     }
 }
 
+void Player::loadDeclinedNames(QueryResult* result)
+{
+    m_declinedNames.fill(std::string{});
+    if (result == nullptr)
+        return;
+
+    Field* fields = result->fetch();
+    for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+    {
+        const char* name = fields[i].asCString();
+        m_declinedNames[i] = name != nullptr ? name : "";
+    }
+}
+
 void Player::saveToDB(bool newCharacter /* =false */)
 {
     bool in_arena = false;
@@ -14825,11 +14857,12 @@ namespace PlayerQuery
         Skills = 15,
         Achievements = 16,
         AchievementProgress = 17,
-        CufProfiles = 18,
-        Currencies = 19,
-        Customizations = 20,
-        TraitConfigs = 21,
-        TraitRanks = 22
+        DeclinedNames = 18,
+        CufProfiles = 19,
+        Currencies = 20,
+        Customizations = 21,
+        TraitConfigs = 22,
+        TraitRanks = 23
     };
 }
 
@@ -14862,13 +14895,15 @@ bool Player::loadFromDB(uint32_t guid)
     q->addQuery("SELECT achievement, date FROM character_achievement WHERE guid = '%u'", guid); // 16
     q->addQuery("SELECT criteria, counter, date FROM character_achievement_progress WHERE guid = '%u'", guid); // 17
 
+    q->addQuery("SELECT genitive, dative, accusative, instrumental, prepositional FROM character_declinedname WHERE guid = %u", guid); // 18
+
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {
-        q->addQuery("SELECT id, name, frameHeight, frameWidth, sortBy, healthText, boolOptions, topPoint, bottomPoint, leftPoint, topOffset, bottomOffset, leftOffset FROM character_cuf_profiles WHERE ownerguid = %u", guid); // 18
-        q->addQuery("SELECT currency, quantity, weekly_quantity, tracked_quantity, flags FROM character_currency WHERE guid = %u", guid); // 19
-        q->addQuery("SELECT option_id, choice_id FROM character_customizations WHERE guid = %u ORDER BY option_id", guid); // 20
-        q->addQuery("SELECT config_id, kind, subject_id, flags, slot, name FROM character_traits WHERE guid = %u", guid); // 21
-        q->addQuery("SELECT config_id, node_id, choice_id, ranks FROM character_trait_ranks WHERE guid = %u", guid); // 22
+        q->addQuery("SELECT id, name, frameHeight, frameWidth, sortBy, healthText, boolOptions, topPoint, bottomPoint, leftPoint, topOffset, bottomOffset, leftOffset FROM character_cuf_profiles WHERE ownerguid = %u", guid); // 19
+        q->addQuery("SELECT currency, quantity, weekly_quantity, tracked_quantity, flags FROM character_currency WHERE guid = %u", guid); // 20
+        q->addQuery("SELECT option_id, choice_id FROM character_customizations WHERE guid = %u ORDER BY option_id", guid); // 21
+        q->addQuery("SELECT config_id, kind, subject_id, flags, slot, name FROM character_traits WHERE guid = %u", guid); // 22
+        q->addQuery("SELECT config_id, node_id, choice_id, ranks FROM character_trait_ranks WHERE guid = %u", guid); // 23
     }
 
     // queue it!
@@ -15030,6 +15065,57 @@ void Player::loadFromDBProc(QueryResultVector& results)
 
     const auto timeToNow = Util::GetTimeDifferenceToNow(startTime);
     sLogger.info("Time for playerloading: {} ms", static_cast<uint32_t>(timeToNow));
+}
+
+Field* Player::validateLoginQuery(QueryResultVector& results)
+{
+    if (getSession() == nullptr || results.size() < 8)
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    QueryResult* result = getQueryResult(results, PlayerQuery::LoginFlags);
+    if (!result)
+    {
+        sLogger.failure("Player login query failed! guid = {}", getGuidLow());
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    constexpr uint32_t expectedFieldCount = 98;
+    if (result->getFieldCount() != expectedFieldCount)
+    {
+        sLogger.failure("Expected {} fields from the database, but received {}! You may need to update your character database.",
+                        expectedFieldCount, uint32_t(result->getFieldCount()));
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    Field* field = result->fetch();
+    if (!field)
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    if (field[1].asUint32() != m_session->GetAccountId())
+    {
+        sCheatLog.writefromsession(m_session, "Attempted to load character not owned by account. Character GUID: {}, Account: {}.",
+                                   field[0].asUint32(), field[1].asUint32());
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    // field[33] holds the ban expiration timestamp (field[34] is banreason).
+    const uint32_t banned = field[33].asUint32();
+    if (banned && (banned < 100 || banned > static_cast<uint32_t>(UNIXTIME)))
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    return field;
 }
 
 Field* Player::validateLoginQuery(QueryResultVector& results)

@@ -424,9 +424,14 @@ enum AccountFlags
     AF_FULL_MOP = AF_FULL_CATA | ACCOUNT_FLAG_XPACK_04
 };
 
+static inline constexpr uint8_t MAX_DECLINED_NAME_CASES = 5;
+static inline constexpr uint8_t MAX_DECLINED_NAME_LENGTH = 15;
+using DeclinedNamesArray = std::array<std::string, MAX_DECLINED_NAME_CASES>;
+
 enum CharacterScreenFlags
 {
     CHARACTER_SCREEN_FLAG_NONE              = 0x00000000,
+    CHARACTER_SCREEN_FLAG_DECLINED          = 0x00000020, // Character has declined name forms
     CHARACTER_SCREEN_FLAG_LOCKED_UPDATE     = 0x00000004, // Prevents login: "You cannot log in until the character update process you recently initiated is complete."
     CHARACTER_SCREEN_FLAG_HIDE_HELM         = 0x00000400, // Hides character's helm
     CHARACTER_SCREEN_FLAG_HIDE_CLOAK        = 0x00000800, // Hides character's cloak

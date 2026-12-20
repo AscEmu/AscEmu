@@ -60,10 +60,78 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Script/ScriptMgr.hpp"
 #include "Storage/WDB/WDBStructures.hpp"
 #include "Utilities/Strings.hpp"
+#include "Utilities/utf8.hpp"
 
+#include <array>
+#include <iterator>
 #include <sstream>
+#include <string_view>
+#include <utf8.h>
 
 using namespace AscEmu::Packets;
+
+namespace
+{
+    bool isCyrillicCharacter(char32_t character)
+    {
+        return (character >= U'\u0410' && character <= U'\u044F')
+            || character == U'\u0401' || character == U'\u0451';
+    }
+
+    std::u32string getMainPartOfName(std::u32string const& name, size_t declension)
+    {
+        static constexpr std::array<std::array<std::u32string_view, 7>, 6> droppedEndings = {{
+            { U"\u0430", U"\u043E", U"\u044F", U"\u0435", U"\u044C", U"\u0439", {} },
+            { U"\u0430", U"\u044F", U"\u044B", U"\u0438", {}, {}, {} },
+            { U"\u0435", U"\u0443", U"\u044E", U"\u0438", {}, {}, {} },
+            { U"\u0443", U"\u044E", U"\u043E", U"\u0435", U"\u044C", U"\u044F", U"\u0430" },
+            { U"\u043E\u0439", U"\u0451\u0439", U"\u0435\u0439", U"\u043E\u043C", U"\u0451\u043C", U"\u0435\u043C", U"\u044E" },
+            { U"\u0435", U"\u0438", {}, {}, {}, {}, {} }
+        }};
+
+        if (name.empty() || !isCyrillicCharacter(name.front()) || declension >= droppedEndings.size())
+            return name;
+
+        for (const auto ending : droppedEndings[declension])
+        {
+            if (!ending.empty() && name.size() >= ending.size()
+                && std::u32string_view(name).ends_with(ending))
+                return name.substr(0, name.size() - ending.size());
+        }
+
+        return name;
+    }
+
+    bool validateDeclinedNames(std::string const& characterName, DeclinedNamesArray const& declinedNames)
+    {
+        if (!AscEmu::Util::utf8::is_valid(characterName))
+            return false;
+
+        std::u32string originalName;
+        ::utf8::utf8to32(characterName.begin(), characterName.end(), std::back_inserter(originalName));
+        if (originalName.empty() || !isCyrillicCharacter(originalName.front()))
+            return false;
+
+        const std::u32string originalMainPart = getMainPartOfName(originalName, 0);
+        bool hasSameMainPart = true;
+        bool allNamesIdentical = true;
+
+        for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+        {
+            const std::string& declinedName = declinedNames[i];
+            if (declinedName.empty() || !AscEmu::Util::utf8::is_valid(declinedName)
+                || AscEmu::Util::utf8::length(declinedName) > MAX_DECLINED_NAME_LENGTH)
+                return false;
+
+            std::u32string convertedName;
+            ::utf8::utf8to32(declinedName.begin(), declinedName.end(), std::back_inserter(convertedName));
+            hasSameMainPart = hasSameMainPart && originalMainPart == getMainPartOfName(convertedName, i + 1);
+            allNamesIdentical = allNamesIdentical && originalName == convertedName;
+        }
+
+        return hasSameMainPart || allNamesIdentical;
+    }
+}
 
 CharacterErrorCodes VerifyName(utf8_string name)
 {
@@ -206,6 +274,8 @@ void WorldSession::handleCharFactionOrRaceChange(WorldPacket& recvPacket)
 
     CharacterDatabase.execute("UPDATE `characters` set name = '%s', login_flags = %u, race = %u WHERE guid = %u",
         newname.c_str(), newflags, static_cast<uint32_t>(srlPacket.charCreate._race), srlPacket.guid.getLowGuid());
+    if (newname != oldName)
+        CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", srlPacket.guid.getLowGuid());
 
     SmsgCharFactionChange managedPacket(0, srlPacket.guid, srlPacket.charCreate);
     sendManagedPacket(managedPacket);
@@ -374,6 +444,7 @@ void WorldSession::handleCharRenameOpcode(WorldPacket& recvPacket)
 
     CharacterDatabase.waitExecute("UPDATE characters SET name = '%s' WHERE guid = %u",
         newName.c_str(), srlPacket.guid.getLowGuid());
+    CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", srlPacket.guid.getLowGuid());
     CharacterDatabase.waitExecute("UPDATE characters SET login_flags = %u WHERE guid = %u",
         static_cast<uint32_t>(LOGIN_NO_FLAG), srlPacket.guid.getLowGuid());
 
@@ -461,6 +532,7 @@ uint8_t WorldSession::deleteCharacter(WoWGuid guid)
         sPlrLog.writefromsession(this, "Deleted character {} (guidLow: {})", name, guid.getLowGuid());
 
         CharacterDatabase.waitExecute("DELETE FROM characters WHERE guid = %u", guid.getLowGuid());
+        CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", guid.getLowGuid());
 
         CharacterDatabase.execute("DELETE FROM playeritems WHERE ownerguid=%u", guid.getLowGuid());
         CharacterDatabase.execute("DELETE FROM gm_tickets WHERE playerguid = %u", guid.getLowGuid());
@@ -978,8 +1050,49 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-    //\todo check utf8 and cyrillic chars
-    const uint32_t error = 0;     // 0 = success, 1 = error
+    uint32_t error = 1;
+    const uint32_t guidLow = WoWGuid::getLowGuidFromRaw(srlPacket.guid);
+    if (worldConfig.server.useDeclinedNames && srlPacket.declinedNames.size() == MAX_DECLINED_NAME_CASES)
+    {
+        std::string characterName;
+        const bool currentPlayer = _player != nullptr && _player->getGuidLow() == guidLow;
+
+        if (currentPlayer)
+        {
+            characterName = _player->getName();
+        }
+        else if (auto characterResult = CharacterDatabase.query(
+            "SELECT name FROM characters WHERE guid = %u AND acct = %u", guidLow, GetAccountId()))
+        {
+            characterName = characterResult->fetch()[0].asCString();
+        }
+
+        DeclinedNamesArray declinedNames{};
+        for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+            declinedNames[i] = srlPacket.declinedNames[i];
+
+        if (!characterName.empty() && validateDeclinedNames(characterName, declinedNames))
+        {
+            if (currentPlayer)
+            {
+                _player->saveDeclinedNames(declinedNames);
+            }
+            else
+            {
+                std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
+                for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                    escapedNames[i] = CharacterDatabase.escapeString(declinedNames[i]);
+
+                CharacterDatabase.waitExecute(
+                    "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
+                    "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
+                    guidLow, escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
+                    escapedNames[3].c_str(), escapedNames[4].c_str());
+            }
+
+            error = 0;
+        }
+    }
 
     SmsgSetPlayerDeclinedNamesResult managedPacket(error, srlPacket.guid);
     sendManagedPacket(managedPacket);
@@ -1035,6 +1148,7 @@ void WorldSession::characterEnumProc(QueryResult* result)
             charEnum.flags = fields[17].asUint32();
             charEnum.guildId = fields[18].asUint32();
             charEnum.surname = fields[19].asCString();
+            const char* genitiveName = fields[20].asCString();
 
             if (_side == 255)
                 _side = getSideByRace(charEnum.race);
@@ -1054,6 +1168,8 @@ void WorldSession::characterEnumProc(QueryResult* result)
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_HIDE_CLOAK;
             if (charEnum.loginFlags == 1)
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_FORCED_RENAME;
+            if (!worldConfig.server.useDeclinedNames || (genitiveName != nullptr && genitiveName[0] != '\0'))
+                charEnum.char_flags |= CHARACTER_SCREEN_FLAG_DECLINED;
 
             // read by the character lists from 3.x on
             switch (charEnum.loginFlags)
@@ -1219,8 +1335,10 @@ void WorldSession::handleCharEnumOpcode(WorldPacket& /*recvPacket*/)
         &World::sendCharacterEnumToAccountSession, GetAccountId()));
 
     asyncQuery->addQuery("SELECT guid, level, race, class, gender, bytes, bytes2, name, positionX, positionY, "
-        "positionZ, mapId, zoneId, banned, restState, deathstate, login_flags, player_flags, guild_members.guildId, characters.surname "
-        "FROM characters LEFT JOIN guild_members ON characters.guid = guild_members.playerid WHERE acct=%u ORDER BY guid LIMIT 10",
+        "positionZ, mapId, zoneId, banned, restState, deathstate, login_flags, player_flags, guild_members.guildId, characters.surname, character_declinedname.genitive "
+        "FROM characters LEFT JOIN guild_members ON characters.guid = guild_members.playerid "
+        "LEFT JOIN character_declinedname ON characters.guid = character_declinedname.guid "
+        "WHERE acct=%u ORDER BY guid LIMIT 10",
         GetAccountId());
 
     CharacterDatabase.queueAsyncQuery(std::move(asyncQuery));

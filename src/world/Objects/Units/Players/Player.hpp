@@ -639,6 +639,9 @@ public:
     utf8_string getSurname() const;
     void setSurname(std::string surname);
 
+    DeclinedNamesArray const& getDeclinedNames() const;
+    void saveDeclinedNames(DeclinedNamesArray const& declinedNames);
+
     uint32_t getLoginFlag() const;
     void setLoginFlag(uint32_t flag);
 
@@ -711,6 +714,7 @@ private:
 
     utf8_string m_name;
     std::string m_surname;
+    DeclinedNamesArray m_declinedNames{};
 
     uint32_t m_loginFlag = LOGIN_NO_FLAG;
 
@@ -2027,6 +2031,7 @@ public:
     bool saveReputations(bool newCharacter, QueryBuffer* buf);
     bool saveSkills(bool newCharacter, QueryBuffer* buf);
     bool saveCustomizations(bool newCharacter, QueryBuffer* buf);
+    void loadDeclinedNames(QueryResult* result);
 
     bool m_firstLogin = false;
 
