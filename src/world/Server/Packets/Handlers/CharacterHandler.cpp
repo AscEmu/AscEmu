@@ -62,6 +62,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Utilities/Strings.hpp"
 #include "Utilities/utf8.hpp"
 
+#include <algorithm>
 #include <array>
 #include <iterator>
 #include <sstream>
