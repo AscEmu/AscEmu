@@ -102,7 +102,7 @@ namespace AscEmu::Packets
                 {
                     std::string declinedName;
                     packet >> declinedName;
-                    declinedNames.push_back(std::move(declinedName));
+                    declinedNames.push_back(declinedName);
                 }
 
                 return !packet.hadReadFailure() && !characterName.empty();
