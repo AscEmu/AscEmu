@@ -1173,7 +1173,7 @@ void WorldSession::characterEnumProc(QueryResult* result)
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_HIDE_CLOAK;
             if (charEnum.loginFlags == 1)
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_FORCED_RENAME;
-            if (!worldConfig.server.useDeclinedNames || (genitiveName != nullptr && genitiveName[0] != '\0'))
+            if (worldConfig.server.useDeclinedNames && genitiveName != nullptr && genitiveName[0] != '\0')
                 charEnum.char_flags |= CHARACTER_SCREEN_FLAG_DECLINED;
 
             // read by the character lists from 3.x on
