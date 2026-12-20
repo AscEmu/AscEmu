@@ -1084,24 +1084,27 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
     }
 
     const uint32_t guidLow = WoWGuid::getLowGuidFromRaw(srlPacket.guid);
-    sLogger.debug("Declined names: received request for character {} from account {} ({} forms, expansion {}).",
-        guidLow, GetAccountId(), srlPacket.declinedNames.size(), static_cast<uint32_t>(getClientProtocol().expansion));
+    const bool supportsSurnameDeclensions = getClientProtocol().isForever();
+    sLogger.debug("Declined names: received request for character {} from account {} ({} name forms, {} surname forms, expansion {}).",
+        guidLow, GetAccountId(), srlPacket.declinedNames.size(), srlPacket.declinedSurnames.size(),
+        static_cast<uint32_t>(getClientProtocol().expansion));
 
     uint32_t error = 1;
     if (!worldConfig.server.useDeclinedNames)
     {
         sLogger.warning("Declined names: request for character {} rejected because Server.DeclinedNames is disabled.", guidLow);
     }
-    else if (srlPacket.declinedNames.size() != MAX_DECLINED_NAME_CASES)
+    else if (srlPacket.declinedNames.size() != MAX_DECLINED_NAME_CASES
+        || (supportsSurnameDeclensions && srlPacket.declinedSurnames.size() != MAX_DECLINED_NAME_CASES))
     {
-        sLogger.warning("Declined names: request for character {} contains {} forms; expected {}.",
-            guidLow, srlPacket.declinedNames.size(), MAX_DECLINED_NAME_CASES);
+        sLogger.warning("Declined names: request for character {} contains {} name forms and {} surname forms; expected {} name forms{}.",
+            guidLow, srlPacket.declinedNames.size(), srlPacket.declinedSurnames.size(), MAX_DECLINED_NAME_CASES,
+            supportsSurnameDeclensions ? " and 5 surname forms" : "");
     }
     else
     {
         std::string characterName;
         std::string characterSurname;
-        const bool supportsSurnameDeclensions = getClientProtocol().isForever();
         const bool currentPlayer = _player != nullptr && _player->getGuidLow() == guidLow;
 
         if (auto characterResult = CharacterDatabase.query(
@@ -1121,27 +1124,10 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
             DeclinedNamesArray declinedNames{};
             DeclinedNamesArray declinedSurnames{};
             for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
-                declinedNames[i] = srlPacket.declinedNames[i];
-
-            // The standard 11.x declined-names request contains only the five name forms.
-            // Keep any Forever surname forms already stored instead of replacing them with empty strings.
-            if (supportsSurnameDeclensions)
             {
-                if (currentPlayer)
-                {
-                    declinedSurnames = _player->getDeclinedSurnames();
-                }
-                else if (auto declinedResult = CharacterDatabase.query(
-                    "SELECT genitive_surname, dative_surname, accusative_surname, instrumental_surname, prepositional_surname "
-                    "FROM character_declinedname WHERE guid = %u", guidLow))
-                {
-                    Field* declinedFields = declinedResult->fetch();
-                    for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
-                    {
-                        const char* surname = declinedFields[i].asCString();
-                        declinedSurnames[i] = surname != nullptr ? surname : "";
-                    }
-                }
+                declinedNames[i] = srlPacket.declinedNames[i];
+                if (supportsSurnameDeclensions)
+                    declinedSurnames[i] = srlPacket.declinedSurnames[i];
             }
 
             if (!validateDeclinedNames(characterName, declinedNames))
@@ -1149,6 +1135,12 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
                 sLogger.warning("Declined names: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
                     characterName, guidLow, declinedNames[0], declinedNames[1], declinedNames[2],
                     declinedNames[3], declinedNames[4]);
+            }
+            else if (supportsSurnameDeclensions && !validateDeclinedSurnames(characterSurname, declinedSurnames))
+            {
+                sLogger.warning("Declined surnames: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
+                    characterSurname, guidLow, declinedSurnames[0], declinedSurnames[1], declinedSurnames[2],
+                    declinedSurnames[3], declinedSurnames[4]);
             }
             else
             {
