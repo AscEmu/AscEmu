@@ -49,11 +49,11 @@ namespace AscEmu::Packets
                 }
 
                 for (size_t i = 0; i < nameLength.size(); ++i)
+                {
                     declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
-
-                for (size_t i = 0; i < surnameLength.size(); ++i)
                     if (surnameLength[i] != 0)
                         packet.readString(surnameLength[i]);
+                }
 
                 return !packet.hadReadFailure();
             }

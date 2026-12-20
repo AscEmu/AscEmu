@@ -266,12 +266,7 @@ namespace AscEmu::Packets
             {
                 // TBC
                 packet << guid.getLowGuid() << uint32_t(0) << player_name << uint8_t(0)
-                    << uint32_t(race) << uint32_t(gender) << uint32_t(class_) << uint8_t(hasDeclinedNames);
-                if (hasDeclinedNames)
-                {
-                    for (const auto& declinedName : declinedNames)
-                        packet << declinedName;
-                }
+                    << uint32_t(race) << uint32_t(gender) << uint32_t(class_) << uint8_t(0);
             }
 
             return true;
