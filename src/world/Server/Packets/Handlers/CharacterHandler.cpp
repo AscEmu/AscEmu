@@ -1101,6 +1101,7 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
     {
         std::string characterName;
         std::string characterSurname;
+        const bool supportsSurnameDeclensions = getClientProtocol().isForever();
         const bool currentPlayer = _player != nullptr && _player->getGuidLow() == guidLow;
 
         if (auto characterResult = CharacterDatabase.query(
@@ -1122,12 +1123,12 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
             for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
             {
                 declinedNames[i] = srlPacket.declinedNames[i];
-                if (i < srlPacket.declinedSurnames.size())
+                if (supportsSurnameDeclensions && i < srlPacket.declinedSurnames.size())
                     declinedSurnames[i] = srlPacket.declinedSurnames[i];
             }
 
             if (!validateDeclinedNames(characterName, declinedNames)
-                || !validateDeclinedSurnames(characterSurname, declinedSurnames))
+                || (supportsSurnameDeclensions && !validateDeclinedSurnames(characterSurname, declinedSurnames)))
             {
                 sLogger.warning("Declined names: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
                     characterName, guidLow, declinedNames[0], declinedNames[1], declinedNames[2],
