@@ -65,6 +65,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <array>
 #include <iterator>
 #include <sstream>
+#include <string>
 #include <string_view>
 #include <utf8.h>
 
@@ -271,11 +272,11 @@ void WorldSession::handleCharFactionOrRaceChange(WorldPacket& recvPacket)
     sObjectMgr.updateCachedCharacterInfoName(playerInfoPacket, newname);
 
     _player->setName(newname);
+    if (newname != oldName)
+        _player->saveDeclinedNames(DeclinedNamesArray{});
 
     CharacterDatabase.execute("UPDATE `characters` set name = '%s', login_flags = %u, race = %u WHERE guid = %u",
         newname.c_str(), newflags, static_cast<uint32_t>(srlPacket.charCreate._race), srlPacket.guid.getLowGuid());
-    if (newname != oldName)
-        CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", srlPacket.guid.getLowGuid());
 
     SmsgCharFactionChange managedPacket(0, srlPacket.guid, srlPacket.charCreate);
     sendManagedPacket(managedPacket);
@@ -439,12 +440,12 @@ void WorldSession::handleCharRenameOpcode(WorldPacket& recvPacket)
     sObjectMgr.updateCachedCharacterInfoName(playerInfo, newName);
 
     _player->setName(newName);
+    _player->saveDeclinedNames(DeclinedNamesArray{});
 
     sPlrLog.writefromsession(this, "Renamed character {}, {} (guid), to {}.", oldName, playerInfo->guid, newName);
 
     CharacterDatabase.waitExecute("UPDATE characters SET name = '%s' WHERE guid = %u",
         newName.c_str(), srlPacket.guid.getLowGuid());
-    CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", srlPacket.guid.getLowGuid());
     CharacterDatabase.waitExecute("UPDATE characters SET login_flags = %u WHERE guid = %u",
         static_cast<uint32_t>(LOGIN_NO_FLAG), srlPacket.guid.getLowGuid());
 
