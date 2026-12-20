@@ -89,6 +89,29 @@ namespace AscEmu::Packets
                 guid = unpackedGuid.getRawGuid();
                 return true;
             }
+            else if (m_protocol.expansion >= WoW::Expansion::_WotLK)
+            {
+                // WotLK and later pre-WoD clients send all string lengths first,
+                // followed by the name/surname string pairs.
+                packet >> guid;
+
+                std::array<uint32_t, 5> nameLength{};
+                std::array<uint32_t, 5> surnameLength{};
+                for (size_t i = 0; i < nameLength.size(); ++i)
+                {
+                    nameLength[i] = packet.readBits(7);
+                    surnameLength[i] = packet.readBits(7);
+                }
+
+                for (size_t i = 0; i < nameLength.size(); ++i)
+                {
+                    declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
+                    if (surnameLength[i] != 0)
+                        packet.readString(surnameLength[i]);
+                }
+
+                return !packet.hadReadFailure();
+            }
             else
             {
                 packet >> guid;
