@@ -4,6 +4,7 @@ This file is released under the MIT license. See README-MIT for more information
 */
 
 #include <charconv>
+#include <array>
 #include <zlib.h>
 
 #include "Player.hpp"

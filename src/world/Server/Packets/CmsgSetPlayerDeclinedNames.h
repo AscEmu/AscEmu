@@ -9,6 +9,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "WoWGuid.hpp"
 #include <array>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace AscEmu::Packets
 {
