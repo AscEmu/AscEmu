@@ -69,6 +69,13 @@ namespace AscEmu::Packets
                 packet << error;
                 return true;
             }
+            else if (m_protocol.isWoD() || m_protocol.isLegion() || m_protocol.isBfA()
+                || m_protocol.isShadowlands() || m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
+            {
+                packet << error;
+                packet << WoWGuid(guid).toGuid128(m_protocol.realmId, 0);
+                return true;
+            }
             else
             {
                 packet << error << guid;
