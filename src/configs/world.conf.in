@@ -369,7 +369,7 @@
         UseAccountData       = "0"
         AllowPlayerCommands  = "0"
         SaveExtendedCharData = "0"
-        DeclinedNames         = "0"
+        DeclinedNames        = "0"
         DataDir              = "">
 
 ################################################################################
