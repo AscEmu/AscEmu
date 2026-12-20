@@ -67,7 +67,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <utf8.h>
+#include "utf8.h"
 
 using namespace AscEmu::Packets;
 
