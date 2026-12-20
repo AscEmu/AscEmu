@@ -43,18 +43,11 @@ namespace AscEmu::Packets
                 guid = WoWGuid::fromGuid128(clientGuid).getRawGuid();
 
                 std::array<uint32_t, 5> nameLength{};
-                std::array<uint32_t, 5> surnameLength{};
                 for (size_t i = 0; i < nameLength.size(); ++i)
-                {
                     nameLength[i] = packet.readBits(7);
-                    surnameLength[i] = packet.readBits(7);
-                }
 
                 for (size_t i = 0; i < nameLength.size(); ++i)
-                {
                     declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
-                    declinedSurnames.push_back(surnameLength[i] ? packet.readString(surnameLength[i]) : std::string());
-                }
 
                 return !packet.hadReadFailure();
             }
