@@ -63,6 +63,16 @@ void WorldSession::handleNameQueryOpcode(WorldPacket& recvData)
 
             response.hasData = true;
             response.player_name = info->name;
+            if (getClientProtocol().isForever())
+            {
+                if (auto surnameResult = CharacterDatabase.query(
+                    "SELECT surname FROM characters WHERE guid = %u", queriedGuid.getLowGuid()))
+                {
+                    Field* surnameFields = surnameResult->fetch();
+                    const char* surname = surnameFields[0].asCString();
+                    response.player_surname = surname != nullptr ? surname : "";
+                }
+            }
             response.race = info->race;
             response.gender = info->gender;
             response.class_ = info->cl;
