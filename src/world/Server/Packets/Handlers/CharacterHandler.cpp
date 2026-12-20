@@ -103,6 +103,19 @@ namespace
         return name;
     }
 
+    std::u32string toLowerCyrillic(std::u32string value)
+    {
+        for (auto& character : value)
+        {
+            if (character >= U'\u0410' && character <= U'\u042F')
+                character += U'\u0020';
+            else if (character == U'\u0401')
+                character = U'\u0451';
+        }
+
+        return value;
+    }
+
     bool validateDeclinedNames(std::string const& characterName, DeclinedNamesArray const& declinedNames)
     {
         if (!AscEmu::Util::utf8::is_valid(characterName))
@@ -113,7 +126,8 @@ namespace
         if (originalName.empty() || !isCyrillicCharacter(originalName.front()))
             return false;
 
-        const std::u32string originalMainPart = getMainPartOfName(originalName, 0);
+        const std::u32string normalizedOriginalName = toLowerCyrillic(originalName);
+        const std::u32string originalMainPart = toLowerCyrillic(getMainPartOfName(originalName, 0));
         bool hasSameMainPart = true;
         bool allNamesIdentical = true;
 
@@ -126,8 +140,8 @@ namespace
 
             std::u32string convertedName;
             ::utf8::utf8to32(declinedName.begin(), declinedName.end(), std::back_inserter(convertedName));
-            hasSameMainPart = hasSameMainPart && originalMainPart == getMainPartOfName(convertedName, i + 1);
-            allNamesIdentical = allNamesIdentical && originalName == convertedName;
+            hasSameMainPart = hasSameMainPart && originalMainPart == toLowerCyrillic(getMainPartOfName(convertedName, i + 1));
+            allNamesIdentical = allNamesIdentical && normalizedOriginalName == toLowerCyrillic(convertedName);
         }
 
         return hasSameMainPart || allNamesIdentical;
