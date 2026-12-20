@@ -357,6 +357,7 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetBool("Server", "UseAccountData", &server.useAccountData);
     Config.MainConfig.tryGetBool("Server", "AllowPlayerCommands", &server.requireGmForCommands);
     Config.MainConfig.tryGetBool("Server", "SaveExtendedCharData", &server.saveExtendedCharData);
+    Config.MainConfig.tryGetBool("Server", "DeclinedNames", &server.useDeclinedNames);
     Config.MainConfig.tryGetString("Server", "DataDir", &server.dataDir);
     // the client version is part of the realm section, one world server always serves one expansion
     Config.MainConfig.tryGetInt("Realm1", "ClientVersion", &server.clientVersion);
