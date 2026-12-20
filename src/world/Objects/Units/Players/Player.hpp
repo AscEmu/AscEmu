@@ -635,6 +635,7 @@ public:
     WDB::Structures::ChrClassesEntry const* getDbcClassEntry();
 
     utf8_string getName() const;
+    std::string getLogName() const;
     void setName(std::string name);
     utf8_string getSurname() const;
     void setSurname(std::string surname);

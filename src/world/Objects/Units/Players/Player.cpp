@@ -2831,6 +2831,13 @@ WDB::Structures::ChrRacesEntry const* Player::getDbcRaceEntry() { return m_dbcRa
 WDB::Structures::ChrClassesEntry const* Player::getDbcClassEntry() { return m_dbcClass; };
 
 utf8_string Player::getName() const { return m_name; }
+std::string Player::getLogName() const
+{
+    if (m_session != nullptr && m_session->getClientProtocol().isForever() && !m_surname.empty())
+        return m_name + " " + m_surname;
+
+    return m_name;
+}
 void Player::setName(utf8_string name) { m_name = name; }
 utf8_string Player::getSurname() const { return m_surname; }
 void Player::setSurname(std::string surname) { m_surname = surname; }
@@ -3279,7 +3286,7 @@ void Player::changeLanguage(uint64_t guid, uint8_t race)
 
 void Player::sendInitialLogonPackets()
 {
-    sLogger.debug("Player {} gets prepared for login.", getName());
+    sLogger.debug("Player {} gets prepared for login.", getLogName());
 
     SmsgBindPointUpdate bindPointPacket(getBindPosition(), getBindMapId(), getBindZoneId());
     m_session->sendManagedPacket(bindPointPacket);
@@ -3331,7 +3338,7 @@ void Player::sendInitialLogonPackets()
         getSession()->sendManagedPacket(moverPacket);
     }
 
-    sLogger.info("WORLD: Sent initial logon packets for {}.", getName());
+    sLogger.info("WORLD: Sent initial logon packets for {}.", getLogName());
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////

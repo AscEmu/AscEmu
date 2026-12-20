@@ -885,7 +885,7 @@ void WorldSession::sendServerStats()
 
 void WorldSession::fullLogin(Player* player)
 {
-    sLogger.debug("WorldSession : Fully loading player {} ({})", player->getName(), player->getGuidLow());
+    sLogger.debug("WorldSession : Fully loading player {} ({})", player->getLogName(), player->getGuidLow());
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // basic setup
@@ -947,7 +947,7 @@ void WorldSession::fullLogin(Player* player)
     //////////////////////////////////////////////////////////////////////////////////////////
     // set db, time and count - our db now knows that we are online.
     CharacterDatabase.execute("UPDATE characters SET online = 1 WHERE guid = %u", player->getGuidLow());
-    sLogger.debug("Player {} logged in.", player->getName());
+    sLogger.debug("Player {} logged in.", player->getLogName());
     sWorld.incrementPlayerCount(player->getTeam());
 
     player->m_playedTime[2] = uint32_t(UNIXTIME);
