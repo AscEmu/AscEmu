@@ -344,7 +344,7 @@
 #        Enable saving extended data to characters table. Recommended for
 #        armory type services.
 #        Default: 0 (off)
-##
+#
 #    DeclinedNames
 #        Allow Russian clients to set and use declined character names.
 #        Default: 0 (disabled)

@@ -34,7 +34,7 @@ namespace AscEmu::Packets
         bool internalDeserialise(WorldPacket& packet) override
         {
             declinedNames.clear();
-            if (m_protocol.isTheWarWithinOrLater())
+            if (m_protocol.isMainlineAtLeast(WoW::Expansion::_WoD))
             {
                 WoWGuid128 clientGuid;
                 packet >> clientGuid;
@@ -49,11 +49,11 @@ namespace AscEmu::Packets
                 }
 
                 for (size_t i = 0; i < nameLength.size(); ++i)
-                {
                     declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
+
+                for (size_t i = 0; i < surnameLength.size(); ++i)
                     if (surnameLength[i] != 0)
                         packet.readString(surnameLength[i]);
-                }
 
                 return !packet.hadReadFailure();
             }
