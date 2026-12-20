@@ -151,6 +151,7 @@ public:
         bool useAccountData;
         bool requireGmForCommands;
         bool saveExtendedCharData;
+        bool useDeclinedNames = false;
         std::string dataDir;
         uint32_t clientVersion; // Realm1.ClientVersion, expansion id (1 = Vanilla ... 12 = Midnight, 100 = Forever)
     } server;
