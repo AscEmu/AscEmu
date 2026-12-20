@@ -2838,27 +2838,36 @@ void Player::setSurname(std::string surname) { m_surname = surname; }
 const DeclinedNamesArray& Player::getDeclinedNames() const { return m_declinedNames; }
 const DeclinedNamesArray& Player::getDeclinedSurnames() const { return m_declinedSurnames; }
 
-void Player::saveDeclinedNames(DeclinedNamesArray const& declinedNames)
+void Player::saveDeclinedNames(DeclinedNamesArray const& declinedNames, DeclinedNamesArray const& declinedSurnames)
 {
     m_declinedNames = declinedNames;
+    m_declinedSurnames = declinedSurnames;
 
     const bool hasDeclinedNames = std::any_of(m_declinedNames.begin(), m_declinedNames.end(),
         [](const std::string& name) { return !name.empty(); });
-    if (!hasDeclinedNames)
+    const bool hasDeclinedSurnames = std::any_of(m_declinedSurnames.begin(), m_declinedSurnames.end(),
+        [](const std::string& surname) { return !surname.empty(); });
+    if (!hasDeclinedNames && !hasDeclinedSurnames)
     {
         CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", getGuidLow());
         return;
     }
 
     std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
+    std::array<std::string, MAX_DECLINED_NAME_CASES> escapedSurnames;
     for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+    {
         escapedNames[i] = CharacterDatabase.escapeString(m_declinedNames[i]);
+        escapedSurnames[i] = CharacterDatabase.escapeString(m_declinedSurnames[i]);
+    }
 
     CharacterDatabase.waitExecute(
-        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
-        "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
+        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional, "
+        "genitive_surname, dative_surname, accusative_surname, instrumental_surname, prepositional_surname) "
+        "VALUES (%u, '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
         getGuidLow(), escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
-        escapedNames[3].c_str(), escapedNames[4].c_str());
+        escapedNames[3].c_str(), escapedNames[4].c_str(), escapedSurnames[0].c_str(), escapedSurnames[1].c_str(),
+        escapedSurnames[2].c_str(), escapedSurnames[3].c_str(), escapedSurnames[4].c_str());
 }
 
 uint32_t Player::getLoginFlag() const { return m_loginFlag; }
@@ -14479,6 +14488,7 @@ void Player::_loadPetSpells(QueryResult* result)
 void Player::loadDeclinedNames(QueryResult* result)
 {
     m_declinedNames.fill(std::string{});
+    m_declinedSurnames.fill(std::string{});
     if (result == nullptr)
         return;
 
@@ -14486,7 +14496,9 @@ void Player::loadDeclinedNames(QueryResult* result)
     for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
     {
         const char* name = fields[i].asCString();
+        const char* surname = fields[i + MAX_DECLINED_NAME_CASES].asCString();
         m_declinedNames[i] = name != nullptr ? name : "";
+        m_declinedSurnames[i] = surname != nullptr ? surname : "";
     }
 }
 
@@ -14904,7 +14916,7 @@ bool Player::loadFromDB(uint32_t guid)
     q->addQuery("SELECT achievement, date FROM character_achievement WHERE guid = '%u'", guid); // 16
     q->addQuery("SELECT criteria, counter, date FROM character_achievement_progress WHERE guid = '%u'", guid); // 17
 
-    q->addQuery("SELECT genitive, dative, accusative, instrumental, prepositional FROM character_declinedname WHERE guid = %u", guid); // 18
+    q->addQuery("SELECT genitive, dative, accusative, instrumental, prepositional, genitive_surname, dative_surname, accusative_surname, instrumental_surname, prepositional_surname FROM character_declinedname WHERE guid = %u", guid); // 18
 
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
     {

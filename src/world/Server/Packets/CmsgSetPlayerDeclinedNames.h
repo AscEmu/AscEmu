@@ -19,6 +19,7 @@ namespace AscEmu::Packets
     public:
         uint64_t guid;
         std::vector<std::string> declinedNames;
+        std::vector<std::string> declinedSurnames;
 
         CmsgSetPlayerDeclinedNames() : CmsgSetPlayerDeclinedNames(0)
         {
@@ -34,6 +35,7 @@ namespace AscEmu::Packets
         bool internalDeserialise(WorldPacket& packet) override
         {
             declinedNames.clear();
+            declinedSurnames.clear();
             if (m_protocol.isMainlineAtLeast(WoW::Expansion::_WoD))
             {
                 WoWGuid128 clientGuid;
@@ -51,8 +53,7 @@ namespace AscEmu::Packets
                 for (size_t i = 0; i < nameLength.size(); ++i)
                 {
                     declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
-                    if (surnameLength[i] != 0)
-                        packet.readString(surnameLength[i]);
+                    declinedSurnames.push_back(surnameLength[i] ? packet.readString(surnameLength[i]) : std::string());
                 }
 
                 return !packet.hadReadFailure();

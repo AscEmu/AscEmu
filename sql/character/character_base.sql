@@ -1132,6 +1132,11 @@ CREATE TABLE IF NOT EXISTS `character_declinedname` (
   `accusative` varchar(60) NOT NULL DEFAULT '',
   `instrumental` varchar(60) NOT NULL DEFAULT '',
   `prepositional` varchar(60) NOT NULL DEFAULT '',
+  `genitive_surname` varchar(60) NOT NULL DEFAULT '',
+  `dative_surname` varchar(60) NOT NULL DEFAULT '',
+  `accusative_surname` varchar(60) NOT NULL DEFAULT '',
+  `instrumental_surname` varchar(60) NOT NULL DEFAULT '',
+  `prepositional_surname` varchar(60) NOT NULL DEFAULT '',
   PRIMARY KEY (`guid`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='Character declined names';
 
