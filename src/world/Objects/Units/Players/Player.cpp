@@ -2841,6 +2841,14 @@ void Player::saveDeclinedNames(DeclinedNamesArray const& declinedNames)
 {
     m_declinedNames = declinedNames;
 
+    const bool hasDeclinedNames = std::any_of(m_declinedNames.begin(), m_declinedNames.end(),
+        [](const std::string& name) { return !name.empty(); });
+    if (!hasDeclinedNames)
+    {
+        CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", getGuidLow());
+        return;
+    }
+
     std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
     for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
         escapedNames[i] = CharacterDatabase.escapeString(m_declinedNames[i]);
