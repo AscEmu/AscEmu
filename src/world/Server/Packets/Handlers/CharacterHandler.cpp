@@ -829,6 +829,10 @@ void WorldSession::handleCharCustomizeLooksOpcode(WorldPacket& recvPacket)
 
     AscEmu::Util::Strings::capitalize(srlPacket.createStruct.name);
 
+    const auto currentPlayerInfo = sObjectMgr.getCachedCharacterInfo(srlPacket.guid.getLowGuid());
+    if (currentPlayerInfo != nullptr && currentPlayerInfo->name != srlPacket.createStruct.name)
+        CharacterDatabase.waitExecute("DELETE FROM character_declinedname WHERE guid = %u", srlPacket.guid.getLowGuid());
+
     CharacterDatabase.waitExecute("UPDATE `characters` set name = '%s' WHERE guid = %u",
         srlPacket.createStruct.name.c_str(), srlPacket.guid.getLowGuid());
     CharacterDatabase.waitExecute("UPDATE `characters` SET login_flags = %u WHERE guid = %u",
