@@ -431,13 +431,13 @@ using DeclinedNamesArray = std::array<std::string, MAX_DECLINED_NAME_CASES>;
 enum CharacterScreenFlags
 {
     CHARACTER_SCREEN_FLAG_NONE              = 0x00000000,
-    CHARACTER_SCREEN_FLAG_DECLINED          = 0x00000020, // Character has declined name forms
     CHARACTER_SCREEN_FLAG_LOCKED_UPDATE     = 0x00000004, // Prevents login: "You cannot log in until the character update process you recently initiated is complete."
     CHARACTER_SCREEN_FLAG_HIDE_HELM         = 0x00000400, // Hides character's helm
     CHARACTER_SCREEN_FLAG_HIDE_CLOAK        = 0x00000800, // Hides character's cloak
     CHARACTER_SCREEN_FLAG_DEAD              = 0x00002000, // Shows character is dead
     CHARACTER_SCREEN_FLAG_FORCED_RENAME     = 0x00004000, // Prevents login: "Your name has been flagged for rename, please enter a new name:"
-    CHARACTER_SCREEN_FLAG_BANNED            = 0x01000000  // Prevents login: "Character locked. Contact Billing for more information."
+    CHARACTER_SCREEN_FLAG_BANNED            = 0x01000000, // Prevents login: "Character locked. Contact Billing for more information."
+    CHARACTER_SCREEN_FLAG_DECLINED          = 0x02000000  // Character has declined name forms
 };
 
 enum FriendsResult
