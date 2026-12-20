@@ -1571,7 +1571,7 @@ bool ChatCommandHandler::HandleCharSetNameCommand(const char* args, WorldSession
     if (plr != nullptr)
     {
         plr->setName(new_name);
-        plr->saveDeclinedNames(DeclinedNamesArray{});
+        plr->saveDeclinedNames(DeclinedNamesArray{}, DeclinedNamesArray{});
         blueSystemMessage(plr->getSession(), "{} changed your name to '{}'.", m_session->GetPlayer()->getName(), new_name);
         plr->saveToDB(false);
     }

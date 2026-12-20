@@ -97,7 +97,7 @@ namespace fs = std::filesystem;
 namespace
 {
     // DB version
-    constexpr std::string_view REQUIRED_CHAR_DB_VERSION = "20261220-00_character_declined_names";
+    constexpr std::string_view REQUIRED_CHAR_DB_VERSION = "20261220-01_character_declined_surnames";
     constexpr std::string_view REQUIRED_WORLD_DB_VERSION = "20261206-01_gameobject_spawns";
 
     void printBanner()
