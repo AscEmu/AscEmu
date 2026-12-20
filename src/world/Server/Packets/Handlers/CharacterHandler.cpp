@@ -1121,14 +1121,30 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
             DeclinedNamesArray declinedNames{};
             DeclinedNamesArray declinedSurnames{};
             for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
-            {
                 declinedNames[i] = srlPacket.declinedNames[i];
-                if (supportsSurnameDeclensions && i < srlPacket.declinedSurnames.size())
-                    declinedSurnames[i] = srlPacket.declinedSurnames[i];
+
+            // The standard 11.x declined-names request contains only the five name forms.
+            // Keep any Forever surname forms already stored instead of replacing them with empty strings.
+            if (supportsSurnameDeclensions)
+            {
+                if (currentPlayer)
+                {
+                    declinedSurnames = _player->getDeclinedSurnames();
+                }
+                else if (auto declinedResult = CharacterDatabase.query(
+                    "SELECT genitive_surname, dative_surname, accusative_surname, instrumental_surname, prepositional_surname "
+                    "FROM character_declinedname WHERE guid = %u", guidLow))
+                {
+                    Field* declinedFields = declinedResult->fetch();
+                    for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                    {
+                        const char* surname = declinedFields[i].asCString();
+                        declinedSurnames[i] = surname != nullptr ? surname : "";
+                    }
+                }
             }
 
-            if (!validateDeclinedNames(characterName, declinedNames)
-                || (supportsSurnameDeclensions && !validateDeclinedSurnames(characterSurname, declinedSurnames)))
+            if (!validateDeclinedNames(characterName, declinedNames))
             {
                 sLogger.warning("Declined names: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
                     characterName, guidLow, declinedNames[0], declinedNames[1], declinedNames[2],
