@@ -1339,11 +1339,11 @@ void WorldSession::handleCharEnumOpcode(WorldPacket& /*recvPacket*/)
     auto asyncQuery = std::make_unique<AsyncQuery>(std::make_unique<SQLClassCallbackP1<World, uint32_t>>(&sWorld,
         &World::sendCharacterEnumToAccountSession, GetAccountId()));
 
-    asyncQuery->addQuery("SELECT guid, level, race, class, gender, bytes, bytes2, name, positionX, positionY, "
+    asyncQuery->addQuery("SELECT characters.guid, level, race, class, gender, bytes, bytes2, name, positionX, positionY, "
         "positionZ, mapId, zoneId, banned, restState, deathstate, login_flags, player_flags, guild_members.guildId, characters.surname, character_declinedname.genitive "
         "FROM characters LEFT JOIN guild_members ON characters.guid = guild_members.playerid "
         "LEFT JOIN character_declinedname ON characters.guid = character_declinedname.guid "
-        "WHERE acct=%u ORDER BY guid LIMIT 10",
+        "WHERE acct=%u ORDER BY characters.guid LIMIT 10",
         GetAccountId());
 
     CharacterDatabase.queueAsyncQuery(std::move(asyncQuery));
