@@ -146,6 +146,15 @@ namespace
 
         return hasSameMainPart || allNamesIdentical;
     }
+
+    bool validateDeclinedSurnames(std::string const& characterSurname, DeclinedNamesArray const& declinedSurnames)
+    {
+        if (characterSurname.empty())
+            return std::all_of(declinedSurnames.begin(), declinedSurnames.end(),
+                [](const std::string& surname) { return surname.empty(); });
+
+        return validateDeclinedNames(characterSurname, declinedSurnames);
+    }
 }
 
 CharacterErrorCodes VerifyName(utf8_string name)
@@ -287,7 +296,7 @@ void WorldSession::handleCharFactionOrRaceChange(WorldPacket& recvPacket)
 
     _player->setName(newname);
     if (newname != oldName)
-        _player->saveDeclinedNames(DeclinedNamesArray{});
+        _player->saveDeclinedNames(DeclinedNamesArray{}, DeclinedNamesArray{});
 
     CharacterDatabase.execute("UPDATE `characters` set name = '%s', login_flags = %u, race = %u WHERE guid = %u",
         newname.c_str(), newflags, static_cast<uint32_t>(srlPacket.charCreate._race), srlPacket.guid.getLowGuid());
@@ -454,7 +463,7 @@ void WorldSession::handleCharRenameOpcode(WorldPacket& recvPacket)
     sObjectMgr.updateCachedCharacterInfoName(playerInfo, newName);
 
     _player->setName(newName);
-    _player->saveDeclinedNames(DeclinedNamesArray{});
+    _player->saveDeclinedNames(DeclinedNamesArray{}, DeclinedNamesArray{});
 
     sPlrLog.writefromsession(this, "Renamed character {}, {} (guid), to {}.", oldName, playerInfo->guid, newName);
 
@@ -1090,16 +1099,15 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
     else
     {
         std::string characterName;
+        std::string characterSurname;
         const bool currentPlayer = _player != nullptr && _player->getGuidLow() == guidLow;
 
-        if (currentPlayer)
+        if (auto characterResult = CharacterDatabase.query(
+            "SELECT name, surname FROM characters WHERE guid = %u AND acct = %u", guidLow, GetAccountId()))
         {
-            characterName = _player->getName();
-        }
-        else if (auto characterResult = CharacterDatabase.query(
-            "SELECT name FROM characters WHERE guid = %u AND acct = %u", guidLow, GetAccountId()))
-        {
-            characterName = characterResult->fetch()[0].asCString();
+            Field* characterFields = characterResult->fetch();
+            characterName = characterFields[0].asCString();
+            characterSurname = characterFields[1].asCString();
         }
 
         if (characterName.empty())
@@ -1109,10 +1117,16 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
         else
         {
             DeclinedNamesArray declinedNames{};
+            DeclinedNamesArray declinedSurnames{};
             for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+            {
                 declinedNames[i] = srlPacket.declinedNames[i];
+                if (i < srlPacket.declinedSurnames.size())
+                    declinedSurnames[i] = srlPacket.declinedSurnames[i];
+            }
 
-            if (!validateDeclinedNames(characterName, declinedNames))
+            if (!validateDeclinedNames(characterName, declinedNames)
+                || !validateDeclinedSurnames(characterSurname, declinedSurnames))
             {
                 sLogger.warning("Declined names: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
                     characterName, guidLow, declinedNames[0], declinedNames[1], declinedNames[2],
@@ -1122,19 +1136,25 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
             {
                 if (currentPlayer)
                 {
-                    _player->saveDeclinedNames(declinedNames);
+                    _player->saveDeclinedNames(declinedNames, declinedSurnames);
                 }
                 else
                 {
                     std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
+                    std::array<std::string, MAX_DECLINED_NAME_CASES> escapedSurnames;
                     for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                    {
                         escapedNames[i] = CharacterDatabase.escapeString(declinedNames[i]);
+                        escapedSurnames[i] = CharacterDatabase.escapeString(declinedSurnames[i]);
+                    }
 
                     CharacterDatabase.waitExecute(
-                        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
-                        "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
+                        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional, "
+                        "genitive_surname, dative_surname, accusative_surname, instrumental_surname, prepositional_surname) "
+                        "VALUES (%u, '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s')",
                         guidLow, escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
-                        escapedNames[3].c_str(), escapedNames[4].c_str());
+                        escapedNames[3].c_str(), escapedNames[4].c_str(), escapedSurnames[0].c_str(), escapedSurnames[1].c_str(),
+                        escapedSurnames[2].c_str(), escapedSurnames[3].c_str(), escapedSurnames[4].c_str());
                 }
 
                 sLogger.debug("Declined names: saved forms for character '{}' (guid {}).", characterName, guidLow);
