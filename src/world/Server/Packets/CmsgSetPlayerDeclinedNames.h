@@ -6,6 +6,8 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "WoWGuid.hpp"
+#include <array>
 #include <cstdint>
 
 namespace AscEmu::Packets
@@ -30,6 +32,30 @@ namespace AscEmu::Packets
         bool internalDeserialise(WorldPacket& packet) override
         {
             declinedNames.clear();
+            if (m_protocol.isTheWarWithinOrLater())
+            {
+                WoWGuid128 clientGuid;
+                packet >> clientGuid;
+                guid = WoWGuid::fromGuid128(clientGuid).getRawGuid();
+
+                std::array<uint32_t, 5> nameLength{};
+                std::array<uint32_t, 5> surnameLength{};
+                for (size_t i = 0; i < nameLength.size(); ++i)
+                {
+                    nameLength[i] = packet.readBits(7);
+                    surnameLength[i] = packet.readBits(7);
+                }
+
+                for (size_t i = 0; i < nameLength.size(); ++i)
+                {
+                    declinedNames.push_back(nameLength[i] ? packet.readString(nameLength[i]) : std::string());
+                    if (surnameLength[i] != 0)
+                        packet.readString(surnameLength[i]);
+                }
+
+                return !packet.hadReadFailure();
+            }
+
             if (m_protocol.expansion == WoW::Expansion::_Mop)
             {
                 WoWGuid unpackedGuid;
