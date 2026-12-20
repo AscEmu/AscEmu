@@ -91,17 +91,21 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion >= WoW::Expansion::_WotLK)
             {
-                // WotLK clients send five 7-bit string lengths, followed by the five strings.
+                // WotLK sends the character GUID, the current character name,
+                // and then the five declined-name forms as null-terminated strings.
                 packet >> guid;
 
-                std::array<uint32_t, 5> nameLength{};
-                for (size_t i = 0; i < nameLength.size(); ++i)
-                    nameLength[i] = packet.readBits(7);
+                std::string characterName;
+                packet >> characterName;
 
-                for (const uint32_t length : nameLength)
-                    declinedNames.push_back(length ? packet.readString(length) : std::string());
+                for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                {
+                    std::string declinedName;
+                    packet >> declinedName;
+                    declinedNames.push_back(std::move(declinedName));
+                }
 
-                return !packet.hadReadFailure();
+                return !packet.hadReadFailure() && !characterName.empty();
             }
             else
             {
