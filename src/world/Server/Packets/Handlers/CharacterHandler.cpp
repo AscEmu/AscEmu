@@ -1053,11 +1053,27 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
 {
     CmsgSetPlayerDeclinedNames srlPacket;
     if (!parsePacket(recvPacket, srlPacket))
+    {
+        sLogger.warning("Declined names: failed to parse CMSG_SET_PLAYER_DECLINED_NAMES from account {} (expansion {}, packet size {}).",
+            GetAccountId(), static_cast<uint32_t>(getClientProtocol().expansion), recvPacket.size());
         return;
+    }
+
+    const uint32_t guidLow = WoWGuid::getLowGuidFromRaw(srlPacket.guid);
+    sLogger.debug("Declined names: received request for character {} from account {} ({} forms, expansion {}).",
+        guidLow, GetAccountId(), srlPacket.declinedNames.size(), static_cast<uint32_t>(getClientProtocol().expansion));
 
     uint32_t error = 1;
-    const uint32_t guidLow = WoWGuid::getLowGuidFromRaw(srlPacket.guid);
-    if (worldConfig.server.useDeclinedNames && srlPacket.declinedNames.size() == MAX_DECLINED_NAME_CASES)
+    if (!worldConfig.server.useDeclinedNames)
+    {
+        sLogger.warning("Declined names: request for character {} rejected because Server.DeclinedNames is disabled.", guidLow);
+    }
+    else if (srlPacket.declinedNames.size() != MAX_DECLINED_NAME_CASES)
+    {
+        sLogger.warning("Declined names: request for character {} contains {} forms; expected {}.",
+            guidLow, srlPacket.declinedNames.size(), MAX_DECLINED_NAME_CASES);
+    }
+    else
     {
         std::string characterName;
         const bool currentPlayer = _player != nullptr && _player->getGuidLow() == guidLow;
@@ -1072,30 +1088,44 @@ void WorldSession::handleSetPlayerDeclinedNamesOpcode(WorldPacket& recvPacket)
             characterName = characterResult->fetch()[0].asCString();
         }
 
-        DeclinedNamesArray declinedNames{};
-        for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
-            declinedNames[i] = srlPacket.declinedNames[i];
-
-        if (!characterName.empty() && validateDeclinedNames(characterName, declinedNames))
+        if (characterName.empty())
         {
-            if (currentPlayer)
+            sLogger.warning("Declined names: character {} was not found for account {}.", guidLow, GetAccountId());
+        }
+        else
+        {
+            DeclinedNamesArray declinedNames{};
+            for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                declinedNames[i] = srlPacket.declinedNames[i];
+
+            if (!validateDeclinedNames(characterName, declinedNames))
             {
-                _player->saveDeclinedNames(declinedNames);
+                sLogger.warning("Declined names: validation failed for character '{}' (guid {}). Forms: '{}', '{}', '{}', '{}', '{}'.",
+                    characterName, guidLow, declinedNames[0], declinedNames[1], declinedNames[2],
+                    declinedNames[3], declinedNames[4]);
             }
             else
             {
-                std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
-                for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
-                    escapedNames[i] = CharacterDatabase.escapeString(declinedNames[i]);
+                if (currentPlayer)
+                {
+                    _player->saveDeclinedNames(declinedNames);
+                }
+                else
+                {
+                    std::array<std::string, MAX_DECLINED_NAME_CASES> escapedNames;
+                    for (size_t i = 0; i < MAX_DECLINED_NAME_CASES; ++i)
+                        escapedNames[i] = CharacterDatabase.escapeString(declinedNames[i]);
 
-                CharacterDatabase.waitExecute(
-                    "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
-                    "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
-                    guidLow, escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
-                    escapedNames[3].c_str(), escapedNames[4].c_str());
+                    CharacterDatabase.waitExecute(
+                        "REPLACE INTO character_declinedname (guid, genitive, dative, accusative, instrumental, prepositional) "
+                        "VALUES (%u, '%s', '%s', '%s', '%s', '%s')",
+                        guidLow, escapedNames[0].c_str(), escapedNames[1].c_str(), escapedNames[2].c_str(),
+                        escapedNames[3].c_str(), escapedNames[4].c_str());
+                }
+
+                sLogger.debug("Declined names: saved forms for character '{}' (guid {}).", characterName, guidLow);
+                error = 0;
             }
-
-            error = 0;
         }
     }
 
