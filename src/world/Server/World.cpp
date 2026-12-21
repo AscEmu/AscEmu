@@ -232,6 +232,7 @@ void World::incrementPlayerCount(uint32_t team)
     else
         mAlliancePlayersCount++;
 }
+
 void World::decrementPlayerCount(uint32_t team)
 {
     if (team == 1)

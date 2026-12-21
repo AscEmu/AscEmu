@@ -1877,8 +1877,10 @@ bool loadDb2Stores(WDB::StoreProblemList& errors, std::string const& dbcPath)
     // the modern clients keep their game tables (gt*) as text files, those stores stay empty
     sLogger.info("DB2: loading the client tables from {}", dbcPath);
 
-    bool ok = true;
     for (auto const load : {&loadCharacterStores, &loadCreatureStores, &loadWorldStores, &loadMiscStores, &loadItemStores, &loadSpellStores, &loadBattlePetStores, &loadTraitStores})
-        ok = load(errors, dbcPath) && ok;
-    return ok;
+    {
+        if (!load(errors, dbcPath))
+            return false;
+    }
+    return true;
 }

@@ -15,6 +15,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 
@@ -193,11 +194,21 @@ namespace WDB
         }
     }
 
+    [[nodiscard]] inline std::string inspectFileMagic(std::filesystem::path const& filePath)
+    {
+        std::ifstream file(filePath, std::ios::binary);
+        char magic[5]{};
+        if (!file || !file.read(magic, 4))
+            return {};
+        return std::string(magic, 4);
+    }
+
     template <typename RuntimeEntry, typename MapperF>
-    void loadUnifiedWDBStore(StoreProblemList& errors,
+    bool loadUnifiedWDBStore(StoreProblemList& errors,
                              WDBStore<RuntimeEntry>& storage,
                              const std::string& dbcPath,
-                             MapperF&& mapFields)
+                             MapperF&& mapFields,
+                             bool required = true)
     {
         using Traits = DbcTraits<RuntimeEntry>;
 
@@ -230,6 +241,8 @@ namespace WDB
             }
         }
 
+        bool success = true;
+
         auto loadRows = [&]<typename T0>(T0/*identity*/)
         {
             using RawT = T0::type;
@@ -246,6 +259,7 @@ namespace WDB
                         << " on expansion " << expansionName << " (ID: " << expansionId << ")\n";
                     errors.push_back(stream.str());
                     std::cout << stream.str() << "\n";
+                    success = false;
                     return;
                 }
 
@@ -267,6 +281,7 @@ namespace WDB
                         << " - Expected: " << expectedSize << " bytes, Struct: " << actualSize << " bytes\n";
                     errors.push_back(stream.str());
                     std::cout << stream.str() << "\n";
+                    success = false;
                     return;
                 }
 
@@ -278,20 +293,37 @@ namespace WDB
                 // Load DBC file and validate
                 if (!rawStore.load(filePathString.c_str()))
                 {
+                    if (!required)
+                    {
+                        sLogger.debug("WDBStore: Optional file {} skipped.", filePathString);
+                        return;
+                    }
+
+                    std::string msg;
                     if (DbcFs::exists(dbcFilePath))
                     {
-                        std::ostringstream stream;
-                        stream << dbcFilePath << " exists, and has " << rawStore.getFieldCount()
-                            << " field(s) (expected " << format.size()
-                            << "). Extracted file might be from wrong client version or a database-update has been forgotten.\n";
-                        errors.push_back(stream.str());
-                        std::cout << stream.str() << "\n";
+                        std::string const magic = inspectFileMagic(dbcFilePath);
+                        std::string_view const expectedMagic = (dbcFilePath.extension() == ".db2") ? "WDB2" : "WDBC";
+
+                        if (!magic.empty() && magic != expectedMagic)
+                        {
+                            msg = std::format("{} has incompatible format magic '{}' (expected '{}' for expansion {} [ID: {}]). Wrong client data directory?",
+                                              filePathString, magic, expectedMagic, expansionName, expansionId);
+                        }
+                        else
+                        {
+                            msg = std::format("{} exists, and has {} field(s) (expected {}). Extracted file might be from wrong client version.",
+                                              filePathString, rawStore.getFieldCount(), format.size());
+                        }
                     }
                     else
                     {
-                        std::cout << filePathString << " does not exist\n";
-                        errors.push_back(filePathString);
+                        msg = std::format("{} does not exist", filePathString);
                     }
+
+                    sLogger.failure("DBC: {}", msg);
+                    errors.push_back(std::move(msg));
+                    success = false;
                     return;
                 }
 
@@ -333,8 +365,10 @@ namespace WDB
             case WoW::Expansion::_Legion: loadRows(std::type_identity<typename Traits::legion>{}); break;
             default:
                 errors.push_back("WDBStore: Attempted to load DBC for an unknown or unsupported expansion.");
-                break;
+                return false;
         }
+
+        return success;
     }
 
     // Loads a file with the layout of the game data and maps its rows to the entries of an id indexed container.

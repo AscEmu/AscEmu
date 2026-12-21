@@ -612,8 +612,7 @@ void WorldConfig::applyExpansionLevelCap()
     if (player.playerGeneratedInformationByLevelCap == 0)
         player.playerGeneratedInformationByLevelCap = expansionLevelCap;
 
-    if (player.playerStartingLevel > static_cast<int32_t>(player.playerLevelCap))
-        player.playerStartingLevel = static_cast<int32_t>(player.playerLevelCap);
+    player.playerStartingLevel = std::min(player.playerStartingLevel, static_cast<int32_t>(player.playerLevelCap));
 }
 
 void WorldConfig::setMessageOfTheDay(std::string motd)

@@ -83,6 +83,7 @@ namespace WoW {
             case Expansion::_Vanilla:
             case Expansion::_Classic_Era:
             case Expansion::_Shadowlands:
+            case Expansion::_WoWForever:
                 return 60;
             case Expansion::_TBC:
             case Expansion::_TBC_Classic:

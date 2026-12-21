@@ -466,7 +466,7 @@ bool loadDBCs()
     }
 
     // Load ChrClasses.dbc first to ensure the dbcLocaleId is set correctly before loading other DBC files that may depend on it
-    WDB::loadUnifiedWDBStore<WDB::Structures::ChrClassesEntry>(
+    if (!WDB::loadUnifiedWDBStore<WDB::Structures::ChrClassesEntry>(
         bad_dbc_files, sChrClassesStore, dbc_path,
         []<typename RawType>(const RawType& raw, WDB::Structures::ChrClassesEntry& entry) {
             entry.classId = raw.id;
@@ -512,8 +512,11 @@ bool loadDBCs()
             else if constexpr (requires { raw.name; }) {
                 entry.name = raw.name ? raw.name : "";
             }
-        }
-    );
+        }))
+    {
+        sLogger.failure("DBC: Core file ChrClasses failed to load. Aborting DBC startup.");
+        return false;
+    }
 
     WDB::loadUnifiedWDBStore<WDB::Structures::AreaTableEntry>(
         bad_dbc_files, sAreaStore, dbc_path,
@@ -1419,7 +1422,7 @@ bool loadDBCs()
 
             if constexpr (requires { raw.spellMiscId; })
                 entry.spellMiscId = raw.spellMiscId;
-    }
+        }
     );
 
 
@@ -2078,14 +2081,14 @@ bool loadDBCs()
     WDB::loadUnifiedWDBStore<WDB::Structures::SpellAuraOptionsEntry>(
         bad_dbc_files, sSpellAuraOptionsStore, dbc_path,
         []<typename RawType>(const RawType& raw, WDB::Structures::SpellAuraOptionsEntry& entry) {
-        if constexpr (requires { raw.id; })
-            entry.id = raw.id;
+            if constexpr (requires { raw.id; })
+                entry.id = raw.id;
 
-        entry.maxStackAmount = raw.maxStackAmount;
-        entry.procChance = raw.procChance;
-        entry.procCharges = raw.procCharges;
-        entry.procFlags = raw.procFlags;
-    });
+            entry.maxStackAmount = raw.maxStackAmount;
+            entry.procChance = raw.procChance;
+            entry.procCharges = raw.procCharges;
+            entry.procFlags = raw.procFlags;
+        });
 
     // the stores from 4.x on
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
@@ -2199,7 +2202,7 @@ bool loadDBCs()
     buildAreaMapCollection();
     buildPowerIndexByClass();
 
-    return true;
+    return bad_dbc_files.empty();
 }
 
 
