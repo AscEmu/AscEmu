@@ -32,34 +32,43 @@ class FurorDummy : public SpellScript
 public:
     SpellScriptCheckDummy onAuraDummyEffect(Aura* aur, AuraEffectModifier* aurEff, bool apply) override
     {
+        if (aur == nullptr || aur->getOwner() == nullptr)
+            return SpellScriptCheckDummy::DUMMY_OK;
+
+        auto* owner = aur->getOwner();
+        const auto casterGuid = aur->getCasterGuid();
+
         if (apply)
         {
+            if (aurEff == nullptr)
+                return SpellScriptCheckDummy::DUMMY_OK;
+
             const auto procChance = aurEff->getEffectDamage();
 
             // Make Furor rage proc on Bear Form passive aura
-            const uint32_t rageProcMask[3] = { 0, 0, 0x2 };
-            aur->getOwner()->addProcTriggerSpell(sSpellMgr.getSpellInfo(SPELL_FUROR_RAGE), aur->getSpellInfo(), aur->getCasterGuid(), procChance, PROC_ON_DONE_POSITIVE_SPELL_DAMAGE_CLASS_NONE, rageProcMask, aur);
+            // Make Furor rage proc on Bear Form / Dire Bear Form passive aura
+            if (SpellInfo const* rageSpell = sSpellMgr.getSpellInfo(SPELL_FUROR_RAGE))
+            {
+                const uint32_t rageProcMask[3] = {0, 0, 0x2};
+                owner->addProcTriggerSpell(rageSpell, aur->getSpellInfo(), casterGuid, procChance, PROC_ON_DONE_POSITIVE_SPELL_DAMAGE_CLASS_NONE, rageProcMask, aur);
+            }
 
             // Make Furor energy proc on Cat Form passive aura
-            const uint32_t energyProcMask[3] = { 0x8000000, 0, 0 };
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            if (SpellInfo const* energySpell = sSpellMgr.getSpellInfo(SPELL_FUROR_ENERGY))
             {
-                // Classic - TBC X% chance to gain 40 energy
-                aur->getOwner()->addProcTriggerSpell(sSpellMgr.getSpellInfo(SPELL_FUROR_ENERGY), aur->getSpellInfo(), aur->getCasterGuid(), procChance, PROC_ON_DONE_POSITIVE_SPELL_DAMAGE_CLASS_NONE, energyProcMask, aur);
-            }
-            else
-            {
-                // Wotlk+ X% chance to gain X% energy
-                // Energy amount equals proc chance
-                auto spellProc = aur->getOwner()->addProcTriggerSpell(sSpellMgr.getSpellInfo(SPELL_FUROR_ENERGY), aur->getSpellInfo(), aur->getCasterGuid(), procChance, PROC_ON_DONE_POSITIVE_SPELL_DAMAGE_CLASS_NONE, energyProcMask, aur);
-                if (spellProc != nullptr)
+                const uint32_t energyProcMask[3] = {0x8000000, 0, 0};
+                auto* spellProc = owner->addProcTriggerSpell(energySpell, aur->getSpellInfo(), casterGuid, procChance, PROC_ON_DONE_POSITIVE_SPELL_DAMAGE_CLASS_NONE, energyProcMask, aur);
+
+                // WotLK+ content: X% chance to gain X% energy (energy amount equals proc chance)
+                // Vanilla / TBC stay on the base proc; Forever's saved-energy mechanic needs separate handling.
+                if (spellProc != nullptr && WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
                     spellProc->setOverrideEffectDamage(EFF_INDEX_0, procChance);
             }
         }
         else
         {
-            aur->getOwner()->removeProcTriggerSpell(SPELL_FUROR_RAGE, aur->getCasterGuid());
-            aur->getOwner()->removeProcTriggerSpell(SPELL_FUROR_ENERGY, aur->getCasterGuid());
+            owner->removeProcTriggerSpell(SPELL_FUROR_RAGE, casterGuid);
+            owner->removeProcTriggerSpell(SPELL_FUROR_ENERGY, casterGuid);
         }
 
         return SpellScriptCheckDummy::DUMMY_OK;
@@ -224,7 +233,7 @@ class Lifebloom : public SpellScript
         auto* bloomSpell = sSpellMgr.newSpell(aur->getOwner(), bloomSpellInfo, true, aur);
         bloomSpell->forced_basepoints = std::make_shared<SpellForcedBasePoints>();
         bloomSpell->forced_basepoints->set(EFF_INDEX_0, bloomValue);
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
         {
             // Spell is casted by unit who owns the aura but heal effect is done by the druid
             bloomSpell->setOriginalCasterGuid(aur->getCasterGuid());
@@ -232,7 +241,7 @@ class Lifebloom : public SpellScript
         SpellCastTargets targets(aur->getOwner()->getGuid());
         bloomSpell->prepare(&targets);
 
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
         {
             if (unitCaster != nullptr)
             {
@@ -259,34 +268,40 @@ class LifebloomFinal : public SpellScript
 
 void setupDruidSpells(ScriptMgr* mgr)
 {
+    const auto contentExp = WoW::getContentExpansion(WoW::getServerExpansion());
+    const bool isAtLeastTbc = WoW::isServerContentAtLeast(WoW::Expansion::_TBC);
+    const bool isWotlk = (contentExp == WoW::Expansion::_WotLK);
+    const bool isBeforeMop = WoW::isServerContentBefore(WoW::Expansion::_Mop);
+    const bool isBeforeLegion = WoW::isServerContentBefore(WoW::Expansion::_Legion);
+
     // Call legacy script setup
     SetupLegacyDruidSpells(mgr);
 
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (isBeforeMop)
     {
         mgr->register_spell_script(SPELL_FUROR_R1, new FurorDummy);
         mgr->register_spell_script(SPELL_FUROR_RAGE, new Furor);
         mgr->register_spell_script(SPELL_FUROR_ENERGY, new Furor);
     }
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_TBC, WoW::Expansion::_WotLK))
+    if (isAtLeastTbc && WoW::isServerContentBefore(WoW::Expansion::_Cata))
     {
         mgr->register_spell_script(SPELL_IMPROVED_LEADER_OF_THE_PACK_R1, new ImprovedLeaderOfThePackDummy);
     }
 
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    if (isBeforeLegion)
     {
         mgr->register_spell_script(SPELL_LEADER_OF_THE_PACK_DUMMY, new LeaderOfThePackDummy);
         mgr->register_spell_script(SPELL_LEADER_OF_THE_PACK_AURA, new LeaderOfThePack);
-        mgr->register_spell_script(SPELL_LEADER_OF_THE_PACK_HEAL, new LeaderOfThePackHeal);
 
-        if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
-        {
+        if (isAtLeastTbc)
+            mgr->register_spell_script(SPELL_LEADER_OF_THE_PACK_HEAL, new LeaderOfThePackHeal);
+
+        if (isWotlk)
             mgr->register_spell_script(SPELL_LEADER_OF_THE_PACK_MANA, new LeaderOfThePackMana);
-        }
     }
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    if (isAtLeastTbc)
     {
         mgr->register_spell_script(SPELL_LIFEBLOOM_R1, new Lifebloom);
         mgr->register_spell_script(SPELL_LIFEBLOOM_FINAL, new LifebloomFinal);

@@ -154,7 +154,7 @@ public:
     void onCreateSpellProc(SpellProc* proc, Object* /*obj*/) override
     {
         // TODO: classic and tbc masks
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
         {
             // Should proc only from Fire Blast
             proc->setProcClassMask(EFF_INDEX_0, 0x2);
@@ -414,38 +414,47 @@ public:
 
 void setupMageSpells(ScriptMgr* mgr)
 {
+    const auto contentExp = WoW::getContentExpansion(WoW::getServerExpansion());
+    const bool isAtLeastTbc = WoW::isServerContentAtLeast(WoW::Expansion::_TBC);
+    const bool isAtLeastWotlk = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK);
+    const bool isAtLeastCata = WoW::isServerContentAtLeast(WoW::Expansion::_Cata);
+    const bool isWotlk = (contentExp == WoW::Expansion::_WotLK);
+    const bool isCata = (contentExp == WoW::Expansion::_Cata);
+    const bool isBeforeMop = WoW::isServerContentBefore(WoW::Expansion::_Mop);
+
     // Call legacy script setup
     SetupLegacyMageSpells(mgr);
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_Cata, WoW::Expansion::_Legion))
+    if (isAtLeastCata && WoW::isServerContentBefore(WoW::Expansion::_BfA))
     {
         mgr->register_spell_script(SPELL_ARCANE_MISSILES_PROC, new ArcaneMissilesProc);
     }
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
+    if (isAtLeastWotlk && isBeforeMop)
     {
         mgr->register_spell_script(SPELL_DEEP_FREEZE_DAMAGE, new DeepFreezeDamage);
         mgr->register_spell_script(SPELL_HOT_STREAK_R1, new HotStreakDummy);
         mgr->register_spell_script(SPELL_HOT_STREAK_BUFF, new HotStreak);
-    }
-
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
-    {
         mgr->register_spell_script(SPELL_INCASTERS_ABSORPTION, new IncastersAbsorption);
     }
 
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (isBeforeMop)
     {
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        if (isAtLeastWotlk)
         {
             mgr->register_spell_script(SPELL_IMPACT_DUMMY, new ImpactDummy);
         }
         mgr->register_spell_script(SPELL_IMPACT_STUN, new Impact);
+        mgr->register_spell_script(SPELL_MASTER_OF_ELEMENTS_R1, new MasterOfElementsDummy);
+        mgr->register_spell_script(SPELL_MASTER_OF_ELEMENTS, new MasterOfElements);
     }
 
-    mgr->register_spell_script(SPELL_INVISIBILITY, new Invisibility);
+    if (isAtLeastTbc)
+    {
+        mgr->register_spell_script(SPELL_INVISIBILITY, new Invisibility);
+    }
 
-    if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
+    if (isWotlk)
     {
         uint32_t mageAbsorbShieldIds[] =
         {
@@ -457,28 +466,36 @@ void setupMageSpells(ScriptMgr* mgr)
         };
         mgr->register_spell_script(mageAbsorbShieldIds, new MageAbsorbShields);
     }
-    else if (WoW::isServerExpansion(WoW::Expansion::_Cata))
+    else if (isCata)
     {
         mgr->register_spell_script(SPELL_MAGE_WARD, new MageAbsorbShields);
         mgr->register_spell_script(SPELL_MANA_SHIELD_R1, new ManaShield);
     }
 
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (isAtLeastWotlk)
     {
-        mgr->register_spell_script(SPELL_MASTER_OF_ELEMENTS_R1, new MasterOfElementsDummy);
-        mgr->register_spell_script(SPELL_MASTER_OF_ELEMENTS, new MasterOfElements);
+        uint32_t polymorphIds[] =
+        {
+            SPELL_POLYMORPH_R1,
+            SPELL_POLYMORPH_TURTLE,
+            SPELL_POLYMORPH_PIG,
+            SPELL_POLYMORPH_SERPENT,
+            SPELL_POLYMORPH_BLACK_CAT,
+            SPELL_POLYMORPH_RABBIT,
+            SPELL_POLYMORPH_TURKEY,
+            0
+        };
+        mgr->register_spell_script(polymorphIds, new Polymorph);
     }
-
-    uint32_t polymorphIds[] =
+    else
     {
-        SPELL_POLYMORPH_R1,
-        SPELL_POLYMORPH_TURTLE,
-        SPELL_POLYMORPH_PIG,
-        WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? static_cast<uint32_t>(SPELL_POLYMORPH_SERPENT) : 0u,
-        WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? static_cast<uint32_t>(SPELL_POLYMORPH_BLACK_CAT) : 0u,
-        WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? static_cast<uint32_t>(SPELL_POLYMORPH_RABBIT) : 0u,
-        WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? static_cast<uint32_t>(SPELL_POLYMORPH_TURKEY) : 0u,
-        0
-    };
-    mgr->register_spell_script(polymorphIds, new Polymorph);
+        uint32_t polymorphIds[] =
+        {
+            SPELL_POLYMORPH_R1,
+            SPELL_POLYMORPH_TURTLE,
+            SPELL_POLYMORPH_PIG,
+            0
+        };
+        mgr->register_spell_script(polymorphIds, new Polymorph);
+    }
 }

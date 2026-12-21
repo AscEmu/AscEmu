@@ -206,14 +206,14 @@ void setupMiscSpells(ScriptMgr* mgr)
     mgr->register_spell_script(SPELL_POLYMORPH, new Polymorph(true, false));
 
     // The Burning Crusade and later
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         mgr->register_spell_script(SPELL_CORRUPTING_PLAGUE_AURA, new CorruptingPlagueAura);
         mgr->register_spell_script(SPELL_CORRUPTING_PLAGUE, new ScriptedEffectWithoutLogic);
     }
 
     // Wrath of the Lich King and later
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
     {
         mgr->register_spell_script(SPELL_FEIGN_DEATH, new GenericFeignDeath(true, false));
         mgr->register_spell_script(SPELL_PERMANENT_FEIGN_DEATH_2, new GenericFeignDeath);
@@ -225,13 +225,13 @@ void setupMiscSpells(ScriptMgr* mgr)
     }
 
     // Mists of Pandaria and later
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Mop))
     {
         mgr->register_spell_script(SPELL_FISHING_DUMMY, new ModernFishing);
     }
 
     // Dragonflight and later
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Dragonflight))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Dragonflight))
     {
         mgr->register_spell_script(SPELL_FISHING_WITH_POLE, new ModernFishingPole);
     }

@@ -799,7 +799,7 @@ bool World::setInitialWorldSettings()
     sLootMgr.initialize();
     sLootMgr.loadLoot();
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Mop))
     {
         sLogger.info("World : Loading battle pet data...");
         sBattlePetMgr.initialize();
@@ -846,12 +846,14 @@ bool World::setInitialWorldSettings()
 
 
     // the meeting stone queue of 2.x, the 1.x queue by group and area is not implemented
-    if (WoW::isServerExpansion(WoW::Expansion::_TBC))
+    if (WoW::isServerContent(WoW::Expansion::_TBC))
+    {
         sMeetingStoneQueue.initialize();
+    }
 
     sGuildMgr.loadGuildDataFromDB();
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
     {
         sGuildMgr.loadGuildXpForLevelFromDB();
         sGuildMgr.loadGuildRewardsFromDB();
@@ -1083,13 +1085,19 @@ void World::loadMySQLTablesByTask()
             sObjectMgr.loadReputationModifiers();
             sObjectMgr.loadGroups();
             sObjectMgr.loadGroupInstances();
-            sObjectMgr.loadArenaTeams();
-            sObjectMgr.loadVehicleAccessories();
-            sObjectMgr.loadVehicleSeatAddon();
             sObjectMgr.loadWorldStateTemplates();
 
-            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
+            {
+                sObjectMgr.loadArenaTeams();
+            }
+
+            if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+            {
+                sObjectMgr.loadVehicleAccessories();
+                sObjectMgr.loadVehicleSeatAddon();
                 sObjectMgr.loadAchievementRewards();
+            }
         },
         []{
             sLootMgr.loadAndGenerateLoot(0);
@@ -1105,7 +1113,12 @@ void World::loadMySQLTablesByTask()
             sWeatherMgr.loadFromDB();
             sAddonMgr.LoadFromDB();
             sGameEventMgr.LoadFromDB();
-            sCalendarMgr.loadFromDB();
+
+            if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+            {
+                sCalendarMgr.loadFromDB();
+            }
+
             sCommandTableStorage.loadOverridePermission();
         }
     });

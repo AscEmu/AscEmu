@@ -398,7 +398,7 @@ bool ChatCommandHandler::HandleCharLearnCommand(const char* args, WorldSession* 
         };
 
         uint8_t player_class = selected_player->getClass();
-        const bool cataclysmSpells = WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
+        const bool cataclysmSpells = WoW::isServerContentAtLeast(WoW::Expansion::_Cata);
         const uint32_t* classSpells = cataclysmSpells ? spellarrayCata[player_class] : spellarrayLegacy[player_class];
         for (uint32_t i = 0; classSpells[i] != 0; ++i)
         {

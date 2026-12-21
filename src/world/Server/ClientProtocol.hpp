@@ -414,6 +414,74 @@ namespace WoW {
         return serverExpansion >= minExpansion && serverExpansion <= maxExpansion;
     }
 
+    [[nodiscard]] constexpr Expansion getContentExpansion(Expansion const expansion) noexcept
+    {
+        switch (expansion)
+        {
+            case Expansion::_Classic_Era:   return Expansion::_Vanilla;
+            case Expansion::_TBC_Classic:   return Expansion::_TBC;
+            case Expansion::_WotLK_Classic: return Expansion::_WotLK;
+            case Expansion::_Cata_Classic:  return Expansion::_Cata;
+            case Expansion::_MoP_Classic:   return Expansion::_Mop;
+            case Expansion::_WoWForever:    return Expansion::_Vanilla;
+            default:                        return expansion;
+        }
+    }
+
+    [[nodiscard]] inline bool isServerContent(Expansion const expansion) noexcept
+    {
+        Expansion const serverExp = getContentExpansion(getServerExpansion());
+        Expansion const targetExp = getContentExpansion(expansion);
+
+        if (serverExp == Expansion::Unknown || targetExp == Expansion::Unknown)
+            return false;
+        if (serverExp >= Expansion::_Classic_Era || targetExp >= Expansion::_Classic_Era)
+            return false;
+
+        return serverExp == targetExp;
+    }
+
+    [[nodiscard]] inline bool isServerContentAtLeast(Expansion const expansion) noexcept
+    {
+        Expansion const serverExp = getContentExpansion(getServerExpansion());
+        Expansion const targetExp = getContentExpansion(expansion);
+
+        if (serverExp == Expansion::Unknown || targetExp == Expansion::Unknown)
+            return false;
+        if (serverExp >= Expansion::_Classic_Era || targetExp >= Expansion::_Classic_Era)
+            return false;
+
+        return serverExp >= targetExp;
+    }
+
+    [[nodiscard]] inline bool isServerContentBefore(Expansion const expansion) noexcept
+    {
+        Expansion const serverExp = getContentExpansion(getServerExpansion());
+        Expansion const targetExp = getContentExpansion(expansion);
+
+        if (serverExp == Expansion::Unknown || targetExp == Expansion::Unknown)
+            return false;
+        if (serverExp >= Expansion::_Classic_Era || targetExp >= Expansion::_Classic_Era)
+            return false;
+
+        return serverExp < targetExp;
+    }
+
+    // Inclusive on both bounds (matches existing isServerExpansionBetween usage)
+    [[nodiscard]] inline bool isServerContentBetween(Expansion const minExpansion, Expansion const maxExpansion) noexcept
+    {
+        Expansion const serverExp = getContentExpansion(getServerExpansion());
+        Expansion const minExp = getContentExpansion(minExpansion);
+        Expansion const maxExp = getContentExpansion(maxExpansion);
+
+        if (serverExp == Expansion::Unknown || minExp == Expansion::Unknown || maxExp == Expansion::Unknown)
+            return false;
+        if (serverExp >= Expansion::_Classic_Era || minExp >= Expansion::_Classic_Era || maxExp >= Expansion::_Classic_Era)
+            return false;
+
+        return serverExp >= minExp && serverExp <= maxExp;
+    }
+
     /// Converts world.conf integer setting (1 = Vanilla ... 12 = Midnight) to enum
     [[nodiscard]] constexpr Expansion expansionFromVersionId(uint32_t const versionId) noexcept
     {

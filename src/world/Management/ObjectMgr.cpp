@@ -1181,42 +1181,48 @@ void ObjectMgr::loadVehicleAccessories()
     m_vehicleAccessoryStore.clear();
 
     auto result = WorldDatabase.query("SELECT entry, accessory_entry, seat_id , minion, summontype, summontimer FROM vehicle_accessories;");
-    if (result != nullptr)
+
+    if (result == nullptr)
+        return;
+
+    const auto spellClickInfoStore = sMySQLStore.getSpellClickSpellsStore();
+    if (spellClickInfoStore == nullptr)
     {
-        do
-        {
-            Field* fields = result->fetch();
-
-            uint32_t entry = fields[0].asUint32();
-            uint32_t accessory = fields[1].asUint32();
-            int8_t seatId = fields[2].asInt8();
-            bool isMinion = fields[3].asBool();
-            uint8_t summonType = fields[4].asUint8();
-            uint32_t summonTimer = fields[5].asUint32();
-
-            if (!sMySQLStore.getCreatureProperties(entry))
-            {
-                sLogger.failure("Table `vehicle_accessories`: creature template entry {} does not exist.", entry);
-                continue;
-            }
-
-            if (!sMySQLStore.getCreatureProperties(accessory))
-            {
-                sLogger.failure("Table `vehicle_accessories`: Accessory {} does not exist.", accessory);
-                continue;
-            }
-
-            const auto spellClickInfoStore = sMySQLStore.getSpellClickSpellsStore();
-            if (!spellClickInfoStore->contains(entry))
-            {
-                sLogger.failure("Table `vehicle_accessories`: creature template entry {} has no data in npc_spellclick_spells", entry);
-                continue;
-            }
-
-            m_vehicleAccessoryStore[entry].push_back(VehicleAccessory(accessory, seatId, isMinion, summonType, summonTimer));
-
-        } while (result->nextRow());
+        sLogger.failure("Table `vehicle_accessories`: npc_spellclick_spells store is null.");
+        return;
     }
+
+    do
+    {
+        Field* fields = result->fetch();
+
+        uint32_t entry = fields[0].asUint32();
+        uint32_t accessory = fields[1].asUint32();
+        int8_t seatId = fields[2].asInt8();
+        bool isMinion = fields[3].asBool();
+        uint8_t summonType = fields[4].asUint8();
+        uint32_t summonTimer = fields[5].asUint32();
+
+        if (!sMySQLStore.getCreatureProperties(entry))
+        {
+            sLogger.failure("Table `vehicle_accessories`: creature template entry {} does not exist.", entry);
+            continue;
+        }
+
+        if (!sMySQLStore.getCreatureProperties(accessory))
+        {
+            sLogger.failure("Table `vehicle_accessories`: Accessory {} does not exist.", accessory);
+            continue;
+        }
+
+        if (!spellClickInfoStore->contains(entry))
+        {
+            sLogger.failure("Table `vehicle_accessories`: creature template entry {} has no data in npc_spellclick_spells", entry);
+            continue;
+        }
+
+        m_vehicleAccessoryStore[entry].emplace_back(accessory, seatId, isMinion, summonType, summonTimer);
+    } while (result->nextRow());
 }
 
 VehicleAccessoryList const* ObjectMgr::getVehicleAccessories(uint32_t _entry)

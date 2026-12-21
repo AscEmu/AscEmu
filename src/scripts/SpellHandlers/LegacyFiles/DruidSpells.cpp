@@ -70,22 +70,32 @@ bool PredatoryStrikes(uint8_t effectIndex, Aura* a, bool apply)
 
 void SetupLegacyDruidSpells(ScriptMgr* mgr)
 {
-    uint32_t StarfallIds[] =
-    {
-        50286, // Rank 1
-        53196, // Rank 2
-        53197, // Rank 3
-        53198, // Rank 4
-        0,
-    };
-    mgr->register_dummy_spell(StarfallIds, &Starfall);
+    const bool isAtLeastWotlk = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK);
+    const bool isWotlk = WoW::getContentExpansion(WoW::getServerExpansion()) == WoW::Expansion::_WotLK;
+    const bool isWowForever = WoW::isServerExpansion(WoW::Expansion::_WoWForever);
 
-    uint32_t predatorystrikesids[] =
+    if (isAtLeastWotlk)
     {
-        16972,
-        16974,
-        16975,
-        0
-    };
-    mgr->register_dummy_aura(predatorystrikesids, &PredatoryStrikes);
+        if (isWotlk)
+        {
+            uint32_t StarfallIds[] = {50286, 53196, 53197, 53198, 0}; // Ranks 1-4
+            mgr->register_dummy_spell(StarfallIds, &Starfall);
+        }
+        else
+        {
+            uint32_t StarfallIds[] = {50286, 0}; // Rank 1
+            mgr->register_dummy_spell(StarfallIds, &Starfall);
+        }
+    }
+
+    if (isWowForever)
+    {
+        uint32_t predatorystrikesids[] = {16972, 0};
+        mgr->register_dummy_aura(predatorystrikesids, &PredatoryStrikes);
+    }
+    else
+    {
+        uint32_t predatorystrikesids[] = {16972, 16974, 16975, 0};
+        mgr->register_dummy_aura(predatorystrikesids, &PredatoryStrikes);
+    }
 }

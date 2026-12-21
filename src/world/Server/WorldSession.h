@@ -55,10 +55,12 @@ struct LfgRoleCheck;
 struct Loot;
 class WoWGuid;
 class BattlePetCollection;
+
 namespace Achievements
 {
     class AccountAchievements;
 }
+
 class Query;
 class QueryResult;
 

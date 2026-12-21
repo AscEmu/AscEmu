@@ -156,7 +156,7 @@ public:
     size_t getSessionCount();
 
     void deleteSession(WorldSession* worldSession);
-    void deleteSessions(std::list<WorldSession*> &slist);
+    void deleteSessions(std::list<WorldSession*>& slist);
 
     void disconnectSessionByAccountName(const std::string& accountName, WorldSession* worldSession);
     void disconnectSessionByIp(const std::string& ipString, WorldSession* worldSession);
@@ -206,7 +206,7 @@ public:
     void sendZoneUnderAttackMessage(uint32_t areaId, uint8_t teamId);
 
     void sendBroadcastMessageById(uint32_t broadcastId);
-    
+
     //////////////////////////////////////////////////////////////////////////////////////////
     // General Functions
 private:
@@ -214,6 +214,7 @@ private:
     uint8_t m_dbcLocaleId{0};
 
     WoW::ServerProtocol m_protocol;
+
 public:
     std::list<std::unique_ptr<SpellInfo>> dummySpellList;
 

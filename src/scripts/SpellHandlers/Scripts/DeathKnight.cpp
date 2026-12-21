@@ -53,7 +53,11 @@ enum DeathknightSpells
 };
 
 // the presence ids and the improved presence dummies swapped with Cata
-static bool isWotlkExpansion() { return WoW::isServerExpansion(WoW::Expansion::_WotLK); }
+static bool isWotlkExpansion()
+{
+    return WoW::getContentExpansion(WoW::getServerExpansion()) == WoW::Expansion::_WotLK;
+}
+
 static uint32_t bloodPresenceId() { return isWotlkExpansion() ? SPELL_BLOOD_PRESENCE_WOTLK : SPELL_BLOOD_PRESENCE_CATA; }
 static uint32_t frostPresenceId() { return isWotlkExpansion() ? SPELL_FROST_PRESENCE_WOTLK : SPELL_FROST_PRESENCE_CATA; }
 static uint32_t improvedBloodPresenceDummyId() { return isWotlkExpansion() ? SPELL_IMPROVED_BLOOD_PRESENCE_DUMMY_WOTLK : SPELL_IMPROVED_BLOOD_PRESENCE_DUMMY_CATA; }
@@ -294,18 +298,18 @@ public:
 
 class DeathRuneMastery : public SpellScript
 {
- public:
-     void onAuraApply(Aura* aur) override
-     {
-         // Should proc only on Obliterate and Death Strike
-         const uint32_t procFamilyMask[3] = { 0x10, 0x20000, 0 };
-         aur->getOwner()->addProcTriggerSpell(sSpellMgr.getSpellInfo(SPELL_DEATH_RUNE_MASTERY_BLOOD), aur, aur->getCasterGuid(), procFamilyMask);
-     }
+public:
+    void onAuraApply(Aura* aur) override
+    {
+        // Should proc only on Obliterate and Death Strike
+        const uint32_t procFamilyMask[3] = {0x10, 0x20000, 0};
+        aur->getOwner()->addProcTriggerSpell(sSpellMgr.getSpellInfo(SPELL_DEATH_RUNE_MASTERY_BLOOD), aur, aur->getCasterGuid(), procFamilyMask);
+    }
 
-     void onAuraRemove(Aura* aur, AuraRemoveMode /*mode*/) override
-     {
-         aur->getOwner()->removeProcTriggerSpell(SPELL_DEATH_RUNE_MASTERY_BLOOD, aur->getCasterGuid());
-     }
+    void onAuraRemove(Aura* aur, AuraRemoveMode /*mode*/) override
+    {
+        aur->getOwner()->removeProcTriggerSpell(SPELL_DEATH_RUNE_MASTERY_BLOOD, aur->getCasterGuid());
+    }
 };
 
 class FrostPresence : public Presences
@@ -484,7 +488,7 @@ public:
 void setupDeathKnightSpells(ScriptMgr* mgr)
 {
     // the class exists from WotLK on
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    if (!WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
         return;
 
     // Call legacy script setup
@@ -493,7 +497,7 @@ void setupDeathKnightSpells(ScriptMgr* mgr)
     mgr->register_spell_script(SPELL_ANTIMAGIC_SHELL, new AntiMagicShell);
     mgr->register_spell_script(SPELL_DEATH_AND_DECAY_R1, new DeathAndDecay);
 
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    if (WoW::isServerContentBefore(WoW::Expansion::_Mop))
     {
         mgr->register_spell_script(bloodPresenceId(), new BloodPresence);
         mgr->register_spell_script(SPELL_BUTCHERY_R1, new Butchery);
@@ -511,7 +515,7 @@ void setupDeathKnightSpells(ScriptMgr* mgr)
         mgr->register_spell_script(SPELL_WILL_OF_THE_NECROPOLIS_ABSORB_R1, new WillOfTheNecropolisAbsorb);
         mgr->register_spell_script(SPELL_WILL_OF_THE_NECROPOLIS_DUMMY_R1, new WillOfTheNecropolisDummy);
     }
-    else if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    else if (WoW::isServerContentBefore(WoW::Expansion::_Legion))
     {
         mgr->register_spell_script(SPELL_WILL_OF_THE_NECROPOLIS_PROC, new WillOfTheNecropolisProc);
     }

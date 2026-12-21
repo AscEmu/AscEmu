@@ -66,17 +66,17 @@ void SpellMgr::modifyEffectBasePoints(SpellInfo* sp)
     }
 
     //Rogue: Poison time fix for 2.3
-    if (sp->getId() == 3408)                 // Crippling Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 3408) // Crippling Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
-    if (sp->getId() == 5761)                 // Mind-numbing Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 5761) // Mind-numbing Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
-    if (sp->getId() == 8679)                 // Instant Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 8679) // Instant Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
-    if (sp->getId() == 2823)                 // Deadly Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 2823) // Deadly Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
-    if (sp->getId() == 13219)                // Wound Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 13219) // Wound Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
-    if (sp->getId() == 26785)                // Anesthetic Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
+    if (sp->getId() == 26785) // Anesthetic Poison && Effect[0] == SPELL_EFFECT_ENCHANT_ITEM_TEMPORARY
         sp->setEffectBasePoints(3599, 0);
 
     // Zyres: According to the description the weapon damage gets increased from 2 to 12 (depends on the different spell ids)
@@ -84,15 +84,15 @@ void SpellMgr::modifyEffectBasePoints(SpellInfo* sp)
         sp->setEffectBasePoints(3599, 0);
 
     // Set the diff. EffectBasePoint from description.
-    if (sp->getId() == 11119)     // Ignite Rank 1
+    if (sp->getId() == 11119) // Ignite Rank 1
         sp->setEffectBasePoints(8, 0);
-    if (sp->getId() == 11120)     // Ignite Rank 2
+    if (sp->getId() == 11120) // Ignite Rank 2
         sp->setEffectBasePoints(16, 0);
-    if (sp->getId() == 12846)     // Ignite Rank 3
+    if (sp->getId() == 12846) // Ignite Rank 3
         sp->setEffectBasePoints(24, 0);
-    if (sp->getId() == 12847)     // Ignite Rank 4
+    if (sp->getId() == 12847) // Ignite Rank 4
         sp->setEffectBasePoints(32, 0);
-    if (sp->getId() == 12848)     // Ignite Rank 5
+    if (sp->getId() == 12848) // Ignite Rank 5
         sp->setEffectBasePoints(40, 0);
 }
 
@@ -644,6 +644,16 @@ void SpellMgr::applyHackFixes()
 
     sLogger.info("World : Processing {} spells...", static_cast<uint32_t>(sSpellMgr.getSpellInfoMap()->size()));
 
+    const bool isBeforeCata = WoW::isServerContentBefore(WoW::Expansion::_Cata);
+    std::unordered_set<uint32_t> createdDummies;
+
+    // Fix dummy  spells once (not inside the loop) to avoid creating them multiple times.
+    for (const uint32_t dummyId : {62388u, 56817u, 62330u})
+    {
+        if (getSpellInfo(dummyId) == nullptr && createdDummies.insert(dummyId).second)
+            createDummySpell(dummyId);
+    }
+
     for (const auto& [_, sp] : mSpellInfoMapStore)
     {
         // Read every SpellEntry row
@@ -882,7 +892,7 @@ void SpellMgr::applyHackFixes()
             case 20331:     // Seals of the Pure Rank 4
             case 20332:     // Seals of the Pure Rank 5
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x08000400, 0, 0);
                     sp->setEffectSpellClassMask(0x20000000, 0, 1);
@@ -1029,10 +1039,6 @@ void SpellMgr::applyHackFixes()
         }
 
         // Zyres: cleanup session 09/03/2023
-
-        createDummySpell(62388);
-        createDummySpell(56817);
-        createDummySpell(62330);
 
         switch (sp->getId())
         {
@@ -1620,7 +1626,7 @@ void SpellMgr::applyHackFixes()
             case 47202:
             case 47201:
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x111, 1, 0);
                     sp->setEffectSpellClassMask(0, 1, 1);
@@ -1895,7 +1901,7 @@ void SpellMgr::applyHackFixes()
             case 43861: // Merciless Totem of Survival
             case 43862: // Vengeful Totem of Survival
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00100000 | 0x10000000 | 0x80000000, 0, 0);
                     sp->setEffectSpellClassMask(0x08000000, 0, 1);
@@ -1905,7 +1911,7 @@ void SpellMgr::applyHackFixes()
 
             case 60564: // Savage Gladiator's Totem of Survival
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00100000 | 0x10000000 | 0x80000000, 0, 0);
                     sp->setEffectSpellClassMask(0x08000000, 0, 1);
@@ -1917,7 +1923,7 @@ void SpellMgr::applyHackFixes()
 
             case 60571: // Hateful Gladiator's Totem of Survival
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00100000 | 0x10000000 | 0x80000000, 0, 0);
                     sp->setEffectSpellClassMask(0x08000000, 0, 1);
@@ -1929,7 +1935,7 @@ void SpellMgr::applyHackFixes()
 
             case 60572: // Deadly Gladiator's Totem of Survival
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00100000 | 0x10000000 | 0x80000000, 0, 0);
                     sp->setEffectSpellClassMask(0x08000000, 0, 1);
@@ -1940,13 +1946,13 @@ void SpellMgr::applyHackFixes()
             } break;
 
             case 60567: // Deadly Magic
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                     sp->setEffectImplicitTargetA(EFF_TARGET_SELF, 1);
                 break;
 
             case 46098: // Brutal Totem of Third WInd
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00000080, 0, 0);
                     sp->setEffect(SPELL_EFFECT_TRIGGER_SPELL, 1);
@@ -1956,7 +1962,7 @@ void SpellMgr::applyHackFixes()
 
             case 34138: // Totem of the Third Wind
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00000080, 0, 0);
                     sp->setEffect(SPELL_EFFECT_TRIGGER_SPELL, 1);
@@ -1966,7 +1972,7 @@ void SpellMgr::applyHackFixes()
 
             case 42370: // Merciless Totem of the Third WInd
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00000080, 0, 0);
                     sp->setEffect(SPELL_EFFECT_TRIGGER_SPELL, 1);
@@ -1976,7 +1982,7 @@ void SpellMgr::applyHackFixes()
 
             case 43728: // Vengeful Totem of Third WInd
             {
-                if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+                if (isBeforeCata)
                 {
                     sp->setEffectSpellClassMask(0x00000080, 0, 0);
                     sp->setEffect(SPELL_EFFECT_TRIGGER_SPELL, 1);

@@ -26,19 +26,19 @@
 
 bool Penance(uint8_t /*effectIndex*/, Spell* pSpell)
 {
-    if (!pSpell->getPlayerCaster() || !pSpell->getPlayerCaster()->isAlive() ||
-        !pSpell->getUnitTarget() || !pSpell->getUnitTarget()->isAlive())
+    Player* player = pSpell->getPlayerCaster();
+    Unit* target = pSpell->getUnitTarget();
+
+    if (!player || !player->isAlive() || !target || !target->isAlive())
         return true;
 
-    Unit* target = pSpell->getUnitTarget();
-    Player* player = pSpell->getPlayerCaster();
-
     // index 0 contains the spell for the first tick, index 1 is the peroidic cast spell.
-    uint32_t hostileSpell[] = { 0, 0 };
-    uint32_t friendlySpell[] = { 0, 0 };
+    uint32_t hostileSpell[2] = {0, 0};
+    uint32_t friendlySpell[2] = {0, 0};
 
     switch (pSpell->getSpellInfo()->getId())
     {
+        // WotLK+
         case 47540: //Rank 1
             hostileSpell[0] = 47666;
             hostileSpell[1] = 47758;
@@ -67,9 +67,37 @@ bool Penance(uint8_t /*effectIndex*/, Spell* pSpell)
             friendlySpell[0] = 52985;
             friendlySpell[1] = 52988;
             break;
+        // WoW Forever (1.60.1.70959)
+        case 402174: // Rank 1
+            hostileSpell[0] = 402284;
+            hostileSpell[1] = 402261;
+            friendlySpell[0] = 402289;
+            friendlySpell[1] = 402277;
+            break;
+        case 1240720: // Rank 2
+            hostileSpell[0] = 1240727;
+            hostileSpell[1] = 1240734;
+            friendlySpell[0] = 1240723;
+            friendlySpell[1] = 1240732;
+            break;
+        case 1240721: // Rank 3
+            hostileSpell[0] = 1240730;
+            hostileSpell[1] = 1240736;
+            friendlySpell[0] = 1240724;
+            friendlySpell[1] = 1240733;
+            break;
+        case 1316995: // Rank 4
+            hostileSpell[0] = 1316993;
+            hostileSpell[1] = 1316994;
+            friendlySpell[0] = 1316991;
+            friendlySpell[1] = 1316992;
+            break;
+
+        default:
+            return true;
     }
 
-    if (player->isValidAttackableTarget(target))   // Do holy damage
+    if (player->isValidAttackableTarget(target)) // Do holy damage
     {
         // First tick is instant.
         player->castSpell(target, hostileSpell[0], true);
@@ -149,15 +177,27 @@ bool PainAndSufferingProc(uint8_t /*effectIndex*/, Spell* pSpell)
 
 void SetupLegacyPriestSpells(ScriptMgr* mgr)
 {
-    uint32_t PenanceIds[] =
+    if (WoW::getServerExpansion() == WoW::Expansion::_WoWForever)
     {
-        47540, // Rank 1
-        53005, // Rank 2
-        53006, // Rank 3
-        53007, // Rank 4
-        0,
-    };
-    mgr->register_dummy_spell(PenanceIds, &Penance);
+        uint32_t penanceIds[] = {402174, 1240720, 1240721, 1316995, 0}; // Ranks 1-4
+        mgr->register_dummy_spell(penanceIds, &Penance);
+        return;
+    }
 
-    mgr->register_script_effect(47948, &PainAndSufferingProc);
+    if (!WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+        return;
+
+    if (WoW::isServerContent(WoW::Expansion::_WotLK))
+    {
+        uint32_t penanceIds[] = {47540, 53005, 53006, 53007, 0}; // Ranks 1-4
+        mgr->register_dummy_spell(penanceIds, &Penance);
+    }
+    else
+    {
+        uint32_t penanceIds[] = {47540, 0}; // Rank 1
+        mgr->register_dummy_spell(penanceIds, &Penance);
+    }
+
+    if (WoW::isServerContentBefore(WoW::Expansion::_Mop))
+        mgr->register_script_effect(47948, &PainAndSufferingProc);
 }

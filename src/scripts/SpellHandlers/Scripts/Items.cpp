@@ -341,20 +341,28 @@ public:
 
 void setupItemSpells(ScriptMgr* mgr)
 {
+    const bool isAtLeastTbc = WoW::isServerContentAtLeast(WoW::Expansion::_TBC);
+    const bool isAtLeastWotlk = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK);
+
     // Call legacy script setup
     SetupLegacyItemSpells_1(mgr);
 
-    uint32_t deathbringerWillIds[] =
-    {
-        SPELL_DEATHBRINGERS_WILL_NORMAL_DUMMY,
-        SPELL_DEATHBRINGERS_WILL_HEROIC_DUMMY,
-        0
-    };
-    mgr->register_spell_script(deathbringerWillIds, new DeathbringersWill(105 * TimeVarsMs::Second));
-
-    mgr->register_spell_script(SPELL_MURLOC_COSTUME, new MurlocCostume);
     mgr->register_spell_script(SPELL_ORB_OF_DECEPTION, new OrbOfDeception);
 
-    mgr->register_spell_script(SPELL_SHADOWMOURNE_DUMMY, new Shadowmourne);
-    mgr->register_spell_script(SPELL_SOUL_FRAGMENT, new SoulFragment);
+    if (isAtLeastTbc)
+        mgr->register_spell_script(SPELL_MURLOC_COSTUME, new MurlocCostume);
+
+    if (isAtLeastWotlk)
+    {
+        uint32_t deathbringerWillIds[] =
+        {
+            SPELL_DEATHBRINGERS_WILL_NORMAL_DUMMY,
+            SPELL_DEATHBRINGERS_WILL_HEROIC_DUMMY,
+            0
+        };
+        mgr->register_spell_script(deathbringerWillIds, new DeathbringersWill(105 * TimeVarsMs::Second));
+
+        mgr->register_spell_script(SPELL_SHADOWMOURNE_DUMMY, new Shadowmourne);
+        mgr->register_spell_script(SPELL_SOUL_FRAGMENT, new SoulFragment);
+    }
 }

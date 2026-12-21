@@ -1626,6 +1626,7 @@ void SpellMgr::loadSpellEffectOverride()
 void SpellMgr::loadSpellAreas()
 {
     mSpellAreaMap.clear();
+    mSpellAreaForAreaMap.clear();
     mSpellAreaForQuestMap.clear();
     mSpellAreaForActiveQuestMap.clear();
     mSpellAreaForQuestEndMap.clear();
@@ -1643,8 +1644,14 @@ void SpellMgr::loadSpellAreas()
     do
     {
         const auto fields = result->fetch();
-
         uint32_t spellId = fields[0].asUint32();
+
+        // Check if spell exists before validating quest/area references (matches loadSpellRequired)
+        if (getSpellInfo(spellId) == nullptr)
+        {
+            sLogger.debug("SpellMgr : spell {} in `spell_area` table is not found, skipped", spellId);
+            continue;
+        }
 
         SpellArea spellArea{};
         spellArea.spellId = spellId;
@@ -1662,19 +1669,18 @@ void SpellMgr::loadSpellAreas()
         const auto spellAreaMapBounds = getSpellAreaMapBounds(spellArea.spellId);
         for (SpellAreaMap::const_iterator itr = spellAreaMapBounds.first; itr != spellAreaMapBounds.second; ++itr)
         {
-            if (spellArea.spellId != itr->second.spellId)
-                continue;
             if (spellArea.areaId != itr->second.areaId)
                 continue;
             if (spellArea.questStart != itr->second.questStart)
                 continue;
             if (spellArea.auraSpell != itr->second.auraSpell)
                 continue;
-            if ((spellArea.raceMask & itr->second.raceMask) == 0)
+            const bool raceOverlap = (spellArea.raceMask == 0 || itr->second.raceMask == 0)
+                || (spellArea.raceMask & itr->second.raceMask) != 0;
+            if (!raceOverlap)
                 continue;
             if (spellArea.gender != itr->second.gender)
                 continue;
-            // Found a duplicate
             duplicate = true;
             break;
         }
@@ -1706,7 +1712,7 @@ void SpellMgr::loadSpellAreas()
                 continue;
             }
         }
-        
+
         // Check if the end quest is a valid quest
         if (spellArea.questEnd > 0)
         {

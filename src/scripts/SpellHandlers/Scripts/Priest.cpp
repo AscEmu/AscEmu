@@ -559,68 +559,45 @@ void setupPriestSpells(ScriptMgr* mgr)
     // Call legacy script setup
     SetupLegacyPriestSpells(mgr);
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-    {
-        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
-        {
-            mgr->register_spell_script(SPELL_BODY_AND_SOUL_R1, new BodyAndSoulDummy);
-            mgr->register_spell_script(SPELL_BODY_AND_SOUL_SPEED_R1, new BodyAndSoulSpeed);
-        }
-
-        if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
-        {
-            mgr->register_spell_script(SPELL_ABOLISH_DISEASE, new AbolishDisease);
-            mgr->register_spell_script(SPELL_BODY_AND_SOUL_POISON, new BodyAndSoulPoison);
-        }
-
-    }
-
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
-    {
-        mgr->register_spell_script(SPELL_DIVINE_AEGIS_R1, new DivineAegisDummy);
-        mgr->register_spell_script(SPELL_DIVINE_AEGIS, new DivineAegis);
-    }
-
-    if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
-    {
-        mgr->register_spell_script(SPELL_EMPOWERED_RENEW_R1, new EmpoweredRenewDummy);
-    }
-
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_TBC, WoW::Expansion::_WotLK))
+    if (WoW::isServerContentBetween(WoW::Expansion::_TBC, WoW::Expansion::_WotLK))
     {
         mgr->register_spell_script(SPELL_HOLY_CONCENTRATION_R1, new HolyConcentration);
     }
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
+    if (WoW::isServerContentBetween(WoW::Expansion::_TBC, WoW::Expansion::_Cata))
     {
-        mgr->register_spell_script(SPELL_IMPROVED_DEVOURING_PLAGUE_R1, new ImprovedDevouringPlagueDummy);
+        const uint32_t surgeId = WoW::isServerContentAtLeast(WoW::Expansion::_Cata)
+                                     ? SPELL_SURGE_OF_LIGHT_PROC_CATA
+                                     : SPELL_SURGE_OF_LIGHT_PROC;
+        mgr->register_spell_script(surgeId, new SurgeOfLight);
     }
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
+    if (WoW::isServerContentBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
     {
+        mgr->register_spell_script(SPELL_BODY_AND_SOUL_R1, new BodyAndSoulDummy);
+        mgr->register_spell_script(SPELL_BODY_AND_SOUL_SPEED_R1, new BodyAndSoulSpeed);
+        mgr->register_spell_script(SPELL_DIVINE_AEGIS_R1, new DivineAegisDummy);
+        mgr->register_spell_script(SPELL_DIVINE_AEGIS, new DivineAegis);
+        mgr->register_spell_script(SPELL_IMPROVED_DEVOURING_PLAGUE_R1, new ImprovedDevouringPlagueDummy);
         mgr->register_spell_script(SPELL_IMPROVED_MIND_BLAST_R1, new ImprovedMindBlastDummy);
         mgr->register_spell_script(SPELL_MIND_TRAUMA, new MindTrauma);
     }
 
-    if (WoW::isServerExpansion(WoW::Expansion::_WotLK))
+    if (WoW::isServerContent(WoW::Expansion::_WotLK))
     {
+        mgr->register_spell_script(SPELL_ABOLISH_DISEASE, new AbolishDisease);
+        mgr->register_spell_script(SPELL_BODY_AND_SOUL_POISON, new BodyAndSoulPoison);
+        mgr->register_spell_script(SPELL_EMPOWERED_RENEW_R1, new EmpoweredRenewDummy);
         mgr->register_spell_script(SPELL_IMPROVED_SPIRIT_TAP_R1, new ImprovedSpiritTap);
-    }
-
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_TBC, WoW::Expansion::_Cata))
-    {
-        mgr->register_spell_script(WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) ? SPELL_SURGE_OF_LIGHT_PROC_CATA : SPELL_SURGE_OF_LIGHT_PROC, new SurgeOfLight);
     }
 
     mgr->register_spell_script(SPELL_VAMPIRIC_EMBRACE_DUMMY, new VampiricEmbraceDummy);
     mgr->register_spell_script(SPELL_VAMPIRIC_EMBRACE_HEAL, new VampiricEmbrace);
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         mgr->register_spell_script(SPELL_VAMPIRIC_TOUCH_R1, new VampiricTouchDummy);
-        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
-        {
+        if (WoW::isServerContentBefore(WoW::Expansion::_Legion))
             mgr->register_spell_script(SPELL_VAMPIRIC_TOUCH_MANA, new VampiricTouch);
-        }
     }
 }

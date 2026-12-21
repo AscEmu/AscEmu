@@ -33,7 +33,7 @@ extern "C" SCRIPT_DECL uint32_t _exp_get_script_type()
     return SCRIPT_TYPE_MISC;
 }
 
-extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment any script to disable it
+extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr) // Comment any script to disable it
 {
     //Classic
     SetupBlackfathomDeeps(mgr);
@@ -55,8 +55,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
     SetupWailingCaverns(mgr);
     SetupZulFarrak(mgr);
 
-    //TBC
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    // TBC
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         SetupArcatraz(mgr);
         SetupAuchenaiCrypts(mgr);
@@ -73,12 +73,12 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupTheShatteredHalls(mgr);
         SetupTheSlavePens(mgr);
         SetupTheSteamvault(mgr);
-        SetupTheStockade(mgr);
+        SetupTheStockade(mgr); //\ todo: Check if this is TBC or Classic
         SetupTheUnderbog(mgr);
     }
 
     //Wotlk
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
     {
         SetupAhnKahetTheOldKingdom(mgr);
         SetupAzjolNerub(mgr);
@@ -98,8 +98,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupUtgardePinnacle(mgr);
     }
 
-    //Cataclysm
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    // Cataclysm
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
     {
         SetupBlackrockCaverns(mgr);
         SetupEndTime(mgr);
@@ -115,8 +115,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupZulGurubCata(mgr);
     }
 
-    //Mists of Pandaria
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    // Mists of Pandaria
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Mop))
     {
         SetupTempleOfTheJadeSerpent(mgr);
         SetupStormstoutBrewery(mgr);
@@ -129,8 +129,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupScholomanceMop(mgr);
     }
 
-    //Warlords of Draenor
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+    // Warlords of Draenor
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WoD))
     {
         SetupAuchindoun(mgr);
         SetupBloodmaulSlagMines(mgr);
@@ -142,8 +142,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupUpperBlackrockSpire(mgr);
     }
 
-    //Legion
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    // Legion
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Legion))
     {
         SetupAssaultOnVioletHold(mgr);
         SetupBlackRookHold(mgr);
@@ -160,8 +160,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupVaultOfTheWardens(mgr);
     }
 
-    //Battle for Azeroth
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA))
+    // Battle for Azeroth
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_BfA))
     {
         SetupAtalDazar(mgr);
         SetupFreehold(mgr);
@@ -176,8 +176,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupWaycrestManor(mgr);
     }
 
-    //Shadowlands
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands))
+    // Shadowlands
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Shadowlands))
     {
         SetupDeOtherSide(mgr);
         SetupHallsOfAtonement(mgr);
@@ -190,8 +190,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupTheaterOfPain(mgr);
     }
 
-    //Dragonflight
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Dragonflight))
+    // Dragonflight
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Dragonflight))
     {
         SetupAlgetharAcademy(mgr);
         SetupBrackenhideHollow(mgr);
@@ -204,8 +204,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupUldamanLegacyOfTyr(mgr);
     }
 
-    //The War Within
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TheWarWithin))
+    // The War Within
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TheWarWithin))
     {
         SetupAraKara(mgr);
         SetupCinderbrewMeadery(mgr);
@@ -219,8 +219,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupTheStonevault(mgr);
     }
 
-    //Midnight
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Midnight))
+    // Midnight
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Midnight))
     {
         SetupAltarOfFangs(mgr);
         SetupDenOfNalorakk(mgr);
@@ -233,15 +233,15 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupWindrunnerSpire(mgr);
     }
 
-    //Classic
+    // Classic
     SetupBlackwingLair(mgr);
     SetupOnyxiasLair(mgr);
     SetupMoltenCore(mgr);
     SetupZulGurub(mgr);
     SetupWorldBosses(mgr);
 
-    //Tbc
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    // TBC
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         SetupBlackTemple(mgr);
         SetupKarazhan(mgr);
@@ -253,15 +253,15 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupGruulsLair(mgr);
     }
 
-    if (WoW::isServerExpansion(WoW::Expansion::_TBC))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         // Zul'Aman as a 10-man raid only existed pre-Cataclysm - its 4.1 heroic revamp
         // (SetupZulAmanCata) reuses the same map id and takes over from Cata onward.
         SetupZulAman(mgr);
     }
 
-    //Wotlk
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+    // Wotlk
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
     {
         SetupICC(mgr);
         SetupTheObsidianSanctum(mgr);
@@ -272,8 +272,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupVaultOfArchavon(mgr);
     }
 
-    //Cataclysm
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    // Cataclysm
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
     {
         SetupBaradinHold(mgr);
         SetupBastionOfTwilight(mgr);
@@ -283,8 +283,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupThroneOfTheFourWinds(mgr);
     }
 
-    //Mists of Pandaria
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+    // Mists of Pandaria
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Mop))
     {
         SetupMogushanVaults(mgr);
         SetupHeartOfFear(mgr);
@@ -293,16 +293,16 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupSiegeOfOrgrimmar(mgr);
     }
 
-    //Warlords of Draenor
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD))
+    // Warlords of Draenor
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WoD))
     {
         SetupHighmaul(mgr);
         SetupBlackrockFoundry(mgr);
         SetupHellfireCitadel(mgr);
     }
 
-    //Legion
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    // Legion
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Legion))
     {
         SetupTheEmeraldNightmare(mgr);
         SetupTrialOfValor(mgr);
@@ -311,8 +311,8 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupAntorusTheBurningThrone(mgr);
     }
 
-    //Battle for Azeroth
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_BfA))
+    // Battle for Azeroth
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_BfA))
     {
         SetupUldir(mgr);
         SetupBattleOfDazarAlor(mgr);
@@ -321,32 +321,32 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
         SetupNyalotha(mgr);
     }
 
-    //Shadowlands
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands))
+    // Shadowlands
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Shadowlands))
     {
         SetupCastleNathria(mgr);
         SetupSanctumOfDomination(mgr);
         SetupSepulcherOfTheFirstOnes(mgr);
     }
 
-    //Dragonflight
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Dragonflight))
+    // Dragonflight
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Dragonflight))
     {
         SetupVaultOfTheIncarnates(mgr);
         SetupAmirdrassil(mgr);
         SetupAberrus(mgr);
     }
 
-    //The War Within
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TheWarWithin))
+    // The War Within
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TheWarWithin))
     {
         SetupNerubarPalace(mgr);
         SetupLiberationOfUndermine(mgr);
         SetupManaforgeOmega(mgr);
     }
 
-    //Midnight
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Midnight))
+    // Midnight
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Midnight))
     {
         SetupSporefall(mgr);
         SetupTheVoidspire(mgr);
@@ -360,8 +360,9 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr)    // Comment a
 
 #ifdef _WIN32
 #include <Windows.h>
-    BOOL APIENTRY DllMain(HANDLE /*hModule*/, DWORD  /*ul_reason_for_call*/, LPVOID /*lpReserved*/)
-    {
-        return TRUE;
-    }
+
+BOOL APIENTRY DllMain(HANDLE /*hModule*/, DWORD /*ul_reason_for_call*/, LPVOID /*lpReserved*/)
+{
+    return TRUE;
+}
 #endif

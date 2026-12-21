@@ -511,6 +511,10 @@ public:
 
 void SetupDeathKnight(ScriptMgr* mgr)
 {
+    // Acherus / Death knight starting zone exists from WotLK on
+    if (!WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+        return;
+
     mgr->register_creature_gossip(29488, new GossipScourgeGryphon());
     mgr->register_creature_gossip(29501, new GossipScourgeGryphon());
 

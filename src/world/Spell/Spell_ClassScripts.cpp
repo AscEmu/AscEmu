@@ -393,11 +393,14 @@ void SpellMgr::setupSpellClassScripts()
             addSpellById(spellId, creator);
     };
 
-    const bool isAtLeastTbc = WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC);
-    const bool isWotlk = WoW::isServerExpansion(WoW::Expansion::_WotLK);
-    const bool isBeforeCata = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata);
-    const bool isBeforeLegion = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion);
-    const bool isBeforeShadowlands = !WoW::isServerExpansionAtLeast(WoW::Expansion::_Shadowlands);
+    const bool isAtLeastTbc = WoW::isServerContentAtLeast(WoW::Expansion::_TBC);
+    const bool isAtLeastWotlk = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK);
+    const bool isWotlk = WoW::getContentExpansion(WoW::getServerExpansion()) == WoW::Expansion::_WotLK;
+    const bool isBeforeCata = WoW::isServerContentBefore(WoW::Expansion::_Cata);
+    const bool isBeforeMop = WoW::isServerContentBefore(WoW::Expansion::_Mop);
+    const bool isBeforeLegion = WoW::isServerContentBefore(WoW::Expansion::_Legion);
+    const bool isBeforeShadowlands = WoW::isServerContentBefore(WoW::Expansion::_Shadowlands);
+    const bool isWowForever = WoW::isServerExpansion(WoW::Expansion::_WoWForever);
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Mage
@@ -416,9 +419,9 @@ void SpellMgr::setupSpellClassScripts()
 
     if (isBeforeCata)
     {
-        addSpells(&MissileBarrage::Create, {5144, 5145, 8416, 8417, 10211, 10212, 25345, 27075}); // Ranks 2-9
+        addSpells(&MissileBarrage::Create, {5144, 5145, 8416, 8417, 10211, 10212, 25345}); // Ranks 2-8
         if (isAtLeastTbc)
-            addSpells(&MissileBarrage::Create, {38699, 38704}); // Ranks 10-11
+            addSpells(&MissileBarrage::Create, {27075, 38699, 38704}); // Ranks 9-11
         if (isWotlk)
             addSpells(&MissileBarrage::Create, {42843, 42846}); // Ranks 12-13
     }
@@ -431,20 +434,26 @@ void SpellMgr::setupSpellClassScripts()
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Shaman
-    if (isBeforeShadowlands)
-        addSpellById(1535, &FireNova::Create); // Rank 1
-    if (isBeforeCata)
+    if (!isWowForever) // Fire Nova is not available in WoW Forever
     {
-        addSpells(&FireNova::Create, {8498, 8499, 11314, 11315}); // Ranks 2-5
-        if (isAtLeastTbc)
-            addSpells(&FireNova::Create, {25546, 25547}); // Ranks 6-7
-        if (isWotlk)
-            addSpells(&FireNova::Create, {61649, 61657}); // Ranks 8-9
+        if (isBeforeShadowlands)
+            addSpellById(1535, &FireNova::Create); // Rank 1
+        if (isBeforeCata)
+        {
+            addSpells(&FireNova::Create, {8498, 8499, 11314, 11315}); // Ranks 2-5
+            if (isAtLeastTbc)
+                addSpells(&FireNova::Create, {25546, 25547}); // Ranks 6-7
+            if (isWotlk)
+                addSpells(&FireNova::Create, {61649, 61657}); // Ranks 8-9
+        }
     }
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Priest
-    addSpellById(47585, &DispersionSpell::Create);
+    if (isAtLeastWotlk)
+    {
+        addSpellById(47585, &DispersionSpell::Create);
+    }
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Druid
@@ -452,26 +461,31 @@ void SpellMgr::setupSpellClassScripts()
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // DeathKnight
-    addSpellById(55078, &BloodPlagueSpell::Create);
-    addSpellById(55095, &FrostFeverSpell::Create);
-    addSpellById(45902, &BloodStrikeSpell::Create); // Rank 1
-    addSpellById(47541, &DeathCoilSpell::Create); // Rank 1
-    addSpellById(55233, &VampiricBloodSpell::Create);
-
-    if (isBeforeLegion)
+    if (isAtLeastWotlk)
     {
-        addSpellById(45477, &IcyTouchSpell::Create);
-        addSpellById(48721, &BloodBoilSpell::Create); // Rank 1
-        addSpellById(56815, &RuneStrileSpell::Create);
-        addSpellById(50452, &BloodwormSpell::Create);
-        addSpellById(55050, &HeartStrikeSpell::Create); // Rank 1
-    }
+        addSpellById(55078, &BloodPlagueSpell::Create);
+        addSpellById(55095, &FrostFeverSpell::Create);
+        addSpellById(47541, &DeathCoilSpell::Create); // Rank 1
+        addSpellById(55233, &VampiricBloodSpell::Create);
 
-    if (isWotlk)
-    {
-        addSpells(&BloodBoilSpell::Create, {49939, 49940, 49941}); // Ranks 2-4
-        addSpells(&BloodStrikeSpell::Create, {49926, 49927, 49928, 49929, 49930}); // Ranks 2-6
-        addSpells(&DeathCoilSpell::Create, {49892, 49893, 49894, 49895}); // Ranks 2-5
-        addSpells(&HeartStrikeSpell::Create, {55258, 55259, 55260, 55261, 55262}); // Ranks 2-6
+        if (isBeforeMop)
+            addSpellById(45902, &BloodStrikeSpell::Create); // Rank
+
+        if (isBeforeLegion)
+        {
+            addSpellById(45477, &IcyTouchSpell::Create);
+            addSpellById(48721, &BloodBoilSpell::Create); // Rank 1
+            addSpellById(56815, &RuneStrileSpell::Create);
+            addSpellById(50452, &BloodwormSpell::Create);
+            addSpellById(55050, &HeartStrikeSpell::Create); // Rank 1
+        }
+
+        if (isWotlk)
+        {
+            addSpells(&BloodBoilSpell::Create, {49939, 49940, 49941}); // Ranks 2-4
+            addSpells(&BloodStrikeSpell::Create, {49926, 49927, 49928, 49929, 49930}); // Ranks 2-6
+            addSpells(&DeathCoilSpell::Create, {49892, 49893, 49894, 49895}); // Ranks 2-5
+            addSpells(&HeartStrikeSpell::Create, {55258, 55259, 55260, 55261, 55262}); // Ranks 2-6
+        }
     }
 }

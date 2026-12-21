@@ -268,18 +268,19 @@ void setupRogueSpells(ScriptMgr* mgr)
     // Call legacy script setup
     SetupLegacyRogueSpells(mgr);
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
     {
         mgr->register_spell_script(SPELL_CHEAT_DEATH_ABSORB_R3, new CheatDeathAbsorb);
         mgr->register_spell_script(SPELL_CHEAT_DEATH_DUMMY, new CheatDeathDummy);
         mgr->register_spell_script(SPELL_CHEATING_DEATH, new CheatingDeath);
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+
+        if (WoW::isServerContentAtLeast(WoW::Expansion::_Mop))
         {
             mgr->register_spell_script(SPELL_CHEATED_DEATH, new CheatedDeath);
         }
     }
 
-    if (WoW::isServerExpansionBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
+    if (WoW::isServerContentBetween(WoW::Expansion::_WotLK, WoW::Expansion::_Cata))
     {
         mgr->register_spell_script(SPELL_CUT_TO_THE_CHASE_R1, new CutToTheChase);
         mgr->register_spell_script(SPELL_DEADLY_BREW_R1, new DeadlyBrew);
