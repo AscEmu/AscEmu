@@ -644,20 +644,31 @@ void ObjectMgr::loadVendors()
             Field* fields = result->fetch();
             items = createVendorList(fields[0].asUint32());
 
+            const uint32_t itemId = fields[1].asUint32();
+            if (!sItemStore.lookupEntry(itemId))
+                continue;
+
             CreatureItem itm{};
-            itm.itemid = fields[1].asUint32();
+            itm.itemid = itemId;
             itm.amount = fields[2].asUint32();
             itm.available_amount = fields[3].asUint32();
             itm.max_amount = fields[3].asUint32();
             itm.incrtime = fields[4].asUint32();
             itm.extended_cost = nullptr;
-            if (fields[5].asUint32() > 0)
+            if (const uint32_t ecId = fields[5].asUint32(); ecId > 0)
             {
-                const auto item_extended_cost = sItemExtendedCostStore.lookupEntry(fields[5].asUint32());
-                if (item_extended_cost == nullptr)
-                    sLogger.debugDbTables("LoadVendors : Extendedcost for item {} references nonexistent EC {}.", fields[1].asUint32(), fields[5].asUint32());
-                else
-                    itm.extended_cost = item_extended_cost;
+                if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
+                {
+                    const auto item_extended_cost = sItemExtendedCostStore.lookupEntry(ecId);
+                    if (item_extended_cost == nullptr)
+                    {
+                        sLogger.debugDbTables("LoadVendors : Extendedcost for item {} references nonexistent EC {}.", itemId, ecId);
+                    }
+                    else
+                    {
+                        itm.extended_cost = item_extended_cost;
+                    }
+                }
             }
 
             items->push_back(itm);
@@ -2036,7 +2047,7 @@ void ObjectMgr::loadInstanceEncounters()
     }
 
     // before 3.x the encounters have no client data, the table names their map
-    const bool hasEncounterData = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+    const bool hasEncounterData = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK);
     std::map<uint32_t, WDB::Structures::DungeonEncounterEntry const*> dungeonLastBosses;
 
     uint32_t count = 0;
@@ -2076,7 +2087,7 @@ void ObjectMgr::loadInstanceEncounters()
             if (itr != dungeonLastBosses.end())
             {
                 const auto itrEncounterName = itr->second->encounterName;
-                sLogger.debugDbTables("Table `instance_encounters` specified encounter {} ({}) as last encounter but {} ({}) is already marked as one, skipped!", entry, dungeonEncounterName, itr->second->id, fmt::ptr(itrEncounterName));
+                sLogger.debugDbTables("Table `instance_encounters` specified encounter {} ({}) as last encounter but {} ({}) is already marked as one, skipped!", entry, dungeonEncounterName, itr->second->id, itrEncounterName);
                 continue;
             }
 

@@ -440,7 +440,7 @@ bool TaxiMgr::isTaxiNodeUnlockedFor(uint32_t taxiNodeId, uint8_t level) const
 
 void TaxiMgr::initialize()
 {
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
         loadTaxiNodeLevelData();
 
     // Initialize global taxinodes mask

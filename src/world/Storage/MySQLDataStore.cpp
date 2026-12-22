@@ -1014,6 +1014,15 @@ void MySQLDataStore::loadCreaturePropertiesTable()
 
     _creaturePropertiesStore.rehash(creature_properties_result->getRowCount());
 
+    const auto validateDisplayId = [](uint32_t entry, uint32_t& displayId, const char* columnName)
+    {
+        if (displayId != 0 && sObjectMgr.getCreatureDisplayInfoData(displayId) == nullptr)
+        {
+            sLogger.debugDbTables("Table creature_properties includes invalid {} {} for npc entry: {}. Set to 0!", columnName, displayId, entry);
+            displayId = 0;
+        }
+    };
+
     do
     {
         Field* fields = creature_properties_result->fetch();
@@ -1025,46 +1034,16 @@ void MySQLDataStore::loadCreaturePropertiesTable()
         creatureProperties.Id = entry;
         creatureProperties.killcredit[0] = fields[1].asUint32();
         creatureProperties.killcredit[1] = fields[2].asUint32();
+
         creatureProperties.Male_DisplayID = fields[3].asUint32();
-        if (creatureProperties.Male_DisplayID != 0)
-        {
-            const auto* creature_display = sObjectMgr.getCreatureDisplayInfoData(creatureProperties.Male_DisplayID);
-            if (creature_display == nullptr)
-            {
-                sLogger.debugDbTables("Table creature_properties includes invalid Male_DisplayID {} for npc entry: {}. Set to 0!", creatureProperties.Male_DisplayID, entry);
-                creatureProperties.Male_DisplayID = 0;
-            }
-        }
+        validateDisplayId(entry, creatureProperties.Male_DisplayID, "Male_DisplayID");
         creatureProperties.Female_DisplayID = fields[4].asUint32();
-        if (creatureProperties.Female_DisplayID != 0)
-        {
-            const auto* creature_display = sObjectMgr.getCreatureDisplayInfoData(creatureProperties.Female_DisplayID);
-            if (creature_display == nullptr)
-            {
-                sLogger.debugDbTables("Table creature_properties includes invalid Female_DisplayID {} for npc entry: {}. Set to 0!", creatureProperties.Female_DisplayID, entry);
-                creatureProperties.Female_DisplayID = 0;
-            }
-        }
+        validateDisplayId(entry, creatureProperties.Female_DisplayID, "Female_DisplayID");
         creatureProperties.Male_DisplayID2 = fields[5].asUint32();
-        if (creatureProperties.Male_DisplayID2 != 0)
-        {
-            const auto* creature_display = sObjectMgr.getCreatureDisplayInfoData(creatureProperties.Male_DisplayID2);
-            if (creature_display == nullptr)
-            {
-                sLogger.debugDbTables("Table creature_properties includes invalid Male_DisplayID2 {} for npc entry: {}. Set to 0!", creatureProperties.Male_DisplayID2, entry);
-                creatureProperties.Male_DisplayID2 = 0;
-            }
-        }
+        validateDisplayId(entry, creatureProperties.Male_DisplayID2, "Male_DisplayID2");
         creatureProperties.Female_DisplayID2 = fields[6].asUint32();
-        if (creatureProperties.Female_DisplayID2 != 0)
-        {
-            const auto* creature_display = sObjectMgr.getCreatureDisplayInfoData(creatureProperties.Female_DisplayID2);
-            if (creature_display == nullptr)
-            {
-                sLogger.debugDbTables("Table creature_properties includes invalid Female_DisplayID2 {} for npc entry: {}. Set to 0!", creatureProperties.Female_DisplayID2, entry);
-                creatureProperties.Female_DisplayID2 = 0;
-            }
-        }
+        validateDisplayId(entry, creatureProperties.Female_DisplayID2, "Female_DisplayID2");
+        creatureProperties.Male_DisplayID = fields[3].asUint32();
 
         creatureProperties.Name = fields[7].asCString();
 
@@ -4972,7 +4951,7 @@ void MySQLDataStore::loadCreatureSpawns()
                 cspawn->movetype = fields[9].asUint8();
                 if (cspawn->movetype >= MAX_DB_MOTION_TYPE)
                 {
-                    sLogger.warning("Creature spawn {} (entry {}) has invalid movement type {}. Falling back to idle.",cspawn->id, cspawn->entry, cspawn->movetype);
+                    sLogger.warning("Creature spawn {} (entry {}) has invalid movement type {}. Falling back to idle.", cspawn->id, cspawn->entry, cspawn->movetype);
                     cspawn->movetype = IDLE_MOTION_TYPE;
                 }
 
@@ -4993,7 +4972,7 @@ void MySQLDataStore::loadCreatureSpawns()
 
                 cspawn->factionid = fields[11].asUint32();
                 if (cspawn->factionid == 0)
-                    cspawn->factionid = creature_properties->Faction;    // no spawn faction: the one of the creature
+                    cspawn->factionid = creature_properties->Faction; // no spawn faction: the one of the creature
                 cspawn->flags = fields[12].asUint32();
                 cspawn->pvp_flagged = fields[13].asUint8();
                 cspawn->bytes0 = fields[14].asUint32();
