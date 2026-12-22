@@ -258,6 +258,107 @@ namespace
         SmsgTransferAborted packet(mapId, abortReason);
         player->sendManagedPacket(packet);
     }
+
+    [[nodiscard]] QueryResult* getQueryResult(const QueryResultVector& results, size_t index) noexcept
+    {
+        return index < results.size() ? results[index].result.get() : nullptr;
+    }
+
+    [[nodiscard]] bool parseUint32(std::string_view text, uint32_t& out) noexcept
+    {
+        if (text.empty())
+            return false;
+
+        const char* begin = text.data();
+        const char* end = begin + text.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, out);
+        return ec == std::errc{} && ptr == end;
+    }
+
+    [[nodiscard]] bool parseInt32(std::string_view text, int32_t& out) noexcept
+    {
+        if (text.empty())
+            return false;
+
+        const char* begin = text.data();
+        const char* end = begin + text.size();
+        const auto [ptr, ec] = std::from_chars(begin, end, out);
+        return ec == std::errc{} && ptr == end;
+    }
+
+    // Requires trailing delimiter (matches legacy strchr loops).
+    [[nodiscard]] bool nextTerminatedToken(std::string_view& remaining, char delimiter, std::string_view& token) noexcept
+    {
+        const size_t pos = remaining.find(delimiter);
+        if (pos == std::string_view::npos)
+            return false;
+
+        token = remaining.substr(0, pos);
+        remaining.remove_prefix(pos + 1);
+        return true;
+    }
+
+    // Allows final token without trailing delimiter (matches legacy std::getline loops).
+    [[nodiscard]] bool nextTokenAllowLast(std::string_view& remaining, char delimiter, std::string_view& token) noexcept
+    {
+        if (remaining.empty())
+            return false;
+
+        const size_t pos = remaining.find(delimiter);
+        if (pos == std::string_view::npos)
+        {
+            token = remaining;
+            remaining = {};
+            return true;
+        }
+
+        token = remaining.substr(0, pos);
+        remaining.remove_prefix(pos + 1);
+        return true;
+    }
+
+    [[nodiscard]] size_t parseSpaceSeparatedPair(std::string_view raw, uint32_t (&out)[2], bool allowSigned) noexcept
+    {
+        out[0] = 0;
+        out[1] = 0;
+        size_t parsedCount = 0;
+
+        for (uint32_t& target : out)
+        {
+            while (!raw.empty() && raw.front() == ' ')
+                raw.remove_prefix(1);
+
+            if (raw.empty())
+                break;
+
+            const size_t spacePos = raw.find(' ');
+            const std::string_view token = (spacePos == std::string_view::npos) ? raw : raw.substr(0, spacePos);
+
+            bool ok = false;
+            if (allowSigned)
+            {
+                int32_t value = 0;
+                ok = parseInt32(token, value);
+                if (ok)
+                    target = static_cast<uint32_t>(value);
+            }
+            else
+            {
+                ok = parseUint32(token, target);
+            }
+
+            if (!ok)
+                break;
+
+            ++parsedCount;
+
+            if (spacePos == std::string_view::npos)
+                break;
+            raw.remove_prefix(spacePos + 1);
+        }
+
+        return parsedCount;
+    }
 }
 using namespace MapManagement::AreaManagement;
 using namespace InstanceDifficulty;
@@ -326,7 +427,7 @@ Player::Player(uint32_t guid) :
     setAttackPowerMultiplier(0.f);
     setRangedAttackPowerMultiplier(0.f);
 
-    m_sentTeleportPosition.changeCoords({ 999999.0f, 999999.0f, 999999.0f });
+    m_sentTeleportPosition.changeCoords({999999.0f, 999999.0f, 999999.0f});
 
     // Zyres: initialise here because ItemInterface needs the guid from object data
     m_itemInterface = std::make_unique<ItemInterface>(this);
@@ -5393,8 +5494,8 @@ void Player::setInitialPlayerProfessions()
     // expansion lines known (own client data or the skill_line table): every profession line incl. the expansion lines and the secondary professions, the trainer frame looks all of them up
     if (WoW::hasOwnClientData(WoW::getServerExpansion()) || !sSkillLineChildren.empty())
     {
-        std::vector<uint32_t> secondaryLines = { SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY };
-        for (const auto parent : { SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY })
+        std::vector<uint32_t> secondaryLines = {SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY};
+        for (const auto parent : {SKILL_FIRST_AID, SKILL_COOKING, SKILL_FISHING, SKILL_ARCHAEOLOGY})
             if (const auto children = sSkillLineChildren.find(static_cast<uint32_t>(parent)); children != sSkillLineChildren.end())
                 secondaryLines.insert(secondaryLines.end(), children->second.begin(), children->second.end());
 
@@ -14738,11 +14839,11 @@ bool Player::loadFromDB(uint32_t guid)
     q->addQuery("SELECT ignore_guid FROM social_ignores WHERE character_guid = %u", guid); // 10
 
 
-    q->addQuery("SELECT * FROM equipmentsets WHERE ownerguid = %u", guid);  // 11
+    q->addQuery("SELECT * FROM equipmentsets WHERE ownerguid = %u", guid); // 11
     q->addQuery("SELECT faction, flag, basestanding, standing FROM playerreputations WHERE guid = %u", guid); //12
-    q->addQuery("SELECT SpellID FROM playerspells WHERE GUID = %u", guid);  // 13
-    q->addQuery("SELECT SpellID FROM playerdeletedspells WHERE GUID = %u", guid);  // 14
-    q->addQuery("SELECT SkillID, CurrentValue, MaximumValue FROM playerskills WHERE GUID = %u", guid);  // 15
+    q->addQuery("SELECT SpellID FROM playerspells WHERE GUID = %u", guid); // 13
+    q->addQuery("SELECT SpellID FROM playerdeletedspells WHERE GUID = %u", guid); // 14
+    q->addQuery("SELECT SkillID, CurrentValue, MaximumValue FROM playerskills WHERE GUID = %u", guid); // 15
 
     //Achievements
     q->addQuery("SELECT achievement, date FROM character_achievement WHERE guid = '%u'", guid); // 16
@@ -14767,154 +14868,294 @@ void Player::loadFromDBProc(QueryResultVector& results)
 {
     auto startTime = Util::TimeNow();
 
-    if (getSession() == nullptr || results.size() < 8)        // should have 8 queryresults for aplayer load.
-    {
-        removePendingPlayer();
+    Field* field = validateLoginQuery(results);
+    if (!field || !initBaseCharacterData(field))
         return;
-    }
 
-    QueryResult* result = results[PlayerQuery::LoginFlags].result.get();
-    if (!result)
+    // Load achievements before anything else so skills do not duplicate existing DB entries.
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
     {
-        sLogger.failure("Player login query failed! guid = {}", getGuidLow());
-        removePendingPlayer();
-        return;
+        m_achievementMgr->loadFromDb(
+            getQueryResult(results, PlayerQuery::Achievements),
+            getQueryResult(results, PlayerQuery::AchievementProgress));
     }
-
-    const uint32_t fieldcount = 98;
-    if (result->getFieldCount() != fieldcount)
-    {
-        sLogger.failure("Expected {} fields from the database, but received {}!  You may need to update your character database.", fieldcount, uint32_t(result->getFieldCount()));
-        removePendingPlayer();
-        return;
-    }
-
-    Field* field = result->fetch();
-    if (field[1].asUint32() != m_session->GetAccountId())
-    {
-        sCheatLog.writefromsession(m_session, "Attempted to load character not owned by account. Character GUID: {}, Account: {}.",
-            field[0].asUint32(), field[1].asUint32());
-        removePendingPlayer();
-        return;
-    }
-
-    uint32_t banned = field[34].asUint32();
-    if (banned && (banned < 100 || banned >(uint32_t)UNIXTIME))
-    {
-        removePendingPlayer();
-        return;
-    }
-
-    m_name = field[2].asCString();
-    m_surname = field[97].asCString();
-
-    // Load race/class from fields
-    setRace(field[3].asUint8());
-    setClass(field[4].asUint8());
-    setGender(field[5].asUint8());
-    uint32_t cfaction = field[6].asUint32();
-
-    // set race dbc
-    m_dbcRace = sChrRacesStore.lookupEntry(getRace());
-    m_dbcClass = sChrClassesStore.lookupEntry(getClass());
-    if (!m_dbcClass || !m_dbcRace)
-    {
-        // bad character
-        sLogger.failure("guid {} failed to login, no race or class dbc found. (race {} class {})", getGuidLow(), (unsigned int)getRace(), (unsigned int)getClass());
-        removePendingPlayer();
-        return;
-    }
-
-    if (m_dbcRace->teamId == 7)
-        m_bgTeam = m_team = 0;
-    else
-        m_bgTeam = m_team = 1;
-
-    initialiseNoseLevel();
-
-    // set power type
-    setPowerType(static_cast<uint8_t>(m_dbcClass->powerType));
-
-    // obtain player create m_playerCreateInfo
-    m_playerCreateInfo = sMySQLStore.getPlayerCreateInfo(getRace(), getClass());
-    if (m_playerCreateInfo == nullptr)
-    {
-        sLogger.failure("player guid {} has no playerCreateInfo!", getGuidLow());
-        removePendingPlayer();
-        return;
-    }
-
-    // set level, the CharacterBuildUpdater converted it at the start when the level squish lies between
-    setLevel(field[7].asUint32());
-
-    // obtain level/stats information
-    m_levelInfo = sObjectMgr.getLevelInfo(getRace(), getClass(), getLevel());
-
-    if (!m_levelInfo)
-    {
-        sLogger.failure("guid {} level {} class {} race {} levelinfo not found!", getGuidLow(), getLevel(), (unsigned int)getClass(), (unsigned int)getRace());
-        removePendingPlayer();
-        return;
-    }
-
-    // load achievements before anything else otherwise skills would complete achievements already in the DB, leading to duplicate achievements and criterias(like achievement=126).
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-        m_achievementMgr->loadFromDb(results[PlayerQuery::Achievements].result.get(), results[PlayerQuery::AchievementProgress].result.get());
 
     setInitialPlayerData();
-
-    // set xp
     setXp(field[8].asUint32());
+    loadCheatFlags(field[9].asUint32());
 
-    // Load active cheats
-    uint32_t active_cheats = field[9].asUint32();
-    if (active_cheats & PLAYER_CHEAT_COOLDOWN)
-        m_cheats.hasCooldownCheat = true;
-    if (active_cheats & PLAYER_CHEAT_CAST_TIME)
-        m_cheats.hasCastTimeCheat = true;
-    if (active_cheats & PLAYER_CHEAT_GOD_MODE)
-        m_cheats.hasGodModeCheat = true;
-    if (active_cheats & PLAYER_CHEAT_POWER)
-        m_cheats.hasPowerCheat = true;
-    if (active_cheats & PLAYER_CHEAT_FLY)
-        m_cheats.hasFlyCheat = true;
-    if (active_cheats & PLAYER_CHEAT_AURA_STACK)
-        m_cheats.hasAuraStackCheat = true;
-    if (active_cheats & PLAYER_CHEAT_ITEM_STACK)
-        m_cheats.hasItemStackCheat = true;
-    if (active_cheats & PLAYER_CHEAT_TRIGGERPASS)
-        m_cheats.hasTriggerpassCheat = true;
-    if (active_cheats & PLAYER_CHEAT_TAXI)
-        m_cheats.hasTaxiCheat = true;
+    loadFieldsFromString(
+        field[10].asCString(),
+        Version::layouts().player.index(PlayerField::ExploredZones),
+        Version::fieldCount(PlayerField::ExploredZones));
 
-    // Process exploration data.
-    loadFieldsFromString(field[10].asCString(), Version::layouts().player.index(PlayerField::ExploredZones), Version::fieldCount(PlayerField::ExploredZones)); //10
+    loadSkills(getQueryResult(results, PlayerQuery::Skills));
+    loadCustomizations(getQueryResult(results, PlayerQuery::Customizations));
 
-    loadSkills(results[PlayerQuery::Skills].result.get());
-
-    // 9.x and later: the look as customization choices when the character was created with them
-    m_customizations.clear();
-    // builds before 4.x run no customization query
-    if (auto* customizationResult = results.size() > PlayerQuery::Customizations ? results[PlayerQuery::Customizations].result.get() : nullptr)
+    // Builds before 4.x run no trait query.
+    if (results.size() > PlayerQuery::TraitRanks)
     {
-        do
-        {
-            Field* customizationFields = customizationResult->fetch();
-            m_customizations.push_back({ customizationFields[0].asUint32(), customizationFields[1].asUint32() });
-        } while (customizationResult->nextRow());
+        m_traits->loadFromDB(
+            getQueryResult(results, PlayerQuery::TraitConfigs),
+            getQueryResult(results, PlayerQuery::TraitRanks));
     }
 
-    // builds before 4.x run no trait query
-    if (results.size() > PlayerQuery::TraitRanks)
-        m_traits->loadFromDB(results[PlayerQuery::TraitConfigs].result.get(), results[PlayerQuery::TraitRanks].result.get());
-
-    // the default race and class skills of this build, missing ones are added at every login
+    // Default race/class skills of this build; missing ones are added on every login.
     learnInitialSkills();
 
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
         setInitialPlayerProfessions();
 
-    // set the rest of the stuff
+    loadAppearanceAndPosition(field);
+    loadWorldAndLoginState(field);
+    reconcileDeathState(static_cast<DeathState>(field[47].asUint32()));
+
+    std::string taxiNodes(field[60].asStringView());
+    const uint32_t taxiCurrentNode = static_cast<uint32_t>(field[61].asInt32());
+    loadTransportData(field);
+
+    loadDeletedSpells(getQueryResult(results, PlayerQuery::DeletedSpells));
+    loadSpells(getQueryResult(results, PlayerQuery::Spells));
+    loadReputations(getQueryResult(results, PlayerQuery::Reputation));
+
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
+        loadCurrencies(getQueryResult(results, PlayerQuery::Currencies));
+
+    const uint8_t specCount = WoW::isServerContentAtLeast(WoW::Expansion::_WotLK) ? MAX_SPEC_COUNT : 1;
+
+    loadActionBars(field, specCount);
+    loadLoginAuras(field[69].asStringView());
+    loadFinishedQuests(field[70].asStringView(), field[71].asStringView());
+    loadHonorAndDrunkState(field);
+    loadSpecsAndTalents(field, specCount);
+    loadMiscFlagsAndSpecs(field);
+
+    HonorHandler::RecalculateHonorFields(this);
+
+    updateGlyphs();
+    for (uint8_t i = 0; i < getGlyphsCount(); ++i)
+        setGlyph(i, m_specs[m_talentActiveSpec].getGlyph(i));
+
+    switch (getClass())
+    {
+        case DEATHKNIGHT:
+        case MAGE:
+            // Their pets are loaded since 3.x.
+            if (!WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+                break;
+            [[fallthrough]];
+        case WARLOCK:
+        case HUNTER:
+            _loadPet(getQueryResult(results, PlayerQuery::Pets));
+            _loadPetSpells(getQueryResult(results, PlayerQuery::SummonSpells));
+            break;
+    }
+
+    if (getGuildId())
+        setGuildTimestamp(static_cast<uint32_t>(UNIXTIME));
+
+    loadTutorials();
+    _loadPlayerCooldowns(getQueryResult(results, PlayerQuery::Cooldowns));
+    _loadQuestLogEntry(getQueryResult(results, PlayerQuery::Questlog));
+    getItemInterface()->mLoadItemsFromDatabase(getQueryResult(results, PlayerQuery::Items));
+    getItemInterface()->m_EquipmentSets.loadFromDB(getQueryResult(results, PlayerQuery::EquipmentSets));
+
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata) ||
+        WoW::getServerExpansion() == WoW::Expansion::_WoWForever)
+    {
+        m_cufProfiles->loadFromDB(getQueryResult(results, PlayerQuery::CufProfiles));
+    }
+
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
+        loadVoidStorage();
+
+    m_mailBox->Load(getQueryResult(results, PlayerQuery::Mailbox));
+
+    // Group membership is required before instance bindings and login destination are resolved.
+    setPlayerInfoIfNeeded();
+
+    loadBoundInstances();
+    loadInstanceTimeRestrictions();
+    resolveLoginDestination();
+
+    loadFriendList();
+    loadFriendedByOthersList();
+    loadIgnoreList();
+
+    if (hasSkillLine(SKILL_DUAL_WIELD) && !hasSpell(674))
+        removeSkillLine(SKILL_DUAL_WIELD);
+
+    // Must run before fullLogin() adds the player to the world to avoid race conditions.
+    if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+        m_achievementMgr->updateAllAchievementCriteria();
+
+    auto completeLogin = [this, taxiNodes = std::move(taxiNodes), taxiCurrentNode]() {
+        if (m_session == nullptr)
+            return;
+
+        m_session->fullLogin(this);
+        m_session->m_loggingInPlayer = nullptr;
+
+        if (!isAlive())
+        {
+            if (const auto corpse = (m_WorldMap ? m_WorldMap->getRegistry().getCorpseByOwner(getGuidLow()) : nullptr))
+                setCorpseData(corpse->GetPosition(), corpse->GetMapId());
+            else
+                loadCorpseDataFromDB();
+        }
+
+        if (WoW::isServerContentAtLeast(WoW::Expansion::_TBC))
+            deduplicateUniqueGems();
+
+        restoreTaxiPath(taxiNodes, taxiCurrentNode);
+    };
+
+    if (WorldMap* targetMap = sMapMgr.findWorldMap(GetMapId(), GetInstanceID()))
+        targetMap->queueMapTask(std::move(completeLogin));
+    else
+        completeLogin();
+
+    const auto timeToNow = Util::GetTimeDifferenceToNow(startTime);
+    sLogger.info("Time for playerloading: {} ms", static_cast<uint32_t>(timeToNow));
+}
+
+Field* Player::validateLoginQuery(QueryResultVector& results)
+{
+    if (getSession() == nullptr || results.size() < 8)
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    QueryResult* result = getQueryResult(results, PlayerQuery::LoginFlags);
+    if (!result)
+    {
+        sLogger.failure("Player login query failed! guid = {}", getGuidLow());
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    constexpr uint32_t expectedFieldCount = 98;
+    if (result->getFieldCount() != expectedFieldCount)
+    {
+        sLogger.failure("Expected {} fields from the database, but received {}! You may need to update your character database.",
+                        expectedFieldCount, uint32_t(result->getFieldCount()));
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    Field* field = result->fetch();
+    if (!field)
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    if (field[1].asUint32() != m_session->GetAccountId())
+    {
+        sCheatLog.writefromsession(m_session, "Attempted to load character not owned by account. Character GUID: {}, Account: {}.",
+                                   field[0].asUint32(), field[1].asUint32());
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    // field[33] holds the ban expiration timestamp (field[34] is banreason).
+    const uint32_t banned = field[33].asUint32();
+    if (banned && (banned < 100 || banned > static_cast<uint32_t>(UNIXTIME)))
+    {
+        removePendingPlayer();
+        return nullptr;
+    }
+
+    return field;
+}
+
+bool Player::initBaseCharacterData(Field* field)
+{
+    m_name = field[2].asCString();
+    m_surname = field[97].asCString();
+
+    setRace(field[3].asUint8());
+    setClass(field[4].asUint8());
+    setGender(field[5].asUint8());
+
+    m_dbcRace = sChrRacesStore.lookupEntry(getRace());
+    m_dbcClass = sChrClassesStore.lookupEntry(getClass());
+    if (!m_dbcClass || !m_dbcRace)
+    {
+        sLogger.failure("guid {} failed to login, no race or class dbc found. (race {} class {})",
+                        getGuidLow(), static_cast<unsigned int>(getRace()), static_cast<unsigned int>(getClass()));
+        removePendingPlayer();
+        return false;
+    }
+
+    m_bgTeam = m_team = (m_dbcRace->teamId == 7) ? 0 : 1;
+
+    initialiseNoseLevel();
+    setPowerType(static_cast<uint8_t>(m_dbcClass->powerType));
+
+    m_playerCreateInfo = sMySQLStore.getPlayerCreateInfo(getRace(), getClass());
+    if (m_playerCreateInfo == nullptr)
+    {
+        sLogger.failure("player guid {} has no playerCreateInfo!", getGuidLow());
+        removePendingPlayer();
+        return false;
+    }
+
+    // Level was already adjusted by CharacterBuildUpdater if a level squish lies between.
+    setLevel(field[7].asUint32());
+
+    m_levelInfo = sObjectMgr.getLevelInfo(getRace(), getClass(), getLevel());
+    if (!m_levelInfo)
+    {
+        sLogger.failure("guid {} level {} class {} race {} levelinfo not found!",
+                        getGuidLow(), getLevel(), static_cast<unsigned int>(getClass()), static_cast<unsigned int>(getRace()));
+        removePendingPlayer();
+        return false;
+    }
+
+    return true;
+}
+
+void Player::loadCheatFlags(uint32_t activeCheats)
+{
+    if (activeCheats & PLAYER_CHEAT_COOLDOWN)
+        m_cheats.hasCooldownCheat = true;
+    if (activeCheats & PLAYER_CHEAT_CAST_TIME)
+        m_cheats.hasCastTimeCheat = true;
+    if (activeCheats & PLAYER_CHEAT_GOD_MODE)
+        m_cheats.hasGodModeCheat = true;
+    if (activeCheats & PLAYER_CHEAT_POWER)
+        m_cheats.hasPowerCheat = true;
+    if (activeCheats & PLAYER_CHEAT_FLY)
+        m_cheats.hasFlyCheat = true;
+    if (activeCheats & PLAYER_CHEAT_AURA_STACK)
+        m_cheats.hasAuraStackCheat = true;
+    if (activeCheats & PLAYER_CHEAT_ITEM_STACK)
+        m_cheats.hasItemStackCheat = true;
+    if (activeCheats & PLAYER_CHEAT_TRIGGERPASS)
+        m_cheats.hasTriggerpassCheat = true;
+    if (activeCheats & PLAYER_CHEAT_TAXI)
+        m_cheats.hasTaxiCheat = true;
+}
+
+void Player::loadCustomizations(QueryResult* result)
+{
+    m_customizations.clear();
+    if (!result)
+        return;
+
+    do
+    {
+        Field* customizationFields = result->fetch();
+        m_customizations.push_back({customizationFields[0].asUint32(), customizationFields[1].asUint32()});
+    } while (result->nextRow());
+}
+
+void Player::loadAppearanceAndPosition(Field* field)
+{
+    const uint32_t customFaction = field[6].asUint32();
+
     setWatchedFaction(field[11].asUint32());
     setChosenTitle(field[12].asUint32());
     setKnownTitles(0, field[13].asUint64());
@@ -14925,9 +15166,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
     }
 
     setCoinage(field[16].asUint32());
-
     setAmmoId(field[17].asUint32());
-
     setFreePrimaryProfessionPoints(field[18].asUint32());
 
     m_loadHealth = field[19].asUint32();
@@ -14937,11 +15176,11 @@ void Player::loadFromDBProc(QueryResultVector& results)
     sLogger.debug("Player level {}, health {}, mana {} loaded from db!", getLevel(), m_loadHealth, m_loadMana);
 
     setPvpRank(field[21].asUint8());
-
     setPlayerBytes(field[22].asUint32());
+
     if (WoW::isServerExpansion(WoW::Expansion::_Legion))
     {
-        // the stored bytes keep the Mop order (facial features, -, bank slots, rest state); 7.x keeps them in separate fields
+        // Stored bytes keep the MoP order (facial features, -, bank slots, rest state); 7.x uses separate fields.
         const uint32_t storedBytes2 = field[23].asUint32();
         setFacialFeatures(static_cast<uint8_t>(storedBytes2 & 0xFF));
         setBankSlots(static_cast<uint8_t>((storedBytes2 >> 16) & 0xFF));
@@ -14954,7 +15193,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
 
     setPlayerGender(getGender());
 
-    // a character without a stored list gets it from the look bytes, saved with the next save
+    // Characters without stored customization rows derive them from legacy look bytes.
     if (m_customizations.empty())
         refreshCustomizationsFromLook();
 
@@ -14970,53 +15209,47 @@ void Player::loadFromDBProc(QueryResultVector& results)
     m_zoneId = field[31].asUint32();
     setZoneId(m_zoneId);
 
-    // Initialize 'normal' fields
     setScale(1.0f);
     setHoverHeight(1.0f);
-
     setBoundingRadius(0.388999998569489f);
     setCombatReach(1.5f);
 
     setInitialDisplayIds(getGender(), getRace());
-
     eventModelChange();
 
-    if (const auto raceEntry = sChrRacesStore.lookupEntry(getRace()))
-        setFaction(raceEntry->factionId);
-    else
-        setFaction(0);
+    setFaction(m_dbcRace->factionId);
 
-    if (cfaction)
+    if (customFaction)
     {
-        setFaction(cfaction);
-        // re-calculate team
-        switch (cfaction)
+        setFaction(customFaction);
+        switch (customFaction)
         {
-        case 1:     // human
-        case 3:     // dwarf
-        case 4:     // ne
-        case 8:     // gnome
-        case 927:   // draenei
-            m_team = m_bgTeam = 0;
-            break;
-        case 2:     // orc
-        case 5:     // undead
-        case 6:     // tauren
-        case 9:     // troll
-        case 914:   // bloodelf
-            m_team = m_bgTeam = 1;
-            break;
+            case 1: // human
+            case 3: // dwarf
+            case 4: // night elf
+            case 8: // gnome
+            case 927: // draenei
+                m_team = m_bgTeam = 0;
+                break;
+            case 2: // orc
+            case 5: // undead
+            case 6: // tauren
+            case 9: // troll
+            case 914: // blood elf
+                m_team = m_bgTeam = 1;
+                break;
         }
     }
+}
 
-    // Load Taxis From Database
+void Player::loadWorldAndLoginState(Field* field)
+{
     m_taxi->loadTaxiMask(field[32].asCString());
     initTaxiNodesForLevel();
 
-    m_banned = field[33].asUint32(); // Character ban
+    m_banned = field[33].asUint32();
     m_banreason = field[34].asCString();
     m_timeLogoff = field[35].asUint32();
-    //field[36].GetUInt32();    online
 
     setBindPoint(field[37].asFloat(), field[38].asFloat(), field[39].asFloat(), field[40].asFloat(), field[41].asUint32(), field[42].asUint32());
 
@@ -15024,17 +15257,31 @@ void Player::loadFromDBProc(QueryResultVector& results)
     m_restState = field[44].asUint8();
     m_restAmount = field[45].asUint32();
 
+    uint32_t playedTime[2] = {0, 0};
+    (void)parseSpaceSeparatedPair(field[46].asCString(), playedTime, false);
+    m_playedTime[0] = playedTime[0];
+    m_playedTime[1] = playedTime[1];
 
-    std::string tmpStr = field[46].asCString();
-    m_playedTime[0] = (uint32_t)atoi(strtok((char*)tmpStr.c_str(), " "));
-    m_playedTime[1] = (uint32_t)atoi(strtok(nullptr, " "));
+    m_talentResetsCount = field[48].asUint32();
+    m_firstLogin = field[49].asBool();
+    m_loginFlag = field[50].asUint32();
+    m_arenaPoints = clampPointLimit(field[51].asUint32(), worldConfig.limit.maxArenaPoints, "arena");
 
-    m_deathState = (DeathState)field[47].asUint32();
+    initialiseCharters();
+    initialiseArenaTeam();
 
-    // Reconcile persisted death state. Corpse persistence is authoritative once a
-    // spirit has been released; PLAYER_FLAG_DEATH_WORLD_ENABLE is only the
-    // visual/runtime ghost flag and may be stale if the character was not saved
-    // immediately after death or resurrection.
+    m_stableSlotCount = static_cast<uint8_t>(field[52].asUint32());
+    m_instanceId = field[53].asUint32();
+
+    setBGEntryPoint(field[55].asFloat(), field[56].asFloat(), field[57].asFloat(), field[58].asFloat(), field[54].asUint32(), field[59].asUint32());
+}
+
+void Player::reconcileDeathState(DeathState persistedState)
+{
+    m_deathState = persistedState;
+
+    // Corpse persistence is authoritative after releasing spirit; PLAYER_FLAG_DEATH_WORLD_ENABLE
+    // is only the visual/runtime flag and may be stale if saving was skipped.
     clearCorpseData();
     const bool hasPersistentCorpse = loadCorpseDataFromDB();
     bool persistDeathStateRepair = false;
@@ -15055,9 +15302,7 @@ void Player::loadFromDBProc(QueryResultVector& results)
     }
     else if (m_deathState != JUST_DIED)
     {
-        // Nobody exists. A persisted CORPSE state or death-world flag is stale
-        // (typically left behind after resurrection). Do not touch JUST_DIED:
-        // that state legitimately has no corpse until the player releases spirit.
+        // JUST_DIED legitimately has no corpse until the player releases spirit.
         if (m_deathState != ALIVE)
         {
             m_deathState = ALIVE;
@@ -15077,166 +15322,150 @@ void Player::loadFromDBProc(QueryResultVector& results)
             "UPDATE characters SET deathstate = %u, player_flags = %u WHERE guid = %u",
             static_cast<uint32_t>(m_deathState), getPlayerFlags(), getGuidLow());
     }
+}
 
-    m_talentResetsCount = field[48].asUint32();
-    m_firstLogin = field[49].asBool();
-    m_loginFlag = field[50].asUint32();
-    m_arenaPoints = field[51].asUint32();
-    if (m_arenaPoints > worldConfig.limit.maxArenaPoints)
-    {
-        const auto message = fmt::format("Has over {} arena points {}.", worldConfig.limit.maxArenaPoints, m_arenaPoints);
-        sCheatLog.writefromsession(m_session, "{}", message);
+uint32_t Player::clampPointLimit(uint32_t value, uint32_t maxLimit, std::string_view pointName)
+{
+    if (value <= maxLimit)
+        return value;
 
-        if (worldConfig.limit.broadcastMessageToGmOnExceeding) // report to online GMs
-            sendReportToGmMessage(getName(), message);
+    const auto message = fmt::format("Has over {} {} points {}.", maxLimit, pointName, value);
+    sCheatLog.writefromsession(m_session, "{}", message);
 
-        if (worldConfig.limit.disconnectPlayerForExceedingLimits)
-            m_session->Disconnect();
+    if (worldConfig.limit.broadcastMessageToGmOnExceeding)
+        sendReportToGmMessage(getName(), message);
 
-        m_arenaPoints = worldConfig.limit.maxArenaPoints;
-    }
+    if (worldConfig.limit.disconnectPlayerForExceedingLimits)
+        m_session->Disconnect();
 
-    initialiseCharters();
+    return maxLimit;
+}
 
-    initialiseArenaTeam();
-
-    m_stableSlotCount = static_cast<uint8_t>(field[52].asUint32());
-    m_instanceId = field[53].asUint32();
-
-    setBGEntryPoint(field[55].asFloat(), field[56].asFloat(), field[57].asFloat(), field[58].asFloat(), field[54].asUint32(), field[59].asUint32());
-
-    std::string taxi_nodes = field[60].asCString();
-    uint32_t taxi_currentNode = field[61].asInt32();
-
-    uint32_t transportEntry = field[62].asUint32();
-    float transportX = field[63].asFloat();
-    float transportY = field[64].asFloat();
-    float transportZ = field[65].asFloat();
-    float transportO = field[66].asFloat();
+void Player::loadTransportData(Field* field)
+{
+    const uint32_t transportEntry = field[62].asUint32();
+    const float transportX = field[63].asFloat();
+    const float transportY = field[64].asFloat();
+    const float transportZ = field[65].asFloat();
+    const float transportO = field[66].asFloat();
 
     if (transportEntry != 0)
     {
         if (const auto transporter = sTransportHandler.getTransporterByEntry(transportEntry))
         {
             obj_movement_info.setTransportData(transporter->GetNewGUID(), transportX, transportY, transportZ, transportO, 0, 0);
-        }
-        else
-        {
-            obj_movement_info.clearTransportData();
+            return;
         }
     }
-    else
-    {
-        obj_movement_info.clearTransportData();
-    }
 
-    loadDeletedSpells(results[PlayerQuery::DeletedSpells].result.get());
+    obj_movement_info.clearTransportData();
+}
 
-    loadSpells(results[PlayerQuery::Spells].result.get());
-
-    loadReputations(results[PlayerQuery::Reputation].result.get());
-
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
-        loadCurrencies(results[PlayerQuery::Currencies].result.get());
-
-    // Load saved actionbars
-    uint8_t Counter = 0;
-    char* start = nullptr;
-    char* end = nullptr;
-
-    const uint8_t specCount = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? MAX_SPEC_COUNT : 1;
+void Player::loadActionBars(Field* field, uint8_t specCount)
+{
+    const bool isMopOrLater = WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop);
 
     for (uint8_t s = 0; s < specCount; ++s)
     {
-        start = (char*)field[67 + s].asCString();
-        Counter = 0;
-        while (Counter < PLAYER_ACTION_BUTTON_COUNT)
+        std::string_view remaining = field[67 + s].asCString();
+        uint8_t counter = 0;
+
+        while (counter < PLAYER_ACTION_BUTTON_COUNT)
         {
-            if (start == nullptr)
+            std::string_view actionToken, typeToken, miscToken;
+            if (!nextTerminatedToken(remaining, ',', actionToken) ||
+                !nextTerminatedToken(remaining, ',', typeToken) ||
+                !nextTerminatedToken(remaining, ',', miscToken))
+            {
+                break;
+            }
+
+            uint32_t action = 0;
+            uint32_t type = 0;
+            uint32_t misc = 0;
+            if (!parseUint32(actionToken, action) || !parseUint32(typeToken, type))
+                break;
+            if (!isMopOrLater && !parseUint32(miscToken, misc))
                 break;
 
-            end = strchr(start, ',');
-            if (!end)
-                break;
-            *end = 0;
-            m_specs[0 + s].getActionButton(Counter).Action = std::stoul(start);
-            start = end + 1;
-            end = strchr(start, ',');
-            if (!end)
-                break;
-            *end = 0;
-            // one byte before 5.x
-            m_specs[0 + s].getActionButton(Counter).Type = WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop) ? std::stoul(start) : static_cast<uint8_t>(std::stoul(start));
-            start = end + 1;
-            end = strchr(start, ',');
-            if (!end)
-                break;
-            *end = 0;
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
-                m_specs[0 + s].getActionButton(Counter).Misc = static_cast<uint8_t>(std::stoul(start));
-            start = end + 1;
+            auto& button = m_specs[s].getActionButton(counter);
+            button.Action = action;
+            button.Type = isMopOrLater ? type : static_cast<uint8_t>(type);
+            if (!isMopOrLater)
+                button.Misc = static_cast<uint8_t>(misc);
 
-            Counter++;
+            ++counter;
         }
     }
 
     if (m_firstLogin)
     {
-        for (const auto itr : m_playerCreateInfo->actionbars)
+        for (const auto& itr : m_playerCreateInfo->actionbars)
             setActionButton(itr.button, itr.action, itr.type, itr.misc);
     }
+}
 
-    //////////////////////////////////////////////////////////////////////////////////////////
-    // Parse saved buffs
-    std::istringstream savedPlayerBuffsStream(field[69].asCString());
-    std::string auraId, auraDuration, auraPositivValue, auraCharges;
-
-    while (std::getline(savedPlayerBuffsStream, auraId, ','))
+void Player::loadLoginAuras(std::string_view raw)
+{
+    while (!raw.empty())
     {
-        LoginAura la;
-        la.id = std::stoul(auraId.c_str());
+        std::string_view idToken, durToken, positiveToken, chargesToken;
+        if (!nextTokenAllowLast(raw, ',', idToken) ||
+            !nextTokenAllowLast(raw, ',', durToken) ||
+            !nextTokenAllowLast(raw, ',', positiveToken) ||
+            !nextTokenAllowLast(raw, ',', chargesToken))
+        {
+            break;
+        }
 
-        std::getline(savedPlayerBuffsStream, auraDuration, ',');
-        la.dur = std::stoul(auraDuration.c_str());
+        uint32_t id = 0;
+        uint32_t dur = 0;
+        uint32_t charges = 0;
+        if (!parseUint32(idToken, id) || !parseUint32(durToken, dur) || !parseUint32(chargesToken, charges))
+            break;
 
-        std::getline(savedPlayerBuffsStream, auraPositivValue, ',');
-        la.positive = auraPositivValue.empty() ? false : true;
-
-        std::getline(savedPlayerBuffsStream, auraCharges, ',');
-        la.charges = std::stoul(auraCharges.c_str());
+        LoginAura la{};
+        la.id = id;
+        la.dur = dur;
+        // Preserves legacy behavior; confirm whether saveToDB writes "" or "0" for negative auras.
+        la.positive = !positiveToken.empty();
+        la.charges = charges;
 
         m_loginAuras.push_back(la);
     }
+}
 
-    // Load saved finished quests
+void Player::loadFinishedQuests(std::string_view finishedRaw, std::string_view dailiesRaw)
+{
+    std::string_view token;
 
-    start = (char*)field[70].asCString();
-    while (true)
+    while (nextTerminatedToken(finishedRaw, ',', token))
     {
-        end = strchr(start, ',');
-        if (!end)break;
-        *end = 0;
-        const uint32_t questEntry = std::stoul(start);
+        uint32_t questEntry = 0;
+        if (!parseUint32(token, questEntry))
+            continue;
+
         m_finishedQuests.insert(questEntry);
 
-        // Load talent points from finished quests
-        auto questProperties = sMySQLStore.getQuestProperties(questEntry);
-        if (questProperties != nullptr && questProperties->rewardtalents > 0)
+        if (const auto* questProperties = sMySQLStore.getQuestProperties(questEntry);
+            questProperties != nullptr && questProperties->rewardtalents > 0)
+        {
             m_talentPointsFromQuests += questProperties->rewardtalents;
-
-        start = end + 1;
+        }
     }
 
-    start = (char*)field[71].asCString();
-    while (true)
+    while (nextTerminatedToken(dailiesRaw, ',', token))
     {
-        end = strchr(start, ',');
-        if (!end) break;
-        *end = 0;
-        m_finishedDailies.insert(std::stoul(start));
-        start = end + 1;
-    }
+        uint32_t questEntry = 0;
+        if (!parseUint32(token, questEntry))
+            continue;
 
+        m_finishedDailies.insert(questEntry);
+    }
+}
+
+void Player::loadHonorAndDrunkState(Field* field)
+{
     m_honorRolloverTime = field[72].asUint32();
     m_killsToday = field[73].asUint32();
     m_killsYesterday = field[74].asUint32();
@@ -15244,389 +15473,246 @@ void Player::loadFromDBProc(QueryResultVector& results)
 
     m_honorToday = field[76].asUint32();
     m_honorYesterday = field[77].asUint32();
-    m_honorPoints = field[78].asUint32();
-    if (m_honorPoints > worldConfig.limit.maxHonorPoints)
-    {
-        const auto message = fmt::format("Has over {} honor points {}.", worldConfig.limit.maxHonorPoints, m_honorPoints);
-        sCheatLog.writefromsession(m_session, "{}", message);
-
-        if (worldConfig.limit.broadcastMessageToGmOnExceeding)
-            sendReportToGmMessage(getName(), message);
-
-        if (worldConfig.limit.disconnectPlayerForExceedingLimits)
-            m_session->Disconnect();
-
-        m_honorPoints = worldConfig.limit.maxHonorPoints;
-    }
+    m_honorPoints = clampPointLimit(field[78].asUint32(), worldConfig.limit.maxHonorPoints, "honor");
 
     rolloverHonor();
 
-    // Load drunk value and calculate sobering. after 15 minutes logged out, the player will be sober again
-    uint32_t timediff = (uint32_t)UNIXTIME - m_timeLogoff;
-    uint32_t soberFactor;
-    if (timediff > 900)
-        soberFactor = 0;
-    else
-        soberFactor = 1 - timediff / 900;
+    // After 15 minutes logged out, the player is completely sober again.
+    constexpr uint64_t soberTimeSeconds = 900;
+    const uint64_t now = static_cast<uint64_t>(UNIXTIME);
+    const uint64_t timeDiff = now > m_timeLogoff ? now - m_timeLogoff : 0;
+    const double soberFactor = timeDiff >= soberTimeSeconds
+                                   ? 0.0
+                                   : 1.0 - (static_cast<double>(timeDiff) / static_cast<double>(soberTimeSeconds));
 
-    setServersideDrunkValue(uint16_t(soberFactor * field[79].asUint32()));
+    const double drunkValue = std::min<double>(
+        soberFactor * static_cast<double>(field[79].asUint32()),
+        static_cast<double>(std::numeric_limits<uint16_t>::max()));
+    setServersideDrunkValue(static_cast<uint16_t>(drunkValue));
+}
 
+void Player::loadSpecsAndTalents(Field* field, uint8_t specCount)
+{
     for (uint8_t s = 0; s < specCount; ++s)
     {
-        start = const_cast<char*>(field[80 + 2 * s].asCString());
+        std::string_view glyphsRemaining = field[80 + 2 * s].asCString();
         uint8_t glyphId = 0;
-        while (start != nullptr && glyphId < getGlyphsCount())
+        std::string_view glyphToken;
+        while (glyphId < getGlyphsCount() && nextTerminatedToken(glyphsRemaining, ',', glyphToken))
         {
-            end = strchr(start, ',');
-            if (!end)
+            uint32_t glyph = 0;
+            if (!parseUint32(glyphToken, glyph))
                 break;
-            *end = 0;
-            m_specs[s].setGlyph(static_cast<uint16_t>(std::stoul(start)), glyphId);
+
+            m_specs[s].setGlyph(static_cast<uint16_t>(glyph), glyphId);
             ++glyphId;
-            start = end + 1;
         }
 
-        //Load talents for spec
-        start = const_cast<char*>(field[81 + 2 * s].asCString());
-        while (start != nullptr)
+        std::string_view talentsRemaining = field[81 + 2 * s].asCString();
+        std::string_view talentIdToken, rankToken;
+        while (nextTerminatedToken(talentsRemaining, ',', talentIdToken) &&
+            nextTerminatedToken(talentsRemaining, ',', rankToken))
         {
-            end = strchr(start, ',');
-            if (!end)
+            uint32_t talentId = 0;
+            uint32_t rank = 0;
+            if (!parseUint32(talentIdToken, talentId) || !parseUint32(rankToken, rank))
                 break;
-            *end = 0;
-            uint32_t talentid = std::stoul(start);
-            start = end + 1;
 
-            end = strchr(start, ',');
-            if (!end)
-                break;
-            *end = 0;
-            const uint8_t rank = static_cast<uint8_t>(std::stoul(start));
-            start = end + 1;
-
-            m_specs[s].addTalent(talentid, rank);
+            m_specs[s].addTalent(talentId, static_cast<uint8_t>(rank));
         }
     }
 
     m_talentSpecsCount = field[84].asUint8();
     m_talentActiveSpec = field[85].asUint8();
-
+    if (m_talentActiveSpec >= specCount)
     {
-        if (auto talentPoints = field[86].asCString())
-        {
-            uint32_t tps[2] = {0, 0};
-
-            auto talentPointsVector = AscEmu::Util::Strings::split(talentPoints, " ");
-            for (size_t i = 0; i < std::min<size_t>(2, talentPointsVector.size()); ++i)
-                tps[i] = static_cast<uint32_t>(std::stoi(talentPointsVector[i]));
-
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-            {
-                getActiveSpec().setTalentPoints(tps[0]);
-            }
-            else
-            {
-                m_specs[SPEC_PRIMARY].setTalentPoints(tps[0]);
-                m_specs[SPEC_SECONDARY].setTalentPoints(tps[1]);
-            }
-        }
-
-        if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
-            setFreeTalentPoints(getActiveSpec().getTalentPoints());
+        sLogger.failure("Player guid {} has invalid active spec {} (specCount {}); clamping to 0.",
+                        getGuidLow(), m_talentActiveSpec, specCount);
+        m_talentActiveSpec = 0;
     }
 
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
-        m_FirstTalentTreeLock = field[87].asUint32(); // Load First Set Talent Tree
+    if (const char* talentPointsRaw = field[86].asCString())
+    {
+        uint32_t tps[2] = {0, 0};
+        (void)parseSpaceSeparatedPair(talentPointsRaw, tps, true);
 
-    m_phase = field[88].asUint32(); //Load the player's last phase
+        if (WoW::isServerContentBefore(WoW::Expansion::_WotLK))
+        {
+            getActiveSpec().setTalentPoints(tps[0]);
+        }
+        else if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
+        {
+            m_specs[SPEC_PRIMARY].setTalentPoints(tps[0]);
+            m_specs[SPEC_SECONDARY].setTalentPoints(tps[1]);
+        }
+    }
 
-    uint32_t xpfield = field[89].asUint32();
+    if (WoW::isServerContentBefore(WoW::Expansion::_Cata))
+        setFreeTalentPoints(getActiveSpec().getTalentPoints());
+    else if (WoW::isServerContentAtLeast(WoW::Expansion::_Cata))
+        m_FirstTalentTreeLock = field[87].asUint32();
+}
 
-    if (xpfield == 0)
-        m_isXpGainAllowed = false;
-    else
-        m_isXpGainAllowed = true;
-
-    //field[90].GetString();    //skipping data
-
-    if (field[91].asUint32() == 1)
-        m_resetTalents = true;
-    else
-        m_resetTalents = false;
-
-    // Load player's RGB daily data
-    if (field[92].asUint32() == 1)
-        m_hasWonRbgToday = true;
-    else
-        m_hasWonRbgToday = false;
+void Player::loadMiscFlagsAndSpecs(Field* field)
+{
+    m_phase = field[88].asUint32();
+    m_isXpGainAllowed = (field[89].asUint32() != 0);
+    // field[90] is intentionally skipped.
+    m_resetTalents = (field[91].asUint32() == 1);
+    m_hasWonRbgToday = (field[92].asUint32() == 1);
 
     m_dungeonDifficulty = field[93].asUint8();
     m_raidDifficulty = field[94].asUint8();
-    // a save of another expansion can carry values this one does not know
+    // Saves from another expansion can carry difficulties unknown to this build.
     if (!InstanceDifficulty::isSelectableDungeonDifficulty(m_dungeonDifficulty))
         m_dungeonDifficulty = InstanceDifficulty::defaultDungeonDifficulty();
     if (!InstanceDifficulty::isSelectableRaidDifficulty(m_raidDifficulty))
         m_raidDifficulty = InstanceDifficulty::defaultRaidDifficulty();
 
-    if (const auto* const talentSpecialization = field[95].asCString())
+    if (const char* talentSpecRaw = field[95].asCString())
     {
         uint32_t specs[2] = {0, 0};
-
-        const auto talentSpecializationVector = AscEmu::Util::Strings::split(talentSpecialization, " ");
-        if (talentSpecializationVector.size() >= 2)
+        if (parseSpaceSeparatedPair(talentSpecRaw, specs, false) >= 2)
         {
-            for (uint8_t i = 0; i < 2; ++i)
-                specs[i] = static_cast<uint32_t>(std::stoul(talentSpecializationVector[i]));
-
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+            if (WoW::isServerContentBefore(WoW::Expansion::_WotLK))
             {
                 getActiveSpec().setSpecializationId(specs[0]);
             }
-            else
+            else if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
             {
                 m_specs[SPEC_PRIMARY].setSpecializationId(specs[0]);
                 m_specs[SPEC_SECONDARY].setSpecializationId(specs[1]);
             }
         }
     }
+}
 
-    HonorHandler::RecalculateHonorFields(this);
+void Player::resolveLoginDestination()
+{
+    // Resolve before fullLogin() sends LOGIN_VERIFY_WORLD so rejected instances never trigger a loading screen.
+    BaseMap* baseMap = sMapMgr.findBaseMap(GetMapId());
+    if (!baseMap || !baseMap->isInstanceableMap() || baseMap->isBattlegroundOrArena())
+        return;
 
-    updateGlyphs();
+    const uint32_t storedMapId = GetMapId();
+    const uint32_t storedInstanceId = GetInstanceID();
 
-    for (uint8_t i = 0; i < getGlyphsCount(); ++i)
-        setGlyph(i, m_specs[m_talentActiveSpec].getGlyph(i));
+    WorldMap* loginMap = nullptr;
+    EnterState denyReason = sMapMgr.canPlayerEnter(storedMapId, 0, this, true, storedInstanceId);
 
-    //class fixes
-    switch (getClass())
+    if (denyReason == CAN_ENTER)
+        loginMap = sMapMgr.createInstanceForPlayer(storedMapId, this, storedInstanceId);
+
+    if (loginMap && loginMap->getBaseMap()->isInstanceMap())
     {
-        case DEATHKNIGHT:
-        case MAGE:
-            // their pets are loaded since 3.x
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-                break;
-            [[fallthrough]];
-        case WARLOCK:
-        case HUNTER:
-            _loadPet(results[PlayerQuery::Pets].result.get());
-            _loadPetSpells(results[PlayerQuery::SummonSpells].result.get());
-            break;
-    }
-
-    if (getGuildId())
-        setGuildTimestamp(static_cast<uint32_t>(UNIXTIME));
-
-    // load properties
-    loadTutorials();
-    _loadPlayerCooldowns(results[PlayerQuery::Cooldowns].result.get());
-    _loadQuestLogEntry(results[PlayerQuery::Questlog].result.get());
-    getItemInterface()->mLoadItemsFromDatabase(results[PlayerQuery::Items].result.get());
-    getItemInterface()->m_EquipmentSets.loadFromDB(results[PlayerQuery::EquipmentSets].result.get());
-
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
-        m_cufProfiles->loadFromDB(results[PlayerQuery::CufProfiles].result.get());
-
-    // void storage came with 4.x
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata))
-        loadVoidStorage();
-
-    m_mailBox->Load(results[PlayerQuery::Mailbox].result.get());
-
-    // Group membership is required before instance bindings and the login
-    // destination are resolved.
-    setPlayerInfoIfNeeded();
-
-    // Saved Instances
-    loadBoundInstances();
-    loadInstanceTimeRestrictions();
-
-    // Resolve the final login destination before fullLogin() sends
-    // LOGIN_VERIFY_WORLD. A rejected stored instance is never exposed to the
-    // client as an intermediate loading screen.
-    if (BaseMap* baseMap = sMapMgr.findBaseMap(GetMapId());
-        baseMap && baseMap->isInstanceableMap() && !baseMap->isBattlegroundOrArena())
-    {
-        const uint32_t storedMapId = GetMapId();
-        const uint32_t storedInstanceId = GetInstanceID();
-
-        WorldMap* loginMap = nullptr;
-        EnterState denyReason = sMapMgr.canPlayerEnter(storedMapId, 0, this, true, storedInstanceId);
-
-        if (denyReason == CAN_ENTER)
-            loginMap = sMapMgr.createInstanceForPlayer(storedMapId, this, storedInstanceId);
-
-        if (loginMap && loginMap->getBaseMap()->isInstanceMap())
+        if (const EnterState mapDenyReason = loginMap->cannotEnter(this))
         {
-            if (const EnterState mapDenyReason = loginMap->cannotEnter(this))
+            if (mapDenyReason != CANNOT_ENTER_ALREADY_IN_MAP)
             {
-                if (mapDenyReason != CANNOT_ENTER_ALREADY_IN_MAP)
-                {
-                    denyReason = mapDenyReason;
-                    loginMap = nullptr;
-                }
+                denyReason = mapDenyReason;
+                loginMap = nullptr;
             }
         }
+    }
 
-        if (!loginMap)
+    if (!loginMap)
+    {
+        uint32_t fallbackMapId = 0;
+        uint32_t fallbackInstanceId = 0;
+        LocationVector fallbackPosition;
+
+        if (hasValidBGEntryPoint() && !isInstance(getBGEntryMapId()))
         {
-            uint32_t fallbackMapId = 0;
-            uint32_t fallbackInstanceId = 0;
-            LocationVector fallbackPosition;
-
-            if (hasValidBGEntryPoint() && !isInstance(getBGEntryMapId()))
-            {
-                fallbackMapId = getBGEntryMapId();
-                fallbackInstanceId = getBGEntryInstanceId();
-                fallbackPosition = getBGEntryPosition();
-            }
-            else if (const auto* goBack = sMySQLStore.getMapGoBackTrigger(storedMapId))
-            {
-                fallbackMapId = goBack->mapId;
-                fallbackPosition = LocationVector(goBack->x, goBack->y, goBack->z, goBack->o);
-            }
-            else
-            {
-                fallbackMapId = getBindMapId();
-                fallbackPosition = getBindPosition();
-            }
-
-            SetMapId(fallbackMapId);
-            SetInstanceID(fallbackInstanceId);
-            SetPosition(fallbackPosition);
-            obj_movement_info.clearTransportData();
-
-            sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId);
-
-            sLogger.info(
-                "Player '{}' ({}) cannot restore stored instance {}:{} (reason {}); login destination changed to map {}:{} before world verification.",
-                getName(), getGuid(), storedMapId, storedInstanceId, static_cast<uint32_t>(denyReason),
-                fallbackMapId, fallbackInstanceId);
+            fallbackMapId = getBGEntryMapId();
+            fallbackInstanceId = getBGEntryInstanceId();
+            fallbackPosition = getBGEntryPosition();
+        }
+        else if (const auto* goBack = sMySQLStore.getMapGoBackTrigger(storedMapId))
+        {
+            fallbackMapId = goBack->mapId;
+            fallbackPosition = LocationVector(goBack->x, goBack->y, goBack->z, goBack->o);
         }
         else
         {
-            SetInstanceID(loginMap->getInstanceId());
-
-            if (storedInstanceId && loginMap->getInstanceId() != storedInstanceId)
-            {
-                if (const auto* entrance = sMySQLStore.getMapEntranceTrigger(storedMapId))
-                    SetPosition(entrance->x, entrance->y, entrance->z, entrance->o);
-            }
+            fallbackMapId = getBindMapId();
+            fallbackPosition = getBindPosition();
         }
-    }
 
-    // SOCIAL
-    loadFriendList();
-    loadFriendedByOthersList();
-    loadIgnoreList();
-    // END SOCIAL
+        SetMapId(fallbackMapId);
+        SetInstanceID(fallbackInstanceId);
+        SetPosition(fallbackPosition);
+        obj_movement_info.clearTransportData();
 
-    // Check skills that player shouldn't have
-    if (hasSkillLine(SKILL_DUAL_WIELD) && !hasSpell(674))
-        removeSkillLine(SKILL_DUAL_WIELD);
+        sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId);
 
-    // update achievements before adding player to World, otherwise we'll get a nice race condition.
-    //move CheckAllAchievementCriteria() after FullLogin(this) and i'll cut your b***s.
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-        m_achievementMgr->updateAllAchievementCriteria();
-
-    // Handle the full login in the map thread to avoid race conditions with other players in the same map.
-    if (WorldMap* targetMap = sMapMgr.findWorldMap(GetMapId(), GetInstanceID()))
-    {
-        targetMap->queueMapTask([this]() {
-            if (m_session != nullptr)
-            {
-                m_session->fullLogin(this);
-                m_session->m_loggingInPlayer = nullptr;
-            }
-        });
+        sLogger.info(
+            "Player '{}' ({}) cannot restore stored instance {}:{} (reason {}); login destination changed to map {}:{} before world verification.",
+            getName(), getGuid(), storedMapId, storedInstanceId, static_cast<uint32_t>(denyReason),
+            fallbackMapId, fallbackInstanceId);
     }
     else
     {
-        m_session->fullLogin(this);
-        m_session->m_loggingInPlayer = nullptr;
-    }
+        SetInstanceID(loginMap->getInstanceId());
 
-    if (!isAlive())
+        if (storedInstanceId && loginMap->getInstanceId() != storedInstanceId)
+        {
+            if (const auto* entrance = sMySQLStore.getMapEntranceTrigger(storedMapId))
+                SetPosition(entrance->x, entrance->y, entrance->z, entrance->o);
+        }
+    }
+}
+
+void Player::deduplicateUniqueGems()
+{
+    ItemInterface* itemInterface = getItemInterface();
+    std::vector<uint32_t> uniqueGems;
+    uniqueGems.reserve(16);
+
+    for (uint8_t slot = EQUIPMENT_SLOT_START; slot < EQUIPMENT_SLOT_END; ++slot)
     {
-        if (const auto corpse = (m_WorldMap ? m_WorldMap->getRegistry().getCorpseByOwner(getGuidLow()) : nullptr))
-            setCorpseData(corpse->GetPosition(), corpse->GetMapId());
+        Item* item = itemInterface->GetInventoryItem(slot);
+        if (!item)
+            continue;
+
+        for (uint8_t count = 0; count < item->getSocketSlotCount(); ++count)
+        {
+            const auto enchantmentSlot = static_cast<EnchantmentSlot>(SOCK_ENCHANTMENT_SLOT1 + count);
+            EnchantmentInstance* ei = item->getEnchantment(enchantmentSlot);
+            if (!ei || !ei->Enchantment)
+                continue;
+
+            const ItemProperties* ip = sMySQLStore.getItemProperties(ei->Enchantment->gemEntry);
+            if (!ip || !(ip->Flags & ITEM_FLAG_UNIQUE_EQUIP) || !itemInterface->IsEquipped(ip->ItemId))
+                continue;
+
+            if (std::find(uniqueGems.begin(), uniqueGems.end(), ip->ItemId) != uniqueGems.end())
+                item->removeEnchantment(enchantmentSlot);
+            else
+                uniqueGems.push_back(ip->ItemId);
+        }
+    }
+}
+
+void Player::restoreTaxiPath(std::string_view taxiNodes, uint32_t currentNode)
+{
+    if (taxiNodes.empty())
+        return;
+
+    if (!m_taxi->loadTaxiDestinationsFromString(std::string(taxiNodes), GetTeam()))
+    {
+        WDB::Structures::TaxiNodesEntry const* nodeEntry = nullptr;
+        if (const uint32_t nodeId = m_taxi->getTaxiSource())
+            nodeEntry = sTaxiNodesStore.lookupEntry(nodeId);
+
+        if (!nodeEntry)
+            safeTeleport(getBindMapId(), 0, getBindPosition());
         else
-            loadCorpseDataFromDB();
+            safeTeleport(nodeEntry->mapId, 0, LocationVector(nodeEntry->x, nodeEntry->y, nodeEntry->z, 0.0f));
+
+        m_taxi->clearTaxiDestinations();
     }
 
-    if (!WoW::isServerExpansion(WoW::Expansion::_Vanilla))
-    {
-        uint32_t uniques[64];
-        int nuniques = 0;
-
-        for (uint8_t x = EQUIPMENT_SLOT_START; x < EQUIPMENT_SLOT_END; ++x)
-        {
-            ItemInterface* itemi = getItemInterface();
-            Item* it = itemi->GetInventoryItem(x);
-
-            if (it != nullptr)
-            {
-                for (uint8_t count = 0; count < it->getSocketSlotCount(); count++)
-                {
-                    const auto enchantmentSlot = static_cast<EnchantmentSlot>(SOCK_ENCHANTMENT_SLOT1 + count);
-                    EnchantmentInstance* ei = it->getEnchantment(enchantmentSlot);
-
-                    if (ei && ei->Enchantment)
-                    {
-                        ItemProperties const* ip = sMySQLStore.getItemProperties(ei->Enchantment->gemEntry);
-
-                        if (ip && ip->Flags & ITEM_FLAG_UNIQUE_EQUIP &&
-                            itemi->IsEquipped(ip->ItemId))
-                        {
-                            int i;
-
-                            for (i = 0; i < nuniques; i++)
-                            {
-                                if (uniques[i] == ip->ItemId)
-                                {
-                                    // found a duplicate unique-equipped gem, remove it
-                                    it->removeEnchantment(enchantmentSlot);
-                                    break;
-                                }
-                            }
-
-                            if (i == nuniques) // not found
-                                uniques[nuniques++] = ip->ItemId;
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Continue Our Taxi Path
-    if (!taxi_nodes.empty())
-    {
-        // Not finish taxi flight path
-        if (!m_taxi->loadTaxiDestinationsFromString(taxi_nodes, GetTeam()))
-        {
-            // problems with taxi path loading
-            WDB::Structures::TaxiNodesEntry const* nodeEntry = nullptr;
-            if (uint32_t node_id = m_taxi->getTaxiSource())
-                nodeEntry = sTaxiNodesStore.lookupEntry(node_id);
-
-            if (!nodeEntry) // don't know taxi start node, teleport to homebind
-            {
-                safeTeleport(getBindMapId(), 0, getBindPosition());
-            }
-            else // has start node, teleport to it
-            {
-                safeTeleport(nodeEntry->mapId, 0, LocationVector(nodeEntry->x, nodeEntry->y, nodeEntry->z, 0.0f));
-            }
-            m_taxi->clearTaxiDestinations();
-        }
-
-        m_taxi->setNodeAfterTeleport(taxi_currentNode);
-        // flight will start later
-    }
-
-    auto timeToNow = Util::GetTimeDifferenceToNow(startTime);
-    sLogger.info("Time for playerloading: {} ms", static_cast<uint32_t>(timeToNow));
+    m_taxi->setNodeAfterTeleport(currentNode);
 }
 
 void Player::_loadQuestLogEntry(QueryResult* result)
@@ -15703,7 +15789,7 @@ float Player::getDodgeChance()
         1.0f, // Monk
         1.7f, // Druid
         1.5f, // Demon Hunter
-        1.0f  // Evoker
+        1.0f // Evoker
     };
 
     uint32_t playerClass = getClass();

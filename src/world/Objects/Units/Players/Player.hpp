@@ -2030,8 +2030,29 @@ public:
 
     bool m_firstLogin = false;
 
+private:
+    Field* validateLoginQuery(QueryResultVector& results);
+    bool initBaseCharacterData(Field* field);
+    void loadCheatFlags(uint32_t activeCheats);
+    void loadCustomizations(QueryResult* result);
+    void loadAppearanceAndPosition(Field* field);
+    void loadWorldAndLoginState(Field* field);
+    void reconcileDeathState(DeathState persistedState);
+    uint32_t clampPointLimit(uint32_t value, uint32_t maxLimit, std::string_view pointName);
+    void loadTransportData(Field* field);
+    void loadActionBars(Field* field, uint8_t specCount);
+    void loadLoginAuras(std::string_view raw);
+    void loadFinishedQuests(std::string_view finishedRaw, std::string_view dailiesRaw);
+    void loadHonorAndDrunkState(Field* field);
+    void loadSpecsAndTalents(Field* field, uint8_t specCount);
+    void loadMiscFlagsAndSpecs(Field* field);
+    void resolveLoginDestination();
+    void deduplicateUniqueGems();
+    void restoreTaxiPath(std::string_view taxiNodes, uint32_t currentNode);
+
     /////////////////////////////////////////////////////////////////////////////////////////
     // Talent Specs
+public:
     uint16_t m_maxTalentPoints = 0;
     uint8_t m_talentSpecsCount = 1;
     uint8_t m_talentActiveSpec = 0;
