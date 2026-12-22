@@ -159,7 +159,6 @@ void WorldSession::handleAreaTriggerOpcode(WorldPacket& recvPacket)
         } break;
         case ATTYPE_QUESTTRIGGER:
         {
-
         } break;
         case ATTYPE_INN:
         {

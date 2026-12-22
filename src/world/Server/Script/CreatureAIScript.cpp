@@ -501,6 +501,7 @@ bool CreatureAIScript::hasUnitFlags2(uint32_t flags)
 {
     return _creature->hasUnitFlags2(flags);;
 }
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // wp movement
 void CreatureAIScript::loadCustomWaypoins(uint32_t pathid)

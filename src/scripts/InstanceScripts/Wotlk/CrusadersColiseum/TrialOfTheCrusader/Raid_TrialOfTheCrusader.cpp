@@ -112,7 +112,6 @@ void TrialOfTheCrusaderInstanceScript::DoAction(int32_t action)
                 closeDoorOrButton(door);
         } break;
     }
-    
 }
 
 bool TrialOfTheCrusaderInstanceScript::setBossState(uint32_t type, EncounterStates state)
@@ -447,17 +446,16 @@ void BarretGossip::onHello(Object* pObject, Player* plr)
     {
         if (script->getBossState(DATA_NORTHREND_BEASTS) != EncounterStates::Performed)
             menu.addItem(GOSSIP_ICON_CHAT, MENUID_NORTHREND_BEASTS, 1);
-        
+
         if (script->getBossState(DATA_NORTHREND_BEASTS) == EncounterStates::Performed && (script->getBossState(DATA_JARAXXUS) != EncounterStates::Performed))
             menu.addItem(GOSSIP_ICON_CHAT, MENUID_JARAXXUS, 2);
 
         if (script->getBossState(DATA_JARAXXUS) == EncounterStates::Performed && (script->getBossState(DATA_FACTION_CRUSADERS) != EncounterStates::Performed))
             menu.addItem(GOSSIP_ICON_CHAT, MENUID_FACTION_CHAMPIONS, 3);
-        
-        
+
         if (script->getBossState(DATA_FACTION_CRUSADERS) == EncounterStates::Performed && (script->getBossState(DATA_TWIN_VALKIRIES) != EncounterStates::Performed))
             menu.addItem(GOSSIP_ICON_CHAT, MENUID_VALKYR, 4);
-        
+
         if (script->getBossState(DATA_TWIN_VALKIRIES) == EncounterStates::Performed && (script->getBossState(DATA_LICH_KING) != EncounterStates::Performed))
             menu.addItem(GOSSIP_ICON_CHAT, MENUID_LK, 5);
     }

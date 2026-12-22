@@ -2580,7 +2580,6 @@ void Spell::SpellEffectCreateItem(uint8_t effectIndex)
     if (difference > basecount)
     {
         count = basecount + difference;
-
     }
     else
     {
@@ -2658,7 +2657,6 @@ void Spell::SpellEffectCreateItem(uint8_t effectIndex)
             //Transmutation Master
             if (m_spellInfo->getCategory() == 310)
             {
-
                 //rate for primal might is lower than for anything else
                 if (m_spellInfo->getId() == 29688)
                 {
@@ -5614,7 +5612,6 @@ void Spell::SpellEffectSkinPlayerCorpse(uint8_t /*effectIndex*/)
 
         // and.. force him to the graveyard and repop him.
         m_playerTarget->repopRequest();
-
     }
     else if (corpse)
     {

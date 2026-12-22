@@ -1281,7 +1281,6 @@ void WorldSession::handleAutoEquipItemOpcode(WorldPacket& recvPacket)
                 return;
             }
         }
-
     }
 
     if (eitem != nullptr)
@@ -2659,7 +2658,6 @@ void WorldSession::handleEquipmentSetUse(WorldPacket& data)
             {
                 result = 1;
             }
-
         }
         else
         {
@@ -2667,7 +2665,6 @@ void WorldSession::handleEquipmentSetUse(WorldPacket& data)
             if (!_player->getItemInterface()->SwapItems(INVALID_BACKPACK_SLOT, destSlot, SrcBagID, SrcSlotID))
                 result = 1;
         }
-
     }
 
     _player->sendEquipmentSetUseResultPacket(result);

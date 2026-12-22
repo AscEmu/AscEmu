@@ -45,11 +45,11 @@ void MySQLDataStore::finalize()
     _professionDiscoveryStore.clear();
 }
 
-static std::vector<std::string> ascemuTables = { "achievement_reward", "ai_threattospellid", "areatriggers", "auctionhouse", "battlemasters", "creature_ai_scripts", "creature_difficulty", "creature_formations", "creature_group_spawn", "creature_initial_equip", "creature_movement_override", "creature_properties", "creature_properties_movement", "creature_quest_finisher", "creature_quest_starter", "creature_script_waypoints", "creature_spawns", "creature_timed_emotes", "creature_waypoints", "currency_creature_onkill", "display_bounding_boxes", "event_scripts", "fishing", "gameevent_properties", "gameobject_properties", "gameobject_quest_finisher", "gameobject_quest_item_binding", "gameobject_quest_pickup_binding", "gameobject_quest_starter", "gameobject_spawns", "gameobject_spawns_extra", "gameobject_spawns_overrides", "gameobject_teleports", "gossip_menu", "gossip_menu_items", "gossip_menu_option", "graveyards", "guild_rewards", "guild_xp_for_level", "instance_encounters", "item_pages", "item_properties", "item_quest_association", "item_randomprop_groups", "item_randomsuffix_groups", "itemset_linked_itemsetbonus", "lfg_dungeon_rewards", "locales_achievement_reward", "locales_creature", "locales_gameobject", "locales_gossip_menu_option", "locales_item", "locales_item_pages", "locales_npc_gossip_texts", "locales_npc_script_text", "locales_points_of_interest", "locales_quest", "locales_worldbroadcast", "locales_worldmap_info", "locales_worldstring_table", "loot_creatures", "loot_fishing", "loot_gameobjects", "loot_items", "loot_pickpocketing", "loot_skinning", "npc_gossip_properties", "npc_gossip_texts", "npc_script_text", "npc_spellclick_spells", "pet_level_abilities", "petdefaultspells", "player_classlevelstats", "player_levelstats", "player_xp_for_level", "playercreateinfo", "playercreateinfo_bars", "playercreateinfo_items", "playercreateinfo_skills", "playercreateinfo_spell_cast", "playercreateinfo_spell_learn", "points_of_interest", "professiondiscoveries", "quest_poi", "quest_poi_points", "quest_properties", "recall", "reputation_creature_onkill", "reputation_faction_onkill", "reputation_instance_onkill", "spawn_group_id", "spell_area", "spell_coefficient_override", "spell_custom_override", "spell_disable", "spell_disable_trainers", "spell_effects_override", "spell_ranks", "spell_required", "spell_teleport_coords", "spelloverride", "spelltargetconstraints", "totemdisplayids", "trainer_properties", "trainer_properties_spellset", "transport_data", "vehicle_accessories", "vehicle_seat_addon", "vendor_restrictions", "vendors", "weather", "wordfilter_character_names", "wordfilter_chat", "world_db_version", "worldbroadcast", "worldmap_info", "worldstate_templates", "worldstring_tables", "zoneguards" };
+static std::vector<std::string> ascemuTables = {"achievement_reward", "ai_threattospellid", "areatriggers", "auctionhouse", "battlemasters", "creature_ai_scripts", "creature_difficulty", "creature_formations", "creature_group_spawn", "creature_initial_equip", "creature_movement_override", "creature_properties", "creature_properties_movement", "creature_quest_finisher", "creature_quest_starter", "creature_script_waypoints", "creature_spawns", "creature_timed_emotes", "creature_waypoints", "currency_creature_onkill", "display_bounding_boxes", "event_scripts", "fishing", "gameevent_properties", "gameobject_properties", "gameobject_quest_finisher", "gameobject_quest_item_binding", "gameobject_quest_pickup_binding", "gameobject_quest_starter", "gameobject_spawns", "gameobject_spawns_extra", "gameobject_spawns_overrides", "gameobject_teleports", "gossip_menu", "gossip_menu_items", "gossip_menu_option", "graveyards", "guild_rewards", "guild_xp_for_level", "instance_encounters", "item_pages", "item_properties", "item_quest_association", "item_randomprop_groups", "item_randomsuffix_groups", "itemset_linked_itemsetbonus", "lfg_dungeon_rewards", "locales_achievement_reward", "locales_creature", "locales_gameobject", "locales_gossip_menu_option", "locales_item", "locales_item_pages", "locales_npc_gossip_texts", "locales_npc_script_text", "locales_points_of_interest", "locales_quest", "locales_worldbroadcast", "locales_worldmap_info", "locales_worldstring_table", "loot_creatures", "loot_fishing", "loot_gameobjects", "loot_items", "loot_pickpocketing", "loot_skinning", "npc_gossip_properties", "npc_gossip_texts", "npc_script_text", "npc_spellclick_spells", "pet_level_abilities", "petdefaultspells", "player_classlevelstats", "player_levelstats", "player_xp_for_level", "playercreateinfo", "playercreateinfo_bars", "playercreateinfo_items", "playercreateinfo_skills", "playercreateinfo_spell_cast", "playercreateinfo_spell_learn", "points_of_interest", "professiondiscoveries", "quest_poi", "quest_poi_points", "quest_properties", "recall", "reputation_creature_onkill", "reputation_faction_onkill", "reputation_instance_onkill", "spawn_group_id", "spell_area", "spell_coefficient_override", "spell_custom_override", "spell_disable", "spell_disable_trainers", "spell_effects_override", "spell_ranks", "spell_required", "spell_teleport_coords", "spelloverride", "spelltargetconstraints", "totemdisplayids", "trainer_properties", "trainer_properties_spellset", "transport_data", "vehicle_accessories", "vehicle_seat_addon", "vendor_restrictions", "vendors", "weather", "wordfilter_character_names", "wordfilter_chat", "world_db_version", "worldbroadcast", "worldmap_info", "worldstate_templates", "worldstring_tables", "zoneguards"};
 
 void MySQLDataStore::loadAdditionalTableConfig()
 {
-    // add all defined ascemu tables to addition table loading
+    // add all defined AscEmu tables to addition table loading
     for (const auto& ascTables : ascemuTables)
     {
         MySQLAdditionalTable myTable;
@@ -2865,7 +2865,6 @@ void MySQLDataStore::loadItemSetLinkedSetBonusTable()
         itemSetLinkedItemSetBonus.itemset_bonus  = fields[1].asUint32();
 
         ++linked_set_bonus_count;
-
     } while (linked_set_bonus_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `itemset_linked_itemsetbonus` table in {} ms!", linked_set_bonus_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -2930,7 +2929,6 @@ void MySQLDataStore::loadCreatureInitialEquipmentTable()
             sLogger.debugDbTables("MySQLDataLoads : Table `creature_initial_equip` has unknown itemslot_3 {} for creature {}.", itemId, entry);
 
         ++initial_equipment_count;
-
     } while (initial_equipment_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `creature_initial_equip` table in {} ms!", initial_equipment_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -2991,7 +2989,6 @@ void MySQLDataStore::loadPlayerCreateInfoTable()
 
 void MySQLDataStore::loadPlayerCreateInfoBars()
 {
-
     //                                                                 0     1      2        3      4     5
     auto player_create_info_bars_result = WorldDatabase.query("SELECT race, class, button, action, type, misc FROM playercreateinfo_bars base "
         "WHERE expansion=(SELECT MAX(expansion) FROM playercreateinfo_bars buildspecific WHERE base.race = buildspecific.race AND base.class = buildspecific.class AND (expansion BETWEEN %u AND %u OR expansion = %u))", WoW::getConfigFirstExpansion(), WoW::getConfigLastInheritedExpansion(), WoW::getConfigExpansion());
@@ -3071,7 +3068,6 @@ void MySQLDataStore::loadPlayerCreateInfoItems()
 
             ++player_create_info_items_count;
         }
-
     } while (player_create_info_items_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `playercreateinfo_items` table in {} ms!", player_create_info_items_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -3136,7 +3132,6 @@ void MySQLDataStore::loadPlayerCreateInfoSkills()
                 }
             }
         }
-
     } while (player_create_info_skills_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `playercreateinfo_skills` table in {} ms!", player_create_info_skills_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -3396,7 +3391,6 @@ void MySQLDataStore::loadPlayerCreateInfoClassLevelstats()
             _playerClassLevelStatsStore[_class].insert(std::make_pair(level, lvl));
 
             ++player_classlevelstats_count;
-
         } while (player_classlevelstats_result->nextRow());
 
         sLogger.info("MySQLDataLoads : Loaded {} rows from `player_classlevelstats` table in {} ms!", player_classlevelstats_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -3512,7 +3506,6 @@ void MySQLDataStore::loadPlayerXpToLevelTable()
         _playerXPperLevelStore[current_level] = current_xp;
 
         ++player_xp_to_level_count;
-
     } while (player_xp_to_level_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `player_xp_for_level` table in {} ms!", player_xp_to_level_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -3561,7 +3554,6 @@ void MySQLDataStore::loadSpellOverrideTable()
                 }
 
                 list->push_back(spell);
-
             } while (spellid_for_overrideid_result->nextRow());
         }
 
@@ -3569,7 +3561,6 @@ void MySQLDataStore::loadSpellOverrideTable()
         {
             _spellOverrideIdStore.emplace(distinct_override_id, std::move(list));
         }
-
     } while (spelloverride_result->nextRow());
 
     sLogger.info("MySQLDataLoads : {} spell overrides loaded.", static_cast<uint32_t>(_spellOverrideIdStore.size()));
@@ -3606,7 +3597,6 @@ void MySQLDataStore::loadNpcGossipTextIdTable()
         _npcGossipTextIdStore[entry] = text;
 
         ++npc_gossip_properties_count;
-
     } while (npc_gossip_properties_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `npc_gossip_properties` table in {} ms!", npc_gossip_properties_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -3651,7 +3641,6 @@ void MySQLDataStore::loadPetLevelAbilitiesTable()
         petAbilities.spirit = fields[7].asUint32();
 
         ++pet_level_abilities_count;
-
     } while (pet_level_abilities_result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `pet_level_abilities` table in {} ms!", pet_level_abilities_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4175,7 +4164,6 @@ void MySQLDataStore::loadLocalesItem()
         localItem.description = strdup(fields[3].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_item` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4248,7 +4236,6 @@ void MySQLDataStore::loadLocalesItemPages()
         localesItemPages.text = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_item_pages` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4299,7 +4286,6 @@ void MySQLDataStore::loadLocalesNpcScriptText()
         localNpcScriptText.text = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_npc_script_text` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4355,7 +4341,6 @@ void MySQLDataStore::loadLocalesNpcText()
         }
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_npc_gossip_texts` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4406,7 +4391,6 @@ void MySQLDataStore::loadLocalesPointsOfInterest()
         localPointsOfInterest.iconName = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_points_of_interest` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4466,7 +4450,6 @@ void MySQLDataStore::loadLocalesQuest()
         localQuest.objectiveText[3] = strdup(fields[11].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_quest` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4517,7 +4500,6 @@ void MySQLDataStore::loadLocalesWorldbroadcast()
         localWorldbroadcast.text = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_worldbroadcast` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4568,7 +4550,6 @@ void MySQLDataStore::loadLocalesWorldmapInfo()
         localWorldmapInfo.text = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_worldmap_info` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -4619,7 +4600,6 @@ void MySQLDataStore::loadLocalesWorldStringTable()
         localWorldStringTable.text = strdup(fields[2].asCString());
 
         ++load_count;
-
     } while (result->nextRow());
 
     sLogger.info("MySQLDataLoads : Loaded {} rows from `locales_worldstring_table` table in {} ms!", load_count, static_cast<uint32_t>(Util::GetTimeDifferenceToNow(startTime)));
@@ -5386,7 +5366,7 @@ void MySQLDataStore::loadCreatureSplineChains()
         uint16_t chainId = fieldsWP[1].asUint16();
         uint8_t splineId = fieldsWP[2].asUint8(), wpId = fieldsWP[3].asUint8();
         float posX = fieldsWP[4].asFloat(), posY = fieldsWP[5].asFloat(), posZ = fieldsWP[6].asFloat();
-        auto it = _splineChainsStore.find({ entry,chainId });
+        auto it = _splineChainsStore.find({entry, chainId});
         if (it == _splineChainsStore.end())
         {
             sLogger.warning("Creature #{} has waypoint data for spline chain {}. No such chain exists - entry skipped.", entry, chainId);

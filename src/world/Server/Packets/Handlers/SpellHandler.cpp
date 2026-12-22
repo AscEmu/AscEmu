@@ -235,7 +235,6 @@ void WorldSession::handleCastSpellOpcode(WorldPacket& recvPacket)
 
         if (srlPacket.hasMovementData)
         {
-
             recvPacket.setOpcode(recvPacket.read<uint16_t>()); // MSG_MOVE_STOP
             handleMovementOpcodes(recvPacket);
         }

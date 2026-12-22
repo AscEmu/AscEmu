@@ -211,7 +211,6 @@ void WorldSession::handlePetAction(WorldPacket& recvPacket)
                     summonedPet->getAIInterface()->enterEvadeMode();
 
                 summonedPet->getAIInterface()->setReactState(ReactStates(srlPacket.buttonData.parts.spellId));
-
             }
             break;
             default:

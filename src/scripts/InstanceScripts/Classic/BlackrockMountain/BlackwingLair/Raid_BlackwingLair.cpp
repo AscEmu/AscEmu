@@ -22,6 +22,7 @@ class VaelastraszAI : public CreatureAIScript
 {
 public:
     static CreatureAIScript* Create(Creature* c) { return new VaelastraszAI(c); }
+
     explicit VaelastraszAI(Creature* pCreature) : CreatureAIScript(pCreature)
     {
         getCreature()->setHealth((uint32_t)(getCreature()->getMaxHealth() * 0.3f));

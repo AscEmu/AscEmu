@@ -26,11 +26,13 @@ void AuraEffectModifier::setEffectDamage(int32_t value)
     mDamage = value;
     mRealDamage = static_cast<float_t>(value);
 }
+
 void AuraEffectModifier::setEffectDamage(float_t value)
 {
     mRealDamage = value;
     mDamage = static_cast<int32_t>(std::ceil(value));
 }
+
 int32_t AuraEffectModifier::getEffectDamage() const { return mDamage; }
 float_t AuraEffectModifier::getEffectFloatDamage() const { return mRealDamage; }
 

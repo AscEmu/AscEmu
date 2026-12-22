@@ -12,7 +12,6 @@ namespace AscEmu::Packets
     class SmsgFishEscaped : public ManagedPacket
     {
     public:
-
         SmsgFishEscaped() :
             ManagedPacket(SMSG_FISH_ESCAPED, 0)
         {

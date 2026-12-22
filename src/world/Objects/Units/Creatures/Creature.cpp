@@ -736,13 +736,13 @@ void Creature::updateMovementFlags()
     if (!IsInWorld())
         return;
 
-    // Set the movement flags if the creature is in that mode. (Only fly if actually in air, only swim if in water, etc)
+    // Set the movement flags if the creature is in that mode. (Only fly if actually in air, only swim if in water, etc.)
     const float ground = getFloorZ();
 
-    bool isInAir;
-
     // the hover height is 0 before 3.x
-    isInAir = (G3D::fuzzyGt(GetPositionZ(), ground + (canHover() ? getHoverHeight() : 0.0f) + GROUND_HEIGHT_TOLERANCE) || G3D::fuzzyLt(GetPositionZ(), ground - GROUND_HEIGHT_TOLERANCE)); // Can be underground too, prevent the falling
+    bool isInAir = (G3D::fuzzyGt(GetPositionZ(),
+                                 ground + (canHover() ? getHoverHeight() : 0.0f) + GROUND_HEIGHT_TOLERANCE) ||
+        G3D::fuzzyLt(GetPositionZ(), ground - GROUND_HEIGHT_TOLERANCE)); // Can be underground too, prevent the falling
 
     if (isInAir && !IsFalling())
     {
@@ -839,10 +839,10 @@ void Creature::Update(unsigned long time_passed)
     switch (m_deathState)
     {
         case CORPSE:
-        {
-            if (m_corpseRemoveTime <= now)
-                OnRemoveCorpse();
-        } break;
+            {
+                if (m_corpseRemoveTime <= now)
+                    OnRemoveCorpse();
+            } break;
         default:
             break;
     }
@@ -2121,7 +2121,7 @@ bool Creature::LoadFromDB(MySQLStructure::CreatureSpawn* spawn, WorldMap* map, b
     m_baseRangedDamage[1] = getMaxRangedDamage();
     BaseAttackType = creature_properties->attackSchool;
 
-    setModCastSpeed(1.0f);   // better set this one
+    setModCastSpeed(1.0f); // better set this one
 
     // Bytes 0
     setBytes0(spawn->bytes0);
@@ -2302,7 +2302,7 @@ int32_t Creature::GetDamageDoneMod(uint8_t school) const
     if (school >= TOTAL_SPELL_SCHOOLS)
         return 0;
 
-    return ModDamageDone[ school ];
+    return ModDamageDone[school];
 }
 
 float Creature::GetDamageDonePctMod(uint8_t school) const
@@ -2310,7 +2310,7 @@ float Creature::GetDamageDonePctMod(uint8_t school) const
     if (school >= TOTAL_SPELL_SCHOOLS)
         return 0;
 
-    return ModDamageDonePct[ school ];
+    return ModDamageDonePct[school];
 }
 
 bool Creature::IsPickPocketed()
@@ -2329,7 +2329,7 @@ CreatureAIScript* Creature::GetScript()
 }
 
 bool Creature::HasLootForPlayer(Player* plr)
-{   
+{
     if (loot.isLooted()) // nothing to loot or everything looted.
         return false;
 
@@ -2369,13 +2369,13 @@ bool Creature::HasLootForPlayer(Player* plr)
 uint16_t Creature::GetRequiredLootSkill()
 {
     if (GetCreatureProperties()->typeFlags & CREATURE_FLAG1_HERBLOOT)
-        return SKILL_HERBALISM;     // herbalism
+        return SKILL_HERBALISM; // herbalism
     else if (GetCreatureProperties()->typeFlags & CREATURE_FLAG1_MININGLOOT)
-        return SKILL_MINING;        // mining
+        return SKILL_MINING; // mining
     else if (GetCreatureProperties()->typeFlags & CREATURE_FLAG1_ENGINEERLOOT)
         return SKILL_ENGINEERING;
     else
-        return SKILL_SKINNING;      // skinning
+        return SKILL_SKINNING; // skinning
 }
 
 bool Creature::HasItems()
@@ -2387,22 +2387,22 @@ int32_t Creature::GetSlotByItemId(uint32_t itemid)
 {
     uint32_t slot = 0;
     for (std::vector<CreatureItem>::iterator itr = m_SellItems->begin(); itr != m_SellItems->end(); ++itr)
-        {
-            if (itr->itemid == itemid)
-                return slot;
-            else
-                ++slot;
-        }
+    {
+        if (itr->itemid == itemid)
+            return slot;
+        else
+            ++slot;
+    }
     return -1;
 }
 
 uint32_t Creature::GetItemAmountByItemId(uint32_t itemid)
 {
     for (std::vector<CreatureItem>::iterator itr = m_SellItems->begin(); itr != m_SellItems->end(); ++itr)
-        {
-            if (itr->itemid == itemid)
-                return ((itr->amount < 1) ? 1 : itr->amount);
-        }
+    {
+        if (itr->itemid == itemid)
+            return ((itr->amount < 1) ? 1 : itr->amount);
+    }
     return 0;
 }
 
@@ -2414,13 +2414,14 @@ void Creature::GetSellItemBySlot(uint32_t slot, CreatureItem& ci)
 void Creature::GetSellItemByItemId(uint32_t itemid, CreatureItem& ci)
 {
     for (std::vector<CreatureItem>::iterator itr = m_SellItems->begin(); itr != m_SellItems->end(); ++itr)
+    {
+        if (itr->itemid == itemid)
         {
-            if (itr->itemid == itemid)
-            {
-                ci = (*itr);
-                return;
-            }
+            ci = (*itr);
+            return;
         }
+    }
+
     ci.amount = 0;
     ci.max_amount = 0;
     ci.available_amount = 0;
@@ -2433,7 +2434,7 @@ WDB::Structures::ItemExtendedCostEntry const* Creature::GetItemExtendedCostByIte
     for (auto itr = m_SellItems->begin(); itr != m_SellItems->end(); ++itr)
     {
         if (itr->itemid == itemid)
-          return itr->extended_cost;
+            return itr->extended_cost;
     }
     return nullptr;
 }

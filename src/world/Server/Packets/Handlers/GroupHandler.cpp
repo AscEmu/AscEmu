@@ -467,7 +467,6 @@ void WorldSession::handleLootMethodOpcode(WorldPacket& recvPacket)
         group->SetLooter(_player, static_cast<uint8_t>(srlPacket.method), static_cast<uint16_t>(srlPacket.threshold));
     else
         group->SetLooter(lootMasterPlayer, static_cast<uint8_t>(srlPacket.method), static_cast<uint16_t>(srlPacket.threshold));
-
 }
 
 void WorldSession::handleSetPlayerIconOpcode(WorldPacket& recvPacket)

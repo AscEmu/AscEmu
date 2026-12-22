@@ -142,7 +142,6 @@ void Spell::FillSpecifiedTargetsInArea(uint32_t i, float srcx, float srcy, float
                     else
                         SafeAddTarget(tmpMap, itr->getGuid());
                 }
-
             }
             else //cast from GO
             {
@@ -165,6 +164,7 @@ void Spell::FillSpecifiedTargetsInArea(uint32_t i, float srcx, float srcy, float
         }
     }
 }
+
 void Spell::FillAllTargetsInArea(LocationVector & location, uint32_t ind)
 {
     FillAllTargetsInArea(ind, location.x, location.y, location.z, getEffectRadius(static_cast<uint8_t>(ind)));
@@ -976,7 +976,6 @@ void Spell::castMeOld()
         // special case battleground additional actions
         if (p_caster->getBattleground())
         {
-
             // warsong gulch & eye of the storm flag pickup check
             // also includes check for trying to cast stealth/etc while you have the flag
             switch (getSpellInfo()->getId())
@@ -1167,13 +1166,12 @@ void Spell::AddTime(uint32_t type)
             m_Delayed = true;
             if (m_timer > 0)
                 sendChannelUpdate(m_timer);
-
         }
     }
 }
 
 //\todo: Not called, should be send after targetting
-void Spell::SendLogExecute(uint32_t spellDamage, uint64_t & targetGuid)
+void Spell::SendLogExecute(uint32_t spellDamage, uint64_t& targetGuid)
 {
     SmsgSpellLogExecute sendPacket(getSpellInfo()->getId(), m_caster->GetNewGUID(), 1, getSpellInfo()->getSpellVisual(0), 1,
         m_caster->getGuid() != targetGuid, targetGuid, spellDamage);

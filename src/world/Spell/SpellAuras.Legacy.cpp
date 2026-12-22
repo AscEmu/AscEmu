@@ -2752,7 +2752,6 @@ void Aura::SpellAuraModResistancePCT(AuraEffectModifier* aurEff, bool apply)
                     p_target->m_resistanceModPctNeg[x] -= amt;
                 }
                 p_target->calcResistance(x);
-
             }
             else if (m_target->isCreature())
             {
@@ -4120,6 +4119,7 @@ void Aura::SpellAuraLimitSpeed(AuraEffectModifier* aurEff, bool apply)
     m_target->m_maxSpeed += (float)amount;
     m_target->updateSpeed();
 }
+
 void Aura::SpellAuraIncreaseTimeBetweenAttacksPCT(AuraEffectModifier* aurEff, bool apply)
 {
     int32_t val = (apply) ? aurEff->getEffectDamage() : -aurEff->getEffectDamage();

@@ -143,7 +143,6 @@ namespace AscEmu::Packets
                 {
                     if (m_protocol.expansion > WoW::Expansion::_WotLK)
                         packet << valueA;
-
                 } break;
 
                 case EncounterFrameUpdateObjective:

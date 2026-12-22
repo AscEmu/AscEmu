@@ -781,5 +781,4 @@ namespace MySQLStructure
     //social_friends
     //social_ignores
     //tutorials
-
 }

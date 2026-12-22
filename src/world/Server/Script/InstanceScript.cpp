@@ -103,6 +103,7 @@ void InstanceScript::setupObjectData(ObjectData const* data, ObjectInfoMap& obje
         ++data;
     }
 }
+
 void InstanceScript::addObject(Object* obj)
 {
     WoWGuid guid = obj->getGuid();
@@ -222,6 +223,7 @@ bool InstanceScript::setBossState(uint32_t id, EncounterStates state)
     }
     return false;
 }
+
 std::vector<BossInfo> InstanceScript::getBosses() { return bosses; }
 
 EncounterStates InstanceScript::getBossState(uint32_t id) const { return id < bosses.size() ? bosses[id].state : InvalidState; }
@@ -573,7 +575,6 @@ InstanceScript::CreatureSet InstanceScript::getCreatureSetForEntry(uint32_t entr
     {
         if (creature != nullptr)
         {
-
             if (creature->getEntry() == entry)
             {
                 creatureSet.insert(creature);

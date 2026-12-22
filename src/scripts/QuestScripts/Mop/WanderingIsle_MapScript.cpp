@@ -36,13 +36,13 @@ struct AcademyClassPhase
 
 const AcademyClassPhase academyClassPhases[7] =
 {
-    { WARRIOR, 592, 30038 },
-    { MAGE, 593, 30033 },
-    { HUNTER, 594, 30034 },
-    { PRIEST, 595, 30035 },
-    { ROGUE, 596, 30036 },
-    { SHAMAN, 597, 30037 },
-    { MONK, 598, 30027 }
+    {WARRIOR, 592, 30038},
+    {MAGE, 593, 30033},
+    {HUNTER, 594, 30034},
+    {PRIEST, 595, 30035},
+    {ROGUE, 596, 30036},
+    {SHAMAN, 597, 30037},
+    {MONK, 598, 30027}
 };
 
 const uint32_t AREA_SHANG_XI_ACADEMY = 5834;

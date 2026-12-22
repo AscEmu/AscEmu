@@ -785,7 +785,6 @@ void WorldSession::handleCharterTurnInCharter(WorldPacket& recvPacket)
             _player->m_charters[charter->getCharterType()] = nullptr;
             charter->destroy();
         }
-        
     }
 
     Guild::sendTurnInPetitionResult(this, PETITION_ERROR_OK);

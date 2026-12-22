@@ -129,6 +129,7 @@ void ObjectMgr::finalize()
     m_eventScriptMaps.clear();
     m_spellEffectMaps.clear();
 }
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // Arena Team
 void ObjectMgr::loadArenaTeams()
@@ -147,7 +148,6 @@ void ObjectMgr::loadArenaTeams()
             m_arenaTeamMap[arenaItr->second->m_type].emplace(arenaItr->second->m_id, arenaItr->second.get());
             if (arenaItr->second->m_id > static_cast<uint32_t>(m_hiArenaTeamId.load()))
                 m_hiArenaTeamId = static_cast<uint32_t>(arenaItr->second->m_id);
-
         } while (result->nextRow());
     }
 
@@ -325,7 +325,6 @@ void ObjectMgr::loadCharters()
 
             if (itr->second->getId() > static_cast<int64_t>(m_hiCharterId.load()))
                 m_hiCharterId = itr->second->getId();
-
         } while (result->nextRow());
     }
     sLogger.info("ObjectMgr : {} charters loaded.", static_cast<uint32_t>(m_charters[0].size()));
@@ -416,7 +415,6 @@ void ObjectMgr::loadCharacters()
             m_cachedCharacterInfo.try_emplace(fields[0].asUint32(), Util::LazyInstanceCreator([fields] {
                 return std::make_unique<CachedCharacterInfo>(fields);
             }));
-
         } while (result->nextRow());
     }
 
@@ -798,7 +796,6 @@ void ObjectMgr::loadAchievementRewards()
 
         m_achievementRewards.emplace(entry, reward);
         ++count;
-
     } while (result->nextRow());
 
     sLogger.info("ObjectMgr : Loaded {} achievement rewards", count);

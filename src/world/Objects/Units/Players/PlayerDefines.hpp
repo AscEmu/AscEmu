@@ -1118,10 +1118,10 @@ inline constexpr size_t MAX_GLYPHS_COUNT = 9;
 
     switch (expansion)
     {
-    case WoW::Expansion::_Cata:
-        return 9;
-    default:
-        return 6;
+        case WoW::Expansion::_Cata:
+            return 9;
+        default:
+            return 6;
     }
 }
 
@@ -1197,7 +1197,7 @@ private:
     uint32_t mTalentPoints = 0;
     std::map<uint32_t, uint8_t> mTalents;
 
-    std::array<uint16_t, MAX_GLYPHS_COUNT> mGlyphs = {0};
+    std::array<uint16_t, MAX_GLYPHS_COUNT> mGlyphs = {};
 
     std::array<ActionButton, PLAYER_ACTION_BUTTON_COUNT> mActions = {ActionButton()};
 
@@ -1254,7 +1254,7 @@ struct BGScore
     uint32_t BonusHonor = 0;
     uint32_t DamageDone = 0;
     uint32_t HealingDone = 0;
-    uint32_t MiscData[5] = {0};
+    uint32_t MiscData[5] = {};
 };
 
 [[nodiscard]] constexpr uint16_t getMaxPlayerSkill(WoW::Expansion expansion) noexcept

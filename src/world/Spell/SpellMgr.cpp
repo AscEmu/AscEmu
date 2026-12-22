@@ -1314,6 +1314,7 @@ static float_t applyCoefficientLevel20Penalty(float_t coeff, SpellInfo const* sp
 
 static constexpr uint8_t COEFF_ADD_ONLY_THIS_RANK = 0x1;
 static constexpr uint8_t COEFF_DISABLE_LEVEL_20_PENALTY = 0x2;
+
 void SpellMgr::loadSpellCoefficientOverride()
 {
     //                                            0          1             2               3           4

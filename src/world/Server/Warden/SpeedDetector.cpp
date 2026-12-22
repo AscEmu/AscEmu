@@ -90,8 +90,8 @@ void SpeedCheatDetector::AddSample(float x, float y, int stamp, float player_spe
         }
         else if (cheat_threat > 0)
             cheat_threat--;
-
     }
+
     last_stamp = stamp;
     last_x = x;
     last_y = y;
@@ -125,4 +125,5 @@ void SpeedCheatDetector::addSample(LocationVector v, int timestamp, float speed)
 {
     AddSample(v.x, v.y, timestamp, speed);
 }
+
 // MIT End

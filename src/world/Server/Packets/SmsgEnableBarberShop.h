@@ -12,7 +12,6 @@ namespace AscEmu::Packets
     class SmsgEnableBarberShop : public ManagedPacket
     {
     public:
-
         SmsgEnableBarberShop() :
             ManagedPacket(SMSG_ENABLE_BARBER_SHOP, 0)
         {

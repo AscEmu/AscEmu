@@ -968,7 +968,6 @@ void Aura::spellAuraEffectPeriodicDamage(AuraEffectModifier* aurEff, bool apply)
                     delete spell;
                     spell = nullptr;
                 }
-
             }
             // Warrior deep wounds
             case 12162:

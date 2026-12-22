@@ -34,6 +34,7 @@ class ArmyOfTheDeadGhoulAI : public CreatureAIScript
 {
 public:
     static CreatureAIScript* Create(Creature* c) { return new ArmyOfTheDeadGhoulAI(c); }
+
     explicit ArmyOfTheDeadGhoulAI(Creature* pCreature) : CreatureAIScript(pCreature)
     {
         getCreature()->setControlled(true, UNIT_STATE_ROOTED);

@@ -5168,6 +5168,7 @@ uint32_t Spell::calculatePowerCost()
 
     return static_cast<uint32_t>(powerCost);
 }
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // Caster
 Object* Spell::getCaster() const

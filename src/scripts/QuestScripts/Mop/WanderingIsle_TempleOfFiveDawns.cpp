@@ -119,6 +119,7 @@ class UpliftDraftAI : public CreatureAIScript
 {
 public:
     static CreatureAIScript* Create(Creature* c) { return new UpliftDraftAI(c); }
+
     explicit UpliftDraftAI(Creature* pCreature) : CreatureAIScript(pCreature)
     {
         RegisterAIUpdateEvent(1000);
@@ -179,6 +180,7 @@ class MasterShangXiTempleAI : public WanderingIsleCreatureAI
 {
 public:
     static CreatureAIScript* Create(Creature* c) { return new MasterShangXiTempleAI(c); }
+
     explicit MasterShangXiTempleAI(Creature* pCreature) : WanderingIsleCreatureAI(pCreature)
     {
         RegisterAIUpdateEvent(1000);

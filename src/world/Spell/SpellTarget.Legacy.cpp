@@ -468,7 +468,6 @@ bool Spell::GenerateTargets(SpellCastTargets* t)
 
         if (!(TargetType & (SPELL_TARGET_AREA | SPELL_TARGET_AREA_SELF | SPELL_TARGET_AREA_CURTARGET | SPELL_TARGET_AREA_CONE)))
         {
-
             if (TargetType & SPELL_TARGET_ANY_OBJECT)
             {
                 if (u_caster->getTargetGuid())
@@ -592,7 +591,7 @@ bool Spell::GenerateTargets(SpellCastTargets* t)
             while (worldConfig.terrainCollision.isCollisionEnabled && !isInLOS);
             result = true;
         }
-        else if (TargetType & SPELL_TARGET_AREA)  //targetted aoe
+        else if (TargetType & SPELL_TARGET_AREA) //targetted aoe
         {
             //spells like blizzard, rain of fire
             if (u_caster->getChannelObjectGuid())
