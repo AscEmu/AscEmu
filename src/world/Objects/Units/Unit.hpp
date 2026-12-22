@@ -148,12 +148,12 @@ protected:
     Unit();
 
 public: //\todo Zyres: public fpr LuaEngine, sort out why
-    virtual ~Unit();
+    ~Unit() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
 
-    void Update(unsigned long time_passed); // hides function Object::Update
+    void Update(unsigned long time_passed) override;
 
     //virtual void onPreAttachToWorld() {}
     void onAttachToWorld() override;

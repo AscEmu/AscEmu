@@ -107,12 +107,12 @@ public:
     friend class WorldSession;
     friend class Pet;
 
-    Player(uint32_t guid);
-    ~Player();
+    explicit Player(uint32_t guid);
+    ~Player() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
-    void Update(unsigned long time_passed); // hides function Unit::Update
+    void Update(unsigned long time_passed) override;
     void onPreAttachToWorld() override;
     void onAttachToWorld() override;
 
@@ -495,7 +495,6 @@ public:
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Movement/Position
-public:
     void resendSpeed();
 
     bool isMoving() const;
@@ -627,7 +626,6 @@ public:
     void ejectFromInstance();
     bool exitInstance();
 
-private:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Basic
 public:
@@ -718,7 +716,7 @@ private:
     uint32_t m_bgTeam = 0;
 
     //\note: 0 = played on level, 1 = played total, 2 = played session
-    uint32_t m_playedTime[3] = { 0, 0, static_cast<uint32_t>(UNIXTIME) };
+    uint32_t m_playedTime[3] = {0, 0, static_cast<uint32_t>(UNIXTIME)};
     uint32_t m_onlineTime = static_cast<uint32_t>(UNIXTIME);
     uint32_t m_timeLogoff = 0;
 
@@ -764,7 +762,7 @@ private:
     UpdateManager m_updateMgr;
 
     bool m_enteringWorld = false;
-    uint32_t m_lastObjectUpdateFailedResend = 0;  // throttle for MoP resend create
+    uint32_t m_lastObjectUpdateFailedResend = 0; // throttle for MoP resend create
     uint32_t m_objectUpdateFailedResendCount = 0; // cap resends to avoid infinite loop when client rejects player create
 
 protected:
@@ -806,7 +804,6 @@ public:
 private:
     visibility::VisibleCache visible_;
 
-protected:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Stats
     // Initializes stats and unit/playerdata fields
@@ -893,8 +890,8 @@ public:
     bool hasSpellGlobalCooldown(SpellInfo const* spellInfo);
     // Do NOT add cooldownTime if you don't know what you're doing (it's required for spells with dynamic cooldown)
     void addSpellCooldown(SpellInfo const* spellInfo, Item const* itemCaster, Spell* castingSpell = nullptr, int32_t cooldownTime = 0);
-    void addGlobalCooldown(SpellInfo const* spellInfo, Spell* castingSpell, const bool sendPacket = false);
-    void sendSpellCooldownPacket(SpellInfo const* spellInfo, const uint32_t duration, const bool isGcd, uint32_t sharedCategory = 0);
+    void addGlobalCooldown(SpellInfo const* spellInfo, Spell* castingSpell, bool sendPacket = false);
+    void sendSpellCooldownPacket(SpellInfo const* spellInfo, uint32_t duration, bool isGcd, uint32_t sharedCategory = 0);
     void sendSpellCategoryCooldowns() const;
     void clearCooldownForSpell(uint32_t spellId);
     void clearGlobalCooldown();
@@ -971,6 +968,7 @@ private:
         bool castedByPet = false;
         bool temporary = false; // Temporary aura spells are removed from map when pet is unsummoned
     };
+
     std::unordered_map<uint32_t, PetAuraSpellData> m_petAuraSpells;
 
     bool m_canDualWield2H = false;
@@ -978,8 +976,8 @@ private:
     // Skills
     void _verifySkillValues(WDB::Structures::SkillLineEntry const* skillEntry, uint16_t* currentValue, uint16_t* maxValue, uint16_t* skillStep, bool* requireUpdate);
     void _verifySkillValues(WDB::Structures::SkillLineEntry const* skillEntry, uint16_t* currentValue, uint16_t* maxValue, uint16_t* skillStep);
-    void _updateSkillFieldOnValueChange(const PlayerSkillFieldPosition fieldPosition, uint16_t skillStep, uint16_t currentValue, uint16_t maxValue);
-    void _updateSkillBonusFields(const PlayerSkillFieldPosition fieldPosition, uint16_t tempBonus, uint16_t permBonus);
+    void _updateSkillFieldOnValueChange(PlayerSkillFieldPosition fieldPosition, uint16_t skillStep, uint16_t currentValue, uint16_t maxValue);
+    void _updateSkillBonusFields(PlayerSkillFieldPosition fieldPosition, uint16_t tempBonus, uint16_t permBonus);
     SkillMap m_skills;
 
     uint32_t armorProficiency = 0;
@@ -1026,7 +1024,7 @@ public:
     void saveTutorials();
 
 protected:
-    uint32_t m_tutorials[8] = {0};
+    uint32_t m_tutorials[8] = {};
     bool m_tutorialsDirty = true;
 
     /////////////////////////////////////////////////////////////////////////////////////////
@@ -1045,7 +1043,6 @@ public:
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Trade
-public:
     Player* getTradeTarget() const;
     TradeData* getTradeData() const;
     void cancelTrade(bool sendToSelfAlso, bool silently = false);
@@ -1065,7 +1062,7 @@ public:
     }
 
     void broadcastMessage(std::string_view message);
-    
+
     template <typename... Args>
     void sendAreaTriggerMessage(fmt::format_string<Args...> format, Args&&... args)
     {
@@ -1078,7 +1075,6 @@ public:
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Commands
-public:
     void disableSummoning(bool disable);
     bool isSummoningDisabled() const;
     void disableAppearing(bool disable);
@@ -1129,8 +1125,9 @@ private:
         uint32_t summonerId = 0;
         uint32_t mapId = 0;
         uint32_t instanceId = 0;
-        LocationVector position = { 0, 0, 0, 0 };
+        LocationVector position = {0, 0, 0, 0};
     };
+
     SummonData m_summonData;
 
     std::string afkReason;
@@ -1224,10 +1221,11 @@ public:
 private:
     struct CorpseData
     {
-        LocationVector location = {0,0,0,0};
+        LocationVector location = {0, 0, 0, 0};
         uint32_t mapId = 0;
         bool valid = false;
     };
+
     CorpseData m_corpseData;
 
     bool m_isCorpseCreationAllowed = true;
@@ -1237,7 +1235,7 @@ private:
     uint32_t m_resurrectMana = 0;
     uint32_t m_resurrectInstanceID = 0;
     uint32_t m_resurrectMapId = 0;
-    LocationVector m_resurrectPosition = { 0, 0, 0, 0 };
+    LocationVector m_resurrectPosition = {0, 0, 0, 0};
 
     uint64_t m_areaSpiritHealerGuid = 0;
 
@@ -1255,10 +1253,11 @@ public:
 private:
     struct BindData
     {
-        LocationVector location = { 0, 0, 0, 0 };
+        LocationVector location = {0, 0, 0, 0};
         uint32_t mapId = 0;
         uint32_t zoneId = 0;
     };
+
     BindData m_bindData;
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -1274,10 +1273,11 @@ public:
 private:
     struct BGEntryData
     {
-        LocationVector location = { 0, 0, 0, 0 };
+        LocationVector location = {0, 0, 0, 0};
         uint32_t mapId = 0;
         int32_t instanceId = 0;
     };
+
     BGEntryData m_bgEntryData;
 
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -1290,7 +1290,7 @@ public:
     void initialiseCharters();
 
 private:
-    std::array<Charter*, NUM_CHARTER_TYPES> m_charters = { nullptr };
+    std::array<Charter*, NUM_CHARTER_TYPES> m_charters = {nullptr};
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Guild
@@ -1627,7 +1627,6 @@ public:
     void deleteVoidStorageItem(uint8_t slot);
     bool swapVoidStorageItem(uint8_t oldSlot, uint8_t newSlot);
 
-    
     VoidStorageItem* getVoidStorageItem(uint64_t id, uint8_t& slot) const;
 
 private:
@@ -1638,7 +1637,6 @@ public:
 
     /////////////////////////////////////////////////////////////////////////////////////////
     // Taxi
-public:
     bool activateTaxiPathTo(std::vector<uint32_t> const& nodes, Creature* npc = nullptr, uint32_t spellid = 0);
     bool activateTaxiPathTo(uint32_t taxi_path_id, uint32_t spellid = 0);
     bool activateTaxiPathTo(uint32_t taxi_path_id, Creature* npc);
@@ -1684,7 +1682,7 @@ public:
     std::optional<int32_t> getFactionStanding(uint32_t faction) const;
     std::optional<int32_t> getBaseFactionStanding(uint32_t faction) const;
     void modFactionStanding(uint32_t faction, int32_t value);
-    
+
     Standing getFactionStandingRank(uint32_t faction) const;
 
     void applyForcedReaction(uint32_t faction_id, Standing rank, bool apply);
@@ -1698,7 +1696,7 @@ public:
     void onKillUnitReputation(Unit* unit, bool innerLoop);
     void onKillUnitCurrency(Unit* unit, bool innerLoop);
     void onTalkReputation(WDB::Structures::FactionEntry const* factionEntry);
-    
+
     void setFactionInactive(uint32_t faction, bool set);
     bool addNewFaction(WDB::Structures::FactionEntry const* factionEntry, int32_t standing, bool base);
     void onModStanding(WDB::Structures::FactionEntry const* factionEntry, FactionReputation* reputation);
@@ -1718,7 +1716,7 @@ public:
 private:
     ReputationMap m_reputation;
     int32_t m_pctReputationMod = 0;
-    std::array<FactionReputation*, PLAYER_REPUTATION_COUNT> m_reputationByListId = { nullptr };
+    std::array<FactionReputation*, PLAYER_REPUTATION_COUNT> m_reputationByListId = {nullptr};
 
     uint32_t m_championingFactionId = 0;
 
@@ -1955,7 +1953,7 @@ public:
     void resetTimeSync();
     void sendTimeSync();
     void handleTimeSyncResponse(uint32_t counter, uint32_t clientTicks);
-    // 9.x+: the client clock sent after its own create block, a time sync of its own
+    // 9.x+: the client clock sent after its own creation block, a time sync of its own
     void handleInitActiveMoverComplete(uint32_t clientTicks);
 
 private:
@@ -2007,7 +2005,7 @@ public:
     void eventTalentHearthOfWildChange(bool apply);
 
 protected:
-    int m_hearthOfWildPct = 0;        // druid hearth of wild talent used on shapeshifting. We either know what is last talent level or memo on learn
+    int m_hearthOfWildPct = 0; // druid hearth of wild talent used on shapeshifting. We either know what is last talent level or memo on learn
 
     std::list<LoginAura> m_loginAuras;
 
@@ -2070,7 +2068,6 @@ public:
 
     /////////////////////////////////////////////////////////////////////////////////////////
     // Attack stuff
-public:
     void eventAttackStart();
     void eventAttackStop();
 
@@ -2078,12 +2075,10 @@ public:
 
     /////////////////////////////////////////////////////////////////////////////////////////
     // Inrange / visibility bridge
-public:
     void onRemoveInRangeObject(Object* object) override;
 
     /////////////////////////////////////////////////////////////////////////////////////////
     // PVP Stuff
-public:
     float m_spellHasteRatingBonus = 1.0f;
     void updateAttackSpeed();
 
@@ -2094,7 +2089,7 @@ public:
     void updateChances();
     void updateStats();
     uint32_t getBlockDamageReduction();
-    void applyFeralAttackPower(bool apply, Item* item = NULL);
+    void applyFeralAttackPower(bool apply, Item* item = nullptr);
 
     float getSpellCritFromSpell() { return m_spellCritFromSpell; }
     float getHitFromSpell() { return m_hitFromSpell; }
@@ -2103,8 +2098,8 @@ public:
 
     uint32_t m_nextSave;
 
-    int m_lifeTapBonus = 0;             // warlock spell related
-    bool m_requiresNoAmmo = false;      // warlock spell related
+    int m_lifeTapBonus = 0; // warlock spell related
+    bool m_requiresNoAmmo = false; // warlock spell related
 
     // Misc
     void eventCannibalize(uint32_t amount);
@@ -2112,47 +2107,47 @@ public:
     uint32_t m_modBlockAbsorbValue = 0;
     uint32_t m_modBlockValueFromSpells = 0;
 
-    uint32_t m_flatResistanceModifierPos[TOTAL_SPELL_SCHOOLS] = { 0 };
-    uint32_t m_flatResistanceModifierNeg[TOTAL_SPELL_SCHOOLS] = { 0 };
-    uint32_t m_baseResistanceModPctPos[TOTAL_SPELL_SCHOOLS] = { 0 };
-    uint32_t m_baseResistanceModPctNeg[TOTAL_SPELL_SCHOOLS] = { 0 };
-    uint32_t m_resistanceModPctPos[TOTAL_SPELL_SCHOOLS] = { 0 };
-    uint32_t m_resistanceModPctNeg[TOTAL_SPELL_SCHOOLS] = { 0 };
-    float m_resistHit[2] = { 0 };                           // 0 = melee; 1= ranged;
-    int32_t m_resistHitSpell[TOTAL_SPELL_SCHOOLS] = { 0 };  // spell resist per school
+    uint32_t m_flatResistanceModifierPos[TOTAL_SPELL_SCHOOLS] = {};
+    uint32_t m_flatResistanceModifierNeg[TOTAL_SPELL_SCHOOLS] = {};
+    uint32_t m_baseResistanceModPctPos[TOTAL_SPELL_SCHOOLS] = {};
+    uint32_t m_baseResistanceModPctNeg[TOTAL_SPELL_SCHOOLS] = {};
+    uint32_t m_resistanceModPctPos[TOTAL_SPELL_SCHOOLS] = {};
+    uint32_t m_resistanceModPctNeg[TOTAL_SPELL_SCHOOLS] = {};
+    float m_resistHit[2] = {}; // 0 = melee; 1= ranged;
+    int32_t m_resistHitSpell[TOTAL_SPELL_SCHOOLS] = {}; // spell resist per school
     uint32_t m_modPhysCritDmgPct = 0;
-    uint32_t m_rootedCritChanceBonus = 0;                   // Class Script Override: Shatter
+    uint32_t m_rootedCritChanceBonus = 0; // Class Script Override: Shatter
     uint32_t m_increaseDmgSnaredSlowed = 0;
 
     // SPELL_AURA_MOD_MANA_REGEN_INTERRUPT
     uint32_t m_modInterrManaRegenPct = 0;
     // SPELL_AURA_REGEN_MANA_STAT_PCT
-    int32_t m_modManaRegenFromStat[STAT_COUNT] = { 0 };
+    int32_t m_modManaRegenFromStat[STAT_COUNT] = {};
     float m_RegenManaOnSpellResist = 0.0f;
-    uint32_t m_castedAmount[TOTAL_SPELL_SCHOOLS] = { 0 };   // Last casted spells amounts. Need for some spells. Like Ignite etc. DOesn't count HoTs and DoTs. Only directs
+    uint32_t m_castedAmount[TOTAL_SPELL_SCHOOLS] = {}; // Last cast spells amounts. Need for some spells. Like Ignite etc. Doesn't count HoTs and DoTs. Only directs
 
-    uint32_t m_flatStatModPos[5] = { 0 };
-    uint32_t m_flatStatModNeg[5] = { 0 };
-    uint32_t m_statModPctPos[5] = { 0 };
-    uint32_t m_statModPctNeg[5] = { 0 };
-    uint32_t m_totalStatModPctPos[5] = { 0 };
-    uint32_t m_totalStatModPctNeg[5] = { 0 };
-    int32_t m_increaseDamageByType[12] = { 0 };             // mod dmg by creature type
-    float m_increaseDamageByTypePct[12] = { 0 };
-    float m_increaseCricticalByTypePct[12] = { 0 };
+    uint32_t m_flatStatModPos[5] = {};
+    uint32_t m_flatStatModNeg[5] = {};
+    uint32_t m_statModPctPos[5] = {};
+    uint32_t m_statModPctNeg[5] = {};
+    uint32_t m_totalStatModPctPos[5] = {};
+    uint32_t m_totalStatModPctNeg[5] = {};
+    int32_t m_increaseDamageByType[12] = {}; // mod dmg by creature type
+    float m_increaseDamageByTypePct[12] = {};
+    float m_increaseCricticalByTypePct[12] = {};
     int32_t m_detectedRange = 0;
-    uint32_t m_retaineDrage = 0;                            // Warrior spell related
+    uint32_t m_retaineDrage = 0; // Warrior spell related
 
     void calcStat(uint8_t t);
     float calcRating(PlayerCombatRating t);
     void regenerateHealth(bool inCombat);
 
-    uint64_t m_misdirectionTarget = 0;                      // Hunter spell related
+    uint64_t m_misdirectionTarget = 0; // Hunter spell related
 
     uint64_t getMisdirectionTarget() { return m_misdirectionTarget; }
     void setMisdirectionTarget(uint64_t PlayerGUID) { m_misdirectionTarget = PlayerGUID; }
 
-    bool m_reincarnation = false;                           // Shaman spell related
+    bool m_reincarnation = false; // Shaman spell related
 
     std::map<uint32_t, WeaponModifier> m_damageDone;
     std::map<uint32_t, WeaponModifier> m_toCritChance;
@@ -2227,7 +2222,7 @@ public:
     //movement/position
     void _Relocate(uint32_t mapid, const LocationVector& v, bool sendpending, bool force_new_world, uint32_t instance_id);
 
-    std::map<uint32_t, std::set<uint32_t> > m_summonSpells;
+    std::map<uint32_t, std::set<uint32_t>> m_summonSpells;
     std::map<uint32_t, std::map<SpellInfo const*, uint16_t>*> m_petSpells;
 
     void addSummonSpell(uint32_t entry, uint32_t spellId);

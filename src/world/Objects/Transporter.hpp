@@ -17,11 +17,11 @@ namespace MySQLStructure
 class SERVER_DECL Transporter : public GameObject, public TransportBase
 {
     friend Transporter* ObjectFactory::createTransporter(uint32_t, uint32_t, const LocationVector&);
-    Transporter(uint64_t guid);
+    explicit Transporter(uint64_t guid);
 
 public:
     typedef std::set<Object*> PassengerSet;
-    ~Transporter();
+    ~Transporter() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
@@ -35,7 +35,7 @@ public:
     bool Create(uint32_t entry, uint32_t mapid, float x, float y, float z, float ang, uint8_t animprogress);
 
     // Update Transporter Position and Transport Passengers
-    void Update(unsigned long /*time_passed*/);
+    void Update(unsigned long /*time_passed*/) override;
     void delayedUpdate(unsigned long /*time_passed*/);
 
     void setLastUpdate(std::chrono::steady_clock::time_point tp) { lastUpdate_ = tp; }
@@ -54,7 +54,7 @@ public:
     // firing board/disembark script hooks a second time.
     void RestorePassengerAfterTeleport(Object* passenger, const LocationVector& transportOffset);
 
-    // Remove Passenger from Transporter ( could be an Creature or Gameobject or even a Player)
+    // Remove Passenger from Transporter ( could be a Creature or Gameobject or even a Player)
     void RemovePassenger(Object* passenger);
 
     PassengerSet const& GetPassengers() const { return _passengers; }
@@ -138,5 +138,5 @@ private:
     uint32_t positionUpdateDelay = 100;
     bool _delayedTeleport = false;
 
-    std::chrono::steady_clock::time_point lastUpdate_{ std::chrono::steady_clock::now() };
+    std::chrono::steady_clock::time_point lastUpdate_{std::chrono::steady_clock::now()};
 };

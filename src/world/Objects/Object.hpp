@@ -79,13 +79,13 @@ class SERVER_DECL Object : public EventableObject
 {
 public:
     Object() = default;
-    virtual ~Object();
+    ~Object() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions (mostly inherited by other classes)
 
     // updated by EventableObject
-    void Update(unsigned long /*time_passed*/) {}
+    virtual void Update(unsigned long /*time_passed*/) {}
 
     virtual void onPreAttachToWorld() {}
     virtual void onAttachToWorld();

@@ -48,8 +48,8 @@ class SERVER_DECL GameObject : public Object
 {
     // MIT Start
 public:
-    GameObject(uint64_t guid);
-    ~GameObject();
+    explicit GameObject(uint64_t guid);
+    ~GameObject() override;
 
     //virtual void onPreAttachToWorld() override;
     void onAttachToWorld() override;
@@ -83,6 +83,7 @@ public:
         m_noRespawn = true;
         m_spellId = id;
     }
+
     uint32_t getSpellId() const { return m_spellId; }
 
     GameObject* getLinkedTrap();
@@ -202,86 +203,86 @@ public:
     GameEvent* mEvent = nullptr;
 
     GameObjectProperties const* GetGameObjectProperties() const;
-        void SetGameObjectProperties(GameObjectProperties const* go_prop);
+    void SetGameObjectProperties(GameObjectProperties const* go_prop);
 
-        virtual bool IsLootable() { return false; }
+    virtual bool IsLootable() { return false; }
 
-        virtual void Use(uint64_t /*GUID*/) {}
-        void CastSpell(uint64_t TargetGUID, SpellInfo const* sp);
-        void CastSpell(uint64_t TargetGUID, uint32_t SpellID);
+    virtual void Use(uint64_t /*GUID*/) {}
+    void CastSpell(uint64_t TargetGUID, SpellInfo const* sp);
+    void CastSpell(uint64_t TargetGUID, uint32_t SpellID);
 
-        void Update(unsigned long time_passed);
+    void Update(unsigned long time_passed) override;
 
-        //void _EnvironmentalDamageUpdate();
-        // Serialization
-        void SaveToFile(std::stringstream & name);
+    //void _EnvironmentalDamageUpdate();
+    // Serialization
+    void SaveToFile(std::stringstream& name);
 
-        virtual void InitAI();
+    virtual void InitAI();
 
-        void CallScriptUpdate();
+    void CallScriptUpdate();
 
-        GameObjectAIScript* GetScript();
+    GameObjectAIScript* GetScript();
 
-        void onRemoveInRangeObject(Object* pObj) override;
+    void onRemoveInRangeObject(Object* pObj) override;
 
-        uint32_t GetGOReqSkill();
+    uint32_t GetGOReqSkill();
 
-        void SetOverrides(uint32_t go_overrides) { m_overrides = go_overrides; }
-        uint32_t GetOverrides() { return m_overrides; }
+    void SetOverrides(uint32_t go_overrides) { m_overrides = go_overrides; }
+    uint32_t GetOverrides() { return m_overrides; }
 
-        //\todo serverdie faction can be handled in update.
-        void SetFaction(uint32_t id)
-        {
-            setFactionTemplate(id);
-            setServersideFaction();
-        }
+    //\todo serverdie faction can be handled in update.
+    void SetFaction(uint32_t id)
+    {
+        setFactionTemplate(id);
+        setServersideFaction();
+    }
 
-    protected:
-        bool m_summonedGo = false;
-        bool m_deleted = false;
-        bool m_scriptCreated = false;
-        GameObjectProperties const* gameobject_properties = nullptr;
+protected:
+    bool m_summonedGo = false;
+    bool m_deleted = false;
+    bool m_scriptCreated = false;
+    GameObjectProperties const* gameobject_properties = nullptr;
 
-        GameObjectAIScript* myScript = nullptr;
-        uint32_t _fields[Version::kMaxGameObjectValues];
+    GameObjectAIScript* myScript = nullptr;
+    uint32_t _fields[Version::kMaxGameObjectValues];
 
-        uint32_t m_overrides = 0;             //See enum GAMEOBJECT_OVERRIDES!
+    uint32_t m_overrides = 0; //See enum GAMEOBJECT_OVERRIDES!
 
-    protected:
-        void setCreateBits(UpdateMask* updateMask, Player* target) const override;
+protected:
+    void setCreateBits(UpdateMask* updateMask, Player* target) const override;
 
     //MIT
-    public:
-        void sendGameobjectCustomAnim(uint32_t anim = 0);
-        virtual void onUse(Player* /*player*/);
+public:
+    void sendGameobjectCustomAnim(uint32_t anim = 0);
+    virtual void onUse(Player* /*player*/);
 
-    protected:
-        std::unique_ptr<GameObjectModel> createModel();
-        void updateModel();
+protected:
+    std::unique_ptr<GameObjectModel> createModel();
+    void updateModel();
 
-        virtual void _internalUpdateOnState(unsigned long timeDiff);
+    virtual void _internalUpdateOnState(unsigned long timeDiff);
 
-        uint32_t m_spellId = 0;
+    uint32_t m_spellId = 0;
 
-        uint32_t m_spawnId = 0;                 // temporary GameObjects have 0
-        time_t m_respawnTime = 0;               // seconds
-        uint32_t m_respawnDelayTime = 300;      // seconds
-        uint32_t m_despawnDelay = 0;            // milliseconds
-        uint32_t m_despawnRespawnTime = 0;      // milliseconds
-        LootState m_lootState = GO_NOT_READY;
-        uint64_t m_lootStateUnitGUID = 0;
-        bool m_noRespawn = false;
-        time_t m_cooldownTime = 0;              // milliseconds
-        GameObjectState m_prevGoState = GO_STATE_OPEN; // What state to set whenever resetting
+    uint32_t m_spawnId = 0; // temporary GameObjects have 0
+    time_t m_respawnTime = 0; // seconds
+    uint32_t m_respawnDelayTime = 300; // seconds
+    uint32_t m_despawnDelay = 0; // milliseconds
+    uint32_t m_despawnRespawnTime = 0; // milliseconds
+    LootState m_lootState = GO_NOT_READY;
+    uint64_t m_lootStateUnitGUID = 0;
+    bool m_noRespawn = false;
+    time_t m_cooldownTime = 0; // milliseconds
+    GameObjectState m_prevGoState = GO_STATE_OPEN; // Which state to set whenever resetting
 
-        int64_t m_packedRotation = 0;
-        QuaternionData m_localRotation;
-        GameObjectValue m_goValue;
+    int64_t m_packedRotation = 0;
+    QuaternionData m_localRotation;
+    GameObjectValue m_goValue;
 
-        uint64_t m_linkedTrap = 0;
+    uint64_t m_linkedTrap = 0;
 
-        std::set<uint64_t> m_unique_users;
-        uint32_t m_usetimes = 0;
+    std::set<uint64_t> m_unique_users;
+    uint32_t m_usetimes = 0;
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -289,8 +290,8 @@ public:
 class GameObject_Lootable : public GameObject
 {
 public:
-    GameObject_Lootable(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_Lootable() {}
+    explicit GameObject_Lootable(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_Lootable() override {}
 
     virtual bool HasLoot() = 0;
 
@@ -311,7 +312,7 @@ public:
     Loot loot;
 
 protected:
-    time_t m_restockTime = 0;                // seconds
+    time_t m_restockTime = 0; // seconds
 
     uint16_t m_LootMode = LOOT_MODE_DEFAULT; // bitmask, determines what loot will be lootable used for Hardmodes example Ulduar Bosses
     uint32_t m_lootGenerationTime = 0;
@@ -322,10 +323,10 @@ protected:
 class GameObject_Door : public GameObject
 {
 public:
-    GameObject_Door(uint64_t GUID);
-    ~GameObject_Door();
+    explicit GameObject_Door(uint64_t GUID);
+    ~GameObject_Door() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void onUse(Player* player) override;
 
@@ -338,8 +339,8 @@ protected:
 class GameObject_Button : public GameObject
 {
 public:
-    GameObject_Button(uint64_t GUID);
-    ~GameObject_Button();
+    explicit GameObject_Button(uint64_t GUID);
+    ~GameObject_Button() override;
 
     void InitAI();
 
@@ -357,10 +358,10 @@ private:
 class GameObject_QuestGiver : public GameObject
 {
 public:
-    GameObject_QuestGiver(uint64_t GUID);
-    ~GameObject_QuestGiver();
+    explicit GameObject_QuestGiver(uint64_t GUID);
+    ~GameObject_QuestGiver() override;
 
-    void InitAI();
+    void InitAI() override;
 
     bool HasQuests();
 
@@ -415,10 +416,10 @@ private:
 class GameObject_Chest : public GameObject_Lootable
 {
 public:
-    GameObject_Chest(uint64_t GUID);
-    ~GameObject_Chest();
+    explicit GameObject_Chest(uint64_t GUID);
+    ~GameObject_Chest() override;
 
-    void InitAI();
+    void InitAI() override;
 
     bool IsLootable() { return true; }
     bool HasLoot();
@@ -440,10 +441,10 @@ private:
 class GameObject_Trap : public GameObject
 {
 public:
-    GameObject_Trap(uint64_t GUID);
-    ~GameObject_Trap();
+    explicit GameObject_Trap(uint64_t GUID);
+    ~GameObject_Trap() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void onUse(Player* player) override;
 
@@ -459,11 +460,10 @@ private:
 class GameObject_Chair : public GameObject
 {
 public:
-    GameObject_Chair(uint64_t GUID) : GameObject(GUID){}
-    ~GameObject_Chair(){};
+    explicit GameObject_Chair(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_Chair() override {};
 
     void onUse(Player* player) override;
-
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -471,8 +471,8 @@ public:
 class GameObject_SpellFocus : public GameObject
 {
 public:
-    GameObject_SpellFocus(uint64_t GUID);
-    ~GameObject_SpellFocus();
+    explicit GameObject_SpellFocus(uint64_t GUID);
+    ~GameObject_SpellFocus() override;
 };
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -480,10 +480,10 @@ public:
 class GameObject_Goober : public GameObject
 {
 public:
-    GameObject_Goober(uint64_t GUID);
-    ~GameObject_Goober();
+    explicit GameObject_Goober(uint64_t GUID);
+    ~GameObject_Goober() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void onUse(Player* player) override;
 
@@ -499,8 +499,8 @@ private:
 class GameObject_Transport : public GameObject
 {
 public:
-    GameObject_Transport(uint64_t guid) : GameObject(guid) {}
-    ~GameObject_Transport() {}
+    explicit GameObject_Transport(uint64_t guid) : GameObject(guid) {}
+    ~GameObject_Transport() override {}
 
 protected:
     void _internalUpdateOnState(unsigned long timeDiff) override;
@@ -511,8 +511,8 @@ protected:
 class GameObject_Camera : public GameObject
 {
 public:
-    GameObject_Camera(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_Camera() {}
+    explicit GameObject_Camera(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_Camera() override {}
 
     void onUse(Player* player) override;
 };
@@ -522,8 +522,8 @@ public:
 class GameObject_FishingNode : public GameObject_Lootable
 {
 public:
-    GameObject_FishingNode(uint64_t GUID);
-    ~GameObject_FishingNode();
+    explicit GameObject_FishingNode(uint64_t GUID);
+    ~GameObject_FishingNode() override;
 
     void onUse(Player* player) override;
 
@@ -540,10 +540,10 @@ protected:
 class GameObject_Ritual : public GameObject
 {
 public:
-    GameObject_Ritual(uint64_t GUID);
-    ~GameObject_Ritual();
+    explicit GameObject_Ritual(uint64_t GUID);
+    ~GameObject_Ritual() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void onUse(Player* player) override;
 
@@ -646,10 +646,10 @@ private:
 class GameObject_SpellCaster : public GameObject
 {
 public:
-    GameObject_SpellCaster(uint64_t GUID);
-    ~GameObject_SpellCaster();
+    explicit GameObject_SpellCaster(uint64_t GUID);
+    ~GameObject_SpellCaster() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void onUse(Player* player) override;
 
@@ -662,8 +662,8 @@ private:
 class GameObject_Meetingstone : public GameObject
 {
 public:
-    GameObject_Meetingstone(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_Meetingstone() {}
+    explicit GameObject_Meetingstone(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_Meetingstone() override {}
 
     void onUse(Player* player) override;
 };
@@ -673,8 +673,8 @@ public:
 class GameObject_FlagStand : public GameObject
 {
 public:
-    GameObject_FlagStand(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_FlagStand() {}
+    explicit GameObject_FlagStand(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_FlagStand() override {}
 
     void onUse(Player* player) override;
 };
@@ -684,8 +684,8 @@ public:
 class GameObject_FishingHole : public GameObject_Lootable
 {
 public:
-    GameObject_FishingHole(uint64_t GUID);
-    ~GameObject_FishingHole();
+    explicit GameObject_FishingHole(uint64_t GUID);
+    ~GameObject_FishingHole() override;
 
     void InitAI();
 
@@ -709,8 +709,8 @@ private:
 class GameObject_FlagDrop : public GameObject
 {
 public:
-    GameObject_FlagDrop(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_FlagDrop() {}
+    explicit GameObject_FlagDrop(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_FlagDrop() override {}
 
     void onUse(Player* player) override;
 };
@@ -720,8 +720,8 @@ public:
 class GameObject_BarberChair : public GameObject
 {
 public:
-    GameObject_BarberChair(uint64_t GUID) : GameObject(GUID) {}
-    ~GameObject_BarberChair() {}
+    explicit GameObject_BarberChair(uint64_t GUID) : GameObject(GUID) {}
+    ~GameObject_BarberChair() override {}
 
     void onUse(Player* player) override;
 };
@@ -731,15 +731,16 @@ public:
 class SERVER_DECL GameObject_Destructible : public GameObject
 {
 public:
-    GameObject_Destructible(uint64_t GUID);
-    ~GameObject_Destructible();
+    explicit GameObject_Destructible(uint64_t GUID);
+    ~GameObject_Destructible() override;
 
-    void InitAI();
+    void InitAI() override;
 
     void Damage(uint32_t damage, uint64_t AttackerGUID, uint64_t ControllerGUID, uint32_t SpellID);
 
     void Rebuild();
     void setDestructibleState(GameObjectDestructibleState state, bool setHealth = false);
+
     GameObjectDestructibleState GetDestructibleState() const
     {
         if (hasFlags(GO_FLAG_DESTROYED))

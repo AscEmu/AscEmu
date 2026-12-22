@@ -63,9 +63,8 @@ class SERVER_DECL World : public EventableObject
 {
     friend class AscEmu::Packets::PacketBroadcast;
 
-private:
     World();
-    ~World();
+    ~World() override;
 
 public:
     static World& getInstance();

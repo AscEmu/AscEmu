@@ -1137,14 +1137,13 @@ void GameObject::Update(unsigned long time_passed)
 
                     if (target)
                         setLootState(GO_ACTIVATED, target);
-
                 }
                 else if (uint32_t max_charges = goInfo->getCharges())
                 {
                     if (m_usetimes >= max_charges)
                     {
                         m_usetimes = 0;
-                        setLootState(GO_JUST_DEACTIVATED);      // can be despawned or destroyed
+                        setLootState(GO_JUST_DEACTIVATED); // can be despawned or destroyed
                     }
                 }
             }
@@ -1379,9 +1378,8 @@ uint32_t GameObject::getLockId() const
 
 void GameObject::SetGameObjectProperties(GameObjectProperties const* go_prop) { gameobject_properties = go_prop; }
 
-void GameObject::SaveToFile(std::stringstream & name)
+void GameObject::SaveToFile(std::stringstream& name)
 {
-
     std::stringstream ss;
 
     const uint32_t spawnId = (m_spawn == NULL) ? 0 : m_spawn->id;
@@ -1404,7 +1402,7 @@ void GameObject::SaveToFile(std::stringstream & name)
         << localRotation.w << ","
         << int32_t(m_respawnDelayTime) << ","
         << uint32_t(getState()) << ","
-        << "0," << WoW::getConfigTimelineMask() << ");\n";            // event_entry
+        << "0," << WoW::getConfigTimelineMask() << ");\n"; // event_entry
 
     ss << "INSERT INTO gameobject_spawns_extra (id, min_expansion, max_expansion, parent_rotation0, parent_rotation1, parent_rotation2, parent_rotation3, timeline_mask) VALUES("
         << spawnId << ","
@@ -2560,7 +2558,6 @@ void GameObject_FlagStand::onUse(Player* player)
 // Class functions for GameObject_FishingHole
 GameObject_FishingHole::GameObject_FishingHole(uint64_t GUID) : GameObject_Lootable(GUID)
 {
-
 }
 
 GameObject_FishingHole::~GameObject_FishingHole()
@@ -2568,7 +2565,6 @@ GameObject_FishingHole::~GameObject_FishingHole()
 
 void GameObject_FishingHole::InitAI()
 {
-
 }
 
 void GameObject_FishingHole::onUse(Player* player)
@@ -2693,7 +2689,7 @@ void GameObject_Destructible::Damage(uint32_t damage, uint64_t AttackerGUID, uin
 
     // Send Packet
     SendDamagePacket(damage, AttackerGUID, ControllerGUID, SpellID);
-    
+
     GameObjectDestructibleState newState = GetDestructibleState();
 
     if (!hitpoints)

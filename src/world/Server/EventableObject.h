@@ -48,37 +48,36 @@ class SERVER_DECL EventableObject
     friend class EventMgr;
     friend class EventableObjectHolder;
 
-    protected:
-        void event_RemoveEvents();
-        void event_RemoveEvents(uint32_t EventType);
-        void event_ModifyTimeLeft(uint32_t EventType, time_t TimeLeft, bool unconditioned = false);
-        void event_ModifyTime(uint32_t EventType, time_t Time);
-        void event_ModifyTimeAndTimeLeft(uint32_t EventType, time_t Time);
-        bool event_HasEvent(uint32_t EventType);
-        void event_RemoveByPointer(TimedEvent* ev);
-        int32_t event_GetCurrentInstanceId() const { return m_event_Instanceid; }
-        bool event_GetTimeLeft(uint32_t EventType, time_t* Time);
+protected:
+    void event_RemoveEvents();
+    void event_RemoveEvents(uint32_t EventType);
+    void event_ModifyTimeLeft(uint32_t EventType, time_t TimeLeft, bool unconditioned = false);
+    void event_ModifyTime(uint32_t EventType, time_t Time);
+    void event_ModifyTimeAndTimeLeft(uint32_t EventType, time_t Time);
+    bool event_HasEvent(uint32_t EventType);
+    void event_RemoveByPointer(TimedEvent* ev);
+    int32_t event_GetCurrentInstanceId() const { return m_event_Instanceid; }
+    bool event_GetTimeLeft(uint32_t EventType, time_t* Time);
 
-    public:
-        uint32_t event_GetEventPeriod(uint32_t EventType);
-        // Public methods
-        EventableObject();
-        virtual ~EventableObject();
+public:
+    uint32_t event_GetEventPeriod(uint32_t EventType);
+    // Public methods
+    EventableObject();
+    virtual ~EventableObject();
 
-        bool event_HasEvents() { return m_events.size() > 0 ? true : false; }
-        void event_AddEvent(std::shared_ptr<TimedEvent> ptr);
-        void event_Relocate();
+    bool event_HasEvents() { return m_events.size() > 0 ? true : false; }
+    void event_AddEvent(std::shared_ptr<TimedEvent> ptr);
+    void event_Relocate();
 
-        /// this func needs to be implemented by all eventable classes. use it to retrieve the instance id that it needs to attach itself to.
-        virtual int32_t event_GetInstanceID() { return WORLD_INSTANCE; }
+    /// this func needs to be implemented by all eventable classes. use it to retrieve the instance id that it needs to attach itself to.
+    virtual int32_t event_GetInstanceID() { return WORLD_INSTANCE; }
 
-    protected:
-        int32_t m_event_Instanceid;
-        std::mutex m_lock;
-        EventMap m_events;
-        EventableObjectHolder* m_holder;
+protected:
+    int32_t m_event_Instanceid;
+    std::mutex m_lock;
+    EventMap m_events;
+    EventableObjectHolder* m_holder;
 };
-
 
 typedef std::set<EventableObject*> EventableObjectSet;
 
@@ -91,25 +90,25 @@ typedef std::set<EventableObject*> EventableObjectSet;
 //////////////////////////////////////////////////////////////////////////////////////////
 class EventableObjectHolder
 {
-    public:
-        EventableObjectHolder(int32_t instance_id);
-        ~EventableObjectHolder();
+public:
+    EventableObjectHolder(int32_t instance_id);
+    ~EventableObjectHolder();
 
-        void Update(time_t time_difference);
+    void Update(time_t time_difference);
 
-        void AddEvent(std::shared_ptr<TimedEvent> ev);
-        void AddObject(EventableObject* obj);
+    void AddEvent(std::shared_ptr<TimedEvent> ev);
+    void AddObject(EventableObject* obj);
 
-        uint32_t GetInstanceID() { return mInstanceId; }
+    uint32_t GetInstanceID() { return mInstanceId; }
 
-    protected:
-        int32_t mInstanceId;
-        std::mutex m_lock;
-        EventList m_events;
+protected:
+    int32_t mInstanceId;
+    std::mutex m_lock;
+    EventList m_events;
 
-        std::mutex m_insertPoolLock;
-        typedef std::list<std::shared_ptr<TimedEvent>> InsertableQueue;
-        InsertableQueue m_insertPool;
+    std::mutex m_insertPoolLock;
+    typedef std::list<std::shared_ptr<TimedEvent>> InsertableQueue;
+    InsertableQueue m_insertPool;
 };
 
 #endif // EVENTABLEOBJECT_H

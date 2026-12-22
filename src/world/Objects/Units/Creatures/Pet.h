@@ -43,12 +43,12 @@ class SERVER_DECL Pet : public Summon
 {
 public:
     Pet(uint64_t guid, WDB::Structures::SummonPropertiesEntry const* properties);
-    ~Pet();
+    ~Pet() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
 
-    void Update(unsigned long /*time_passed*/) override;    // overrides function Summon::Update
+    void Update(unsigned long /*time_passed*/) override;
 
     //virtual void onPreAttachToWorld() override;
     void onAttachToWorld() override;

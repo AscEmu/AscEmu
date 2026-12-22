@@ -1126,7 +1126,6 @@ Item* ItemInterface::FindItemLessMax(uint32_t itemid, uint32_t cnt, bool IncBank
                     }
                 }
             }
-
         }
     }
 
@@ -1163,7 +1162,6 @@ Item* ItemInterface::FindItemLessMax(uint32_t itemid, uint32_t cnt, bool IncBank
             Item* item = GetInventoryItem(static_cast<int16_t>(i));
             if (item && item->isContainer())
             {
-
                 for (uint32_t j = 0; j < item->getItemProperties()->ContainerSlots; ++j)
                 {
                     Item* item2 = static_cast<Container*>(item)->getItem(static_cast<int16_t>(j));
@@ -1176,7 +1174,6 @@ Item* ItemInterface::FindItemLessMax(uint32_t itemid, uint32_t cnt, bool IncBank
                         }
                     }
                 }
-
             }
         }
     }
@@ -2119,7 +2116,6 @@ uint32_t ItemInterface::CalculateFreeSlots(ItemProperties const* proto)
         {
             if (m_pItems[i]->isContainer() && !m_pItems[i]->getItemProperties()->BagFamily)
             {
-
                 for (uint32_t j = 0; j < m_pItems[i]->getItemProperties()->ContainerSlots; ++j)
                 {
                     Item* item2 = (static_cast<Container*>(m_pItems[i].get()))->getItem(static_cast<int16_t>(j));
@@ -2147,7 +2143,7 @@ int8_t ItemInterface::FindFreeBackPackSlot()
         }
     }
 
-    return ITEM_NO_SLOT_AVAILABLE;      //no slots available
+    return ITEM_NO_SLOT_AVAILABLE; // no slots available
 }
 
 uint8_t ItemInterface::FindFreeBackPackSlotMax()
@@ -3168,7 +3164,6 @@ void ItemInterface::SwapItemSlots(int8_t srcslot, int8_t dstslot)
         {
             if (DstItem->getStackCount() == dstItemMaxStack)
             {
-
             }
             else
             {
@@ -3315,11 +3310,9 @@ void ItemInterface::SwapItemSlots(int8_t srcslot, int8_t dstslot)
             // handle bind on equip
             if (m_pItems[(int)dstslot]->getItemProperties()->Bonding == ITEM_BIND_ON_EQUIP)
                 m_pItems[(int)dstslot]->addFlags(ITEM_FLAG_SOULBOUND);
-
         }
         else
         {
-
             // bags aren't considered visible
             if (dstslot < EQUIPMENT_SLOT_END)
             {

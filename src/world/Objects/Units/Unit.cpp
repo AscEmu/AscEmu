@@ -4309,7 +4309,6 @@ void Unit::addAura(std::unique_ptr<Aura> auraHolder)
         addAuraStateAndAuras(AURASTATE_FLAG_BLEED);
     if (aur->getSpellInfo()->custom_BGR_one_buff_on_target & SPELL_TYPE_SEAL && !m_ascSeal++)
         addAuraStateAndAuras(AURASTATE_FLAG_JUDGEMENT);
-
 }
 
 uint8_t Unit::findVisualSlotForAura(Aura const* aur) const
@@ -6634,7 +6633,6 @@ bool Unit::isSitting() const
 
 void Unit::emote(EmoteType emote)
 {
-
     if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Cata) && emote == 0)
         return;
 
@@ -12589,7 +12587,6 @@ uint32_t Unit::handleProc(uint32_t flag, Unit* victim, SpellInfo const* CastingS
                 } break;
                 default:
                     amount = 0;
-
                 }
 
                 if (!amount)
@@ -12611,7 +12608,7 @@ uint32_t Unit::handleProc(uint32_t flag, Unit* victim, SpellInfo const* CastingS
             case 18093:
             {
                 if (CastingSpell == NULL)
-                    continue;//this should not occur unless we made a fuckup somewhere
+                    continue; //this should not occur unless we made a fuckup somewhere
 
                 switch (CastingSpell->getId())
                 {
@@ -14576,7 +14573,6 @@ uint32_t Unit::handleProc(uint32_t flag, Unit* victim, SpellInfo const* CastingS
                 default:
                     continue;
                 }
-
             }
             break;
             //Spell Haste Trinket

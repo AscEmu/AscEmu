@@ -39,13 +39,13 @@ uint8_t get_byte(uint32_t buffer, uint32_t index);
 class SERVER_DECL Creature : public Unit
 {
 public:
-    Creature(uint64_t guid);
-    virtual ~Creature();
+    explicit Creature(uint64_t guid);
+    ~Creature() override;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
 
-    virtual void Update(unsigned long time_passed);     // hides function Unit::Update
+    void Update(unsigned long time_passed) override;
     void onPreAttachToWorld() override;
     void onAttachToWorld() override;
 
