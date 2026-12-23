@@ -1142,6 +1142,11 @@ void WorldSession::handleAutoEquipItemOpcode(WorldPacket& recvPacket)
         return;
     }
 
+    // a one-hander goes to the free off hand only for who can dual wield: anyone else swaps the main hand
+    if (Slot == EQUIPMENT_SLOT_OFFHAND && eitem->getItemProperties()->InventoryType == INVTYPE_WEAPON
+        && !_player->canDualWield())
+        Slot = EQUIPMENT_SLOT_MAINHAND;
+
     int8_t error = 0;
 
     // handle equipping of 2h when we have two items equipped! :) special case.
