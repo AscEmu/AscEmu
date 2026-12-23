@@ -1349,7 +1349,7 @@ namespace
         data << int32_t(questLog != nullptr ? questLog->getQuestProperties()->id : 0);
         data << uint16_t(0);                                                // state flags
         for (uint8_t i = 0; i < 24; ++i)
-            data << int16_t(questLog != nullptr && i < 4 ? questLog->getMobCountByIndex(i) : 0);
+            data << int16_t(questLog != nullptr ? questLog->getObjectiveProgressByStorageIndex(i) : 0);
         data << int64_t(0);                                                 // end time
         data << uint32_t(0);                                                // objective flags
         data << uint32_t(0);                                                // enabled objectives mask
@@ -1368,7 +1368,7 @@ namespace
         data << uint32_t(0);                                                // objective flags
         data << uint32_t(0);                                                // enabled objectives mask
         for (uint8_t i = 0; i < 24; ++i)
-            data << int16_t(questLog != nullptr && i < 4 ? questLog->getMobCountByIndex(i) : 0);
+            data << int16_t(questLog != nullptr ? questLog->getObjectiveProgressByStorageIndex(i) : 0);
     }
 
     // quest id to log slot, the client finds its entries through it

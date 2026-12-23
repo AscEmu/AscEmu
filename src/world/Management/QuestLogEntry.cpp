@@ -140,6 +140,28 @@ uint32_t QuestLogEntry::getMobCountByIndex(uint8_t index) const
     return m_mobcount[index];
 }
 
+uint32_t QuestLogEntry::getObjectiveProgressByStorageIndex(uint8_t storageIndex) const
+{
+    if (storageIndex < 4)
+        return m_mobcount[storageIndex];
+
+    if (m_player == nullptr)
+        return 0;
+
+    uint8_t next = 4;
+    for (uint8_t i = 0; i < MAX_REQUIRED_QUEST_ITEM; ++i)
+    {
+        const uint32_t item = m_questProperties->required_item[i];
+        if (item == 0)
+            continue;
+
+        if (next++ == storageIndex)
+            return std::min(m_player->getItemInterface()->GetItemCount(item, false), m_questProperties->required_itemcount[i]);
+    }
+
+    return 0;
+}
+
 void QuestLogEntry::setMobCountForIndex(uint8_t index, uint32_t count)
 {
     if (index >= 4)

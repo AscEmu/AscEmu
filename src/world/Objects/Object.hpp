@@ -184,6 +184,25 @@ public:
         return true;
     }
 
+    /// marks a field as changed although its server-side value stays (a value the update builds from elsewhere, e.g. the
+    /// item count of a quest objective), so the next update sends it
+    template <typename FieldId>
+    void markFieldChanged(FieldId id, uint32_t arrayIndex = 0)
+    {
+        const Version::FieldDesc& desc = Version::layoutFor<FieldId>().get(id);
+        if (desc.offset == Version::kNoField || desc.size == 0)
+            return;
+
+        const uint32_t position = desc.offset + arrayIndex * desc.stride;
+        if (position + desc.size > static_cast<uint32_t>(m_valuesCount) * sizeof(uint32_t))
+            return;
+
+        for (uint32_t index = position / sizeof(uint32_t); index <= (position + desc.size - 1) / sizeof(uint32_t); ++index)
+            m_updateMask.SetBit(index);
+
+        updateObject();
+    }
+
 private:
     /// bytes a typed access covers: the type size, capped by what is left of the field behind byteOffset
     template <typename T>

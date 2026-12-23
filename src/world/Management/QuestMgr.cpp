@@ -667,6 +667,10 @@ void QuestMgr::OnPlayerItemPickup(Player* plr, Item* item)
                     if (const auto questScript = questLog->getQuestScript())
                         questScript->OnPlayerItemPickup(entry, pcount, plr, questLog);
 
+                    // newer clients read an item objective's count from the quest log's objective progress
+                    // (no SMSG_QUESTUPDATE_ADD_ITEM): send the slot again, its progress is counted in the bags
+                    plr->markFieldChanged(Version::PlayerField::QuestsQuestId, i);
+
                     if (pcount < questLog->getQuestProperties()->required_itemcount[j])
                     {
                         SmsgQuestupdateAddItem addPacket(questLog->getQuestProperties()->required_item[j], 1);
