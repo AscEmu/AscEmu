@@ -1165,7 +1165,11 @@ void ObjectMgr::addPlayer(Player* _player)
 void ObjectMgr::removePlayer(Player* _player)
 {
     std::lock_guard guard(m_playerLock);
-    m_players.erase(_player->getGuidLow());
+    // Erase only this player's own entry: if the character logged in again before the old session's
+    // player was removed, the map already holds the new player under the same guid.
+    const auto it = m_players.find(_player->getGuidLow());
+    if (it != m_players.end() && it->second == _player)
+        m_players.erase(it);
 }
 
 void ObjectMgr::resetDailies()
