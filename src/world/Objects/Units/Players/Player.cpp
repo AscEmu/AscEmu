@@ -45,6 +45,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Container.hpp"
 #include "Objects/DynamicObject.hpp"
 #include "Server/Opcodes.hpp"
+#include "Server/Packets/SmsgGossipComplete.h"
 #include "Server/Packets/SmsgTaxinodeStatus.h"
 #include "Server/Packets/SmsgUpdateInstanceOwnership.h"
 #include "Server/Packets/SmsgUpdateLastInstance.h"
@@ -9178,6 +9179,13 @@ void Player::acceptQuest(uint64_t guid, uint32_t quest_id)
 
     sLogger.debug("WORLD: Added new QLE.");
     sHookInterface.OnQuestAccept(this, questProperties, qst_giver);
+
+    // close the quest frame of the accepted quest; without it the client kept the frame open and carried it along to the next NPC
+    if (getSession() != nullptr)
+    {
+        AscEmu::Packets::SmsgGossipComplete closePacket;
+        getSession()->sendManagedPacket(closePacket);
+    }
 }
 
 QuestLogEntry* Player::createQuestLogInSlot(QuestProperties const* questProperties, uint8_t slotId)
