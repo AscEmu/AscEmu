@@ -426,10 +426,37 @@ namespace
     // ObjectData: entry, dynamic flags, scale
     using ObjectMask = ChangeMask<4>;
 
+    // The game object dynamic flags are kept in the 3.x values (GameObjectDefines.hpp); the 7.x+ clients number them anew
+    // (activate 0x04, animate 0x08, depleted 0x10, sparkle 0x20, stopped 0x40, inverted movement 0x100, highlight 0x200).
+    // Sent as they were, a quest object's "interactable | sparkle" (0x09) arrived as "animate" without "activate", and
+    // the client did not show the quest object. Units and corpses keep their values.
+    uint32_t dynamicFlagsFor(Object* object, Player* target)
+    {
+        uint32_t const flags = object->getViewerDynamicFlags(target);
+        if (!object->isGameObject())
+            return flags;
+
+        uint32_t const low = flags & 0xFFFF;
+        uint32_t modern = 0;
+        if (low & GO_DYN_FLAG_INTERACTABLE)
+            modern |= 0x0004;
+        if (low & GO_DYN_FLAG_HIGHLIGHT)
+            modern |= 0x0200;
+        if (low & GO_DYN_FLAG_SPARKLE)
+            modern |= 0x0020;
+        if (low & GO_DYN_FLAG_TRANSPORT_STOPPED)
+            modern |= 0x0040;
+        if (low & GO_DYN_FLAG_INVERTED_MOVEMENT)
+            modern |= 0x0100;
+        if (low & GO_DYN_FLAG_LOOTED)
+            modern |= 0x0010;
+        return modern | (flags & 0xFFFF0000);
+    }
+
     void objectCreate(Object* object, Context const& ctx)
     {
         ctx.data << int32_t(object->getEntry());
-        ctx.data << uint32_t(object->getViewerDynamicFlags(ctx.target));
+        ctx.data << uint32_t(dynamicFlagsFor(object, ctx.target));
         ctx.data << float(object->getScale());
     }
 
@@ -455,7 +482,7 @@ namespace
             if (mask[1])
                 ctx.data << int32_t(object->getEntry());
             if (mask[2])
-                ctx.data << uint32_t(object->getViewerDynamicFlags(ctx.target));
+                ctx.data << uint32_t(dynamicFlagsFor(object, ctx.target));
             if (mask[3])
                 ctx.data << float(object->getScale());
         }
