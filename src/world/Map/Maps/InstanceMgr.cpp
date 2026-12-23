@@ -378,6 +378,11 @@ void InstanceMgr::resetSave(InstanceSavedMap::iterator& itr)
 void InstanceMgr::resetInstance(uint32_t mapid, uint32_t instanceId)
 {
     BaseMap const* map = sMapMgr.findBaseMap(mapid);
+    if (map == nullptr)
+    {
+        sLogger.failure("InstanceMgr::resetInstance: map {} is not known, instance {} not reset", mapid, instanceId);
+        return;
+    }
     if (!map->isInstanceableMap())
         return;
 
@@ -409,6 +414,11 @@ void InstanceMgr::resetOrWarnAll(uint32_t mapid, InstanceDifficulty::Difficultie
 {
     // global reset for all instances of the given map
     WDB::Structures::MapEntry const* mapEntry = sMapStore.lookupEntry(mapid);
+    if (mapEntry == nullptr)
+    {
+        sLogger.failure("InstanceMgr::resetOrWarnAll: map {} is not in the map table, reset event skipped", mapid);
+        return;
+    }
     if (!mapEntry->isInstanceableMap())
         return;
 
@@ -450,7 +460,7 @@ void InstanceMgr::resetOrWarnAll(uint32_t mapid, InstanceDifficulty::Difficultie
 
     for (auto const& map : instances)
     {
-        if (!map->getBaseMap()->isInstanceMap())
+        if (map == nullptr || map->getBaseMap() == nullptr || !map->getBaseMap()->isInstanceMap())
             continue;
 
         if (warn)
