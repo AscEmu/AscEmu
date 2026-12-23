@@ -507,12 +507,21 @@ void WorldSession::doLootRelease(WoWGuid lguid)
             if (creature->loot.isLooted())
             {
                 // Make creature no Longer Lootable we have no more loot left
-                for (auto players : creature->getInRangePlayersSet())
+                if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
                 {
-                    Player* plr = players->ToPlayer();
-                    if (creature->isTaggedByPlayerOrItsGroup(plr))
+                    // Mop+: the flag is the creature's own persistent state (Creature::die sets it), and from BfA on a field
+                    // update writes the object's current values whatever value is passed - so clear it on the creature itself
+                    creature->removeDynamicFlags(U_DYN_FLAG_LOOTABLE);
+                }
+                else
+                {
+                    for (auto players : creature->getInRangePlayersSet())
                     {
-                        creature->BuildFieldUpdatePacket(plr, Version::unitDynamicFlagsIndex(), 0);
+                        Player* plr = players->ToPlayer();
+                        if (creature->isTaggedByPlayerOrItsGroup(plr))
+                        {
+                            creature->BuildFieldUpdatePacket(plr, Version::unitDynamicFlagsIndex(), 0);
+                        }
                     }
                 }
 
