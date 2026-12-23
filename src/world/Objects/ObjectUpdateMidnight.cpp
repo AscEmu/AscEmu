@@ -637,7 +637,7 @@ namespace
         data << uint8_t(unit->getClass());                                  // player class
         data << uint8_t(unit->getGender());
         data << creatureType;
-        data << uint8_t(unit->getField<uint8_t>(UnitField::FieldBytes0PowerType));
+        data << uint8_t(unit->getPowerType());                          // DisplayPower from 5.x on
         data << uint32_t(unit->getField<uint32_t>(UnitField::OverrideDisplayPowerId));
         data << int64_t(unit->getHealth());
 
@@ -1076,7 +1076,7 @@ namespace
             if (mask[35])
                 data << creatureType;
             if (mask[36])
-                data << uint8_t(unit->getField<uint8_t>(UnitField::FieldBytes0PowerType));
+                data << uint8_t(unit->getPowerType());                          // DisplayPower from 5.x on
             if (mask[37])
                 data << uint32_t(unit->getField<uint32_t>(UnitField::OverrideDisplayPowerId));
             if (mask[38])
