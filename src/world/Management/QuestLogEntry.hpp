@@ -44,6 +44,9 @@ public:
     void setStateComplete();
 
     uint32_t getMobCountByIndex(uint8_t index) const;
+    // the progress the client shows for an objective's storage index (QuestMgr::buildQuestObjectiveList): 0-3 the mob,
+    // object and spell counters, 4 on the required items in order, counted in the bags (not the bank) and capped at the amount
+    uint32_t getObjectiveProgressByStorageIndex(uint8_t storageIndex) const;
     void setMobCountForIndex(uint8_t index, uint32_t count);
     void incrementMobCountForIndex(uint8_t index);
 
