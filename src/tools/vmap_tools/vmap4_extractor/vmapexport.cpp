@@ -295,7 +295,11 @@ bool ExtractSingleWmo(std::string& fname)
     char szLocalFile[1024];
     const char* plain_name = getPlainName(fname.c_str());
     sprintf(szLocalFile, "%s/%s", szWorkDirWmo, plain_name);
-    fixNameCase(szLocalFile, strlen(szLocalFile));
+    // only the file name, as the map object instances (ADTFile, WDTFile) and ExtractSingleModel spell it: on the
+    // whole path fixNameCase does not see a file data id name (FILE<id>.xxx) and folds it to File<id>.xxx, which
+    // the instances, the game object model list and the assembler then do not find on a case sensitive file system
+    char* localName = szLocalFile + strlen(szLocalFile) - strlen(plain_name);
+    fixNameCase(localName, strlen(localName));
 
     if (FileExists(szLocalFile))
         return true;
