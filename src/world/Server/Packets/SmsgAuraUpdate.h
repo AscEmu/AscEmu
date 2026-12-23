@@ -95,7 +95,8 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            if (!m_protocol.isContentAtLeast(WoW::Expansion::_TBC))
+            // the Forever client (content 1.x, engine 12.x) takes the Midnight layout, but isContentAtLeast(_TBC) is false for it
+            if (!m_protocol.isContentAtLeast(WoW::Expansion::_TBC) && !m_protocol.isForever())
                 return false;
 
             if (m_protocol.isWoD())
