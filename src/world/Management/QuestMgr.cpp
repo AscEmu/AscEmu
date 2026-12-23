@@ -1716,7 +1716,9 @@ QuestgiverQuestDetailsInput QuestMgr::buildQuestDetailsInput(QuestProperties con
     input.objectiveList = buildQuestObjectiveList(qst, language);
     input.questInfoId = qst->type;
     input.questGiverEntry = qst_giver->isCreature() ? qst_giver->getEntry() : 0;
-    input.startItem = qst->srcitem;
+    // 6.x+: the item the quest was started from. The client offers such a quest as a "quest discovered" popup instead of the
+    // quest window, so only an item's own quest (ItemHandler) names it; srcitem is the item the quest hands out on accept.
+    input.startItem = qst_giver->isItem() ? qst_giver->getEntry() : 0;
 
     return input;
 }
