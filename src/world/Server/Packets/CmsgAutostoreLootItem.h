@@ -16,6 +16,8 @@ namespace AscEmu::Packets
     {
     public:
         uint8_t slot;
+        // every slot the packet asks for, in the client's order; the older clients send one, so it holds just `slot`
+        std::vector<uint8_t> slots;
 
         CmsgAutostoreLootItem() : CmsgAutostoreLootItem(0)
         {
@@ -32,8 +34,10 @@ namespace AscEmu::Packets
         {
             if (m_protocol.isWoD() || m_protocol.isLegion() || m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight() || m_protocol.isTheWarWithinOrLater())
             {
-                // 6.x and later (CMSG_LOOT_ITEM): a list of {looted object, loot list id}; the server tracks one loot
-                // session, so only the first entry counts. The loot list id is the slot index plus one, 0 is never sent.
+                // 6.x and later (CMSG_LOOT_ITEM): a list of {looted object, loot list id}. Auto loot asks for all
+                // items of the window in one packet, so every entry is kept; the server tracks one loot session (aoe
+                // looting is off in SMSG_LOOT_RESPONSE), so the object guid is not used. The loot list id is the slot
+                // index plus one, 0 is never sent.
                 uint32_t count = 0;
                 packet >> count;
                 if (count == 0 || count > 100)
@@ -49,9 +53,9 @@ namespace AscEmu::Packets
                     packet >> object;
                     uint8_t lootListId = 0;
                     packet >> lootListId;
-                    if (i == 0)
-                        slot = lootListId > 0 ? lootListId - 1 : 0;
+                    slots.push_back(lootListId > 0 ? lootListId - 1 : 0);
                 }
+                slot = slots.front();
                 // 10.x and later append a soft interact bit, not needed
                 return true;
             }
@@ -95,11 +99,13 @@ namespace AscEmu::Packets
                         slot = itemSlot;
                 }
 
+                slots.push_back(slot);
                 return true;
             }
             else if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 packet >> slot;
+                slots.push_back(slot);
 
                 return true;
             }
