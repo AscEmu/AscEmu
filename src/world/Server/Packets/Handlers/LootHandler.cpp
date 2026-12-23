@@ -12,6 +12,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/CmsgLootCurrency.h"
 #include "Server/Packets/CmsgLootMasterGive.h"
 #include "Server/WorldSession.h"
+
+#include <algorithm>
 #include "Objects/GameObject.h"
 #include "Map/Management/MapMgr.hpp"
 #include "WoWGuid.hpp"
@@ -125,26 +127,52 @@ void WorldSession::handleAutostoreLootItemOpcode(WorldPacket& recvPacket)
             return;
     }
 
-    // Add item
-    auto item = _player->storeNewLootItem(srlPacket.slot, loot);
+    // One packet may ask for several slots (6.x and later: auto loot sends the whole window at once). Each slot is
+    // taken once; a slot of a list that is already gone is passed over without the "already looted" error, which is
+    // only sent when nothing of the packet could be taken (a single request keeps the old behaviour).
+    const bool several = srlPacket.slots.size() > 1;
+    std::vector<uint8_t> taken;
+    bool skipped = false;
+    for (const uint8_t slot : srlPacket.slots)
+    {
+        if (std::find(taken.begin(), taken.end(), slot) != taken.end())
+            continue;
 
-    if (!item)
+        if (several && loot->lootItemInSlot(slot, _player) == nullptr)
+        {
+            skipped = true;
+            continue;
+        }
+
+        auto item = _player->storeNewLootItem(slot, loot);
+        // blocked or no room in the bags: the error is sent, the rest would fail alike
+        if (!item)
+            break;
+
+        taken.push_back(slot);
+
+        ItemProperties const* proto = sMySQLStore.getItemProperties(item->getEntry());
+
+        if (lootGameObject)
+        {
+            if (lootGameObject->GetScript())
+                lootGameObject->GetScript()->OnLootTaken(_player, proto);
+        }
+        else if (lootCreature)
+        {
+            if (lootCreature->IsInWorld() && lootCreature->isCreature() && lootCreature->GetScript())
+                lootCreature->GetScript()->OnLootTaken(_player, proto);
+        }
+
+        sHookInterface.OnLoot(_player, lootCreature, 0, item->getEntry());
+    }
+
+    if (taken.empty())
+    {
+        if (skipped)
+            _player->getItemInterface()->buildInventoryChangeError(nullptr, nullptr, INV_ERR_ALREADY_LOOTED);
         return;
-
-    ItemProperties const* proto = sMySQLStore.getItemProperties(item->getEntry());
-
-    if (lootGameObject)
-    {
-        if (lootGameObject->GetScript())
-            lootGameObject->GetScript()->OnLootTaken(_player, proto);
     }
-    else if (lootCreature)
-    {
-        if (lootCreature->IsInWorld() && lootCreature->isCreature() && lootCreature->GetScript())
-            lootCreature->GetScript()->OnLootTaken(_player, proto);
-    }
-
-    sHookInterface.OnLoot(_player, lootCreature, 0, item->getEntry());
 
     if (lootGameObject && lootGameObject->getEntry() == GO_FISHING_BOBBER)
     {
