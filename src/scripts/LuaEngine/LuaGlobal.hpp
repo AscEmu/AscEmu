@@ -8,6 +8,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <map>
 #include <memory>
 #include <vector>
+#include <cstdint>
 
 class GossipMenu;
 class LuaEngine;

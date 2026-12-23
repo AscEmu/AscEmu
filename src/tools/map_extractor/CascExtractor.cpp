@@ -114,7 +114,7 @@ namespace
 
         if (findHandle == nullptr || findHandle == INVALID_HANDLE_VALUE)
         {
-            printf("Fatal Error: CascFindFirstFile failed (Error: %lu)\n", GetLastError());
+            printf("Fatal Error: CascFindFirstFile failed (Error: %lu)\n", static_cast<unsigned long>(GetCascError()));
             return 0;
         }
 
