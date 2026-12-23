@@ -2167,7 +2167,7 @@ public:
 
     //bool m_Autojoin = false;
     //bool m_AutoAddMem = false;
-    void sendMirrorTimer(MirrorTimerTypes mirrorType, uint32_t max, uint32_t current, int32_t regen);
+    void sendMirrorTimer(MirrorTimerTypes mirrorType, uint32_t current, uint32_t max, int32_t regen);
 
     void updateChanceFields();
 
