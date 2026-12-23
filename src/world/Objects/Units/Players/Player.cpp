@@ -549,7 +549,9 @@ void Player::Update(unsigned long time_passed)
 {
     if (getSession() && !getSession()->GetSocket())
     {
-        getSession()->LogoutPlayer(false);
+        // Lost connection: save like the session's own logout paths do, otherwise the character keeps
+        // online = 1 in the database and loses everything since its last save.
+        getSession()->LogoutPlayer(true);
         return;
     }
 
