@@ -16563,7 +16563,7 @@ void Player::clearCooldownsOnLine(uint32_t skillLine, uint32_t calledFrom)
     }
 }
 
-void Player::sendMirrorTimer(MirrorTimerTypes mirrorType, uint32_t max, uint32_t current, int32_t regen)
+void Player::sendMirrorTimer(MirrorTimerTypes mirrorType, uint32_t current, uint32_t max, int32_t regen)
 {
     if (static_cast<int>(max) == -1)
     {
