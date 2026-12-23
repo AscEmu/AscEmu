@@ -3042,6 +3042,11 @@ namespace
     // GameObjectData
     using GameObjectMask = ChangeMask<27>;
 
+    // "no state animation" of the Forever client: its custom animation code (reached from the SMSG_GAMEOBJECT_CUSTOM_ANIM
+    // handler) compares the object's spawn tracking state animation with the constant 1880 and plays any other value as a
+    // state instead of the custom animation - with 0 (Stand) a fishing bobber never showed the bite
+    constexpr uint32_t ForeverEmptyAnimStateId = 1880;
+
     void gameObjectCreate(GameObject* gameobject, Context const& ctx)
     {
         ByteBuffer& data = ctx.data;
@@ -3049,7 +3054,7 @@ namespace
         data << int32_t(gameobject->getDisplayId());
         data << uint32_t(0);                                                // spell visual
         data << uint32_t(0);                                                // state spell visual
-        data << uint32_t(0);                                                // spawn tracking state anim
+        data << uint32_t(isForever() ? ForeverEmptyAnimStateId : 0);        // spawn tracking state anim
         data << uint32_t(0);                                                // spawn tracking state anim kit
         data << uint32_t(0);                                                // state world effects
         data << uint32_t(0);                                                // state world effects quest objective
