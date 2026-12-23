@@ -1117,7 +1117,11 @@ void AIInterface::enterEvadeMode()
     if (m_Unit->isAlive())
     {
         if (m_Unit->getUnitOwner() == nullptr)
+        {
             m_Unit->addUnitStateFlag(UNIT_STATE_EVADING);
+            // an evading creature of the world comes back with full health
+            m_Unit->setHealth(m_Unit->getMaxHealth());
+        }
 
         m_Unit->getMovementManager()->moveTargetedHome();
     }
@@ -1370,6 +1374,19 @@ bool AIInterface::_canEvade() const
     {
         // If current target is not in same map
         if (m_currentTarget->GetMapId() != m_Unit->GetMapId())
+            return true;
+    }
+
+    // Leash: out of instances a creature of the world (no owner, no summon) gives up when it is farther than LeashYards
+    // plus its melee reach from its spawn point. The default boundary does not do that: it is put anew around the
+    // creature at each of its own attack starts and each hit it takes, so a chase never ended.
+    if (m_currentTarget != nullptr && m_Unit->isCreature() && m_Unit->getUnitOwner() == nullptr && !m_Unit->isSummon() &&
+        !m_Unit->getWorldMap()->getBaseMap()->isInstanceMap())
+    {
+        constexpr float LeashYards = 60.0f;
+        const float reach = LeashYards + m_Unit->getMeleeRange(m_currentTarget);
+        const float fromSpawnSq = m_Unit->GetSpawnPosition().distance2DSq(m_Unit->GetPosition());
+        if (fromSpawnSq > reach * reach)
             return true;
     }
 
