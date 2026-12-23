@@ -16131,7 +16131,10 @@ void Player::updateStats()
     uint32_t oldmaxhp = getMaxHealth();
 
     uint32_t res = hp;
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+    // The formula follows the player_classlevelstats rows the server loads, not the client engine: a Forever server loads
+    // the Vanilla rows (base health and mana without stamina and intellect) but runs on the 12.x engine
+    const bool statsWithoutBase = WoW::getConfigLastInheritedExpansion() >= static_cast<uint32_t>(WoW::Expansion::_Legion);
+    if (statsWithoutBase)
     {
         const auto* levelInfo = sObjectMgr.getLevelInfo(this->getRace(), this->getClass(), lev);
         int32_t stat_bonus = getPosStat(STAT_STAMINA) - getNegStat(STAT_STAMINA);
@@ -16187,7 +16190,7 @@ void Player::updateStats()
     {
         // MP
         uint32_t mana = getBaseMana();
-        if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Legion))
+        if (statsWithoutBase)
         {
             res = mana + m_manaFromSpell + m_manaFromItems;
         }
