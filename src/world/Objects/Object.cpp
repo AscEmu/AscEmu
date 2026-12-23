@@ -337,9 +337,20 @@ uint32_t Object::getViewerDynamicFlags(Player* target)
         uint32_t dynamicFlags = creature->getDynamicFlags() & ~(U_DYN_FLAG_TAGGED_BY_OTHER | U_DYN_FLAG_TAPPED_BY_PLAYER);
         if (target != nullptr && creature->getTaggerGuid())
         {
-            dynamicFlags |= U_DYN_FLAG_TAGGED_BY_OTHER;
-            if (creature->isTaggedByPlayerOrItsGroup(target))
-                dynamicFlags |= U_DYN_FLAG_TAPPED_BY_PLAYER;
+            const bool own = creature->isTaggedByPlayerOrItsGroup(target);
+            // Without a "tapped by player" flag (7.x and later numbering) "tagged" is sent only to those who did not tag it:
+            // else the tagger's own creature shows grey and as somebody else's to the tagger too.
+            if (uint32_t(U_DYN_FLAG_TAPPED_BY_PLAYER) == 0)
+            {
+                if (!own)
+                    dynamicFlags |= U_DYN_FLAG_TAGGED_BY_OTHER;
+            }
+            else
+            {
+                dynamicFlags |= U_DYN_FLAG_TAGGED_BY_OTHER;
+                if (own)
+                    dynamicFlags |= U_DYN_FLAG_TAPPED_BY_PLAYER;
+            }
         }
         return dynamicFlags;
     }
