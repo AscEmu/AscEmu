@@ -1789,6 +1789,12 @@ void WorldSession::handleBuyItemOpcode(WorldPacket& recvPacket)
         return;
     }
 
+    // WoW Forever clients send the total item count, not the number of vendor stacks:
+    // one right click on a stack of 5 arrives as 5, and multiplying it by the stack size again failed with ITEM_CANT_STACK.
+    if (getClientProtocol().isForever() && creature_item.amount > 1 && srlPacket.amount >= creature_item.amount
+        && srlPacket.amount % creature_item.amount == 0)
+        srlPacket.amount = static_cast<uint8_t>(srlPacket.amount / creature_item.amount);
+
     if (creature_item.max_amount > 0 && creature_item.available_amount < srlPacket.amount)
     {
         _player->getItemInterface()->buildInventoryChangeError(nullptr, nullptr, INV_ERR_ITEM_IS_CURRENTLY_SOLD_OUT);
