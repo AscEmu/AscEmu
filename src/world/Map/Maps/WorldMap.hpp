@@ -444,6 +444,7 @@ public:
     void pushToProcessed(Player* plr);
     // Mark object as updated
     void objectUpdated(Object* obj);
+    void removeObjectUpdate(Object* obj);
 
     // Combat Progress
     CombatProgressMap _combatProgress;
