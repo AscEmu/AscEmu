@@ -150,8 +150,12 @@ namespace
 
     bool validateDeclinedSurnames(std::string const& characterSurname, DeclinedNamesArray const& declinedSurnames)
     {
-        if (characterSurname.empty() || !AscEmu::Util::utf8::is_valid(characterSurname))
+        if (!AscEmu::Util::utf8::is_valid(characterSurname))
             return false;
+
+        if (characterSurname.empty())
+            return std::all_of(declinedSurnames.begin(), declinedSurnames.end(),
+                [](const std::string& surname) { return surname.empty(); });
 
         return std::all_of(declinedSurnames.begin(), declinedSurnames.end(),
             [](const std::string& surname)
