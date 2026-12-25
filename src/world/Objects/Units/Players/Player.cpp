@@ -14948,6 +14948,8 @@ void Player::loadFromDBProc(QueryResultVector& results)
     if (!field || !initBaseCharacterData(field))
         return;
 
+    loadDeclinedNames(getQueryResult(results, PlayerQuery::DeclinedNames));
+
     // Load achievements before anything else so skills do not duplicate existing DB entries.
     if (WoW::isServerContentAtLeast(WoW::Expansion::_WotLK))
     {
