@@ -2758,6 +2758,12 @@ void WorldMap::objectUpdated(Object* obj)
     _updates.insert(obj);
 }
 
+void WorldMap::removeObjectUpdate(Object* obj)
+{
+    std::scoped_lock<std::mutex> lock(m_updateMutex);
+    _updates.erase(obj);
+}
+
 bool WorldMap::isRegularDifficulty()
 {
     if (InstanceDifficulty::usesDifficultyIds())
