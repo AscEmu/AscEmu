@@ -150,11 +150,16 @@ namespace
 
     bool validateDeclinedSurnames(std::string const& characterSurname, DeclinedNamesArray const& declinedSurnames)
     {
-        if (characterSurname.empty())
-            return std::all_of(declinedSurnames.begin(), declinedSurnames.end(),
-                [](const std::string& surname) { return surname.empty(); });
+        if (characterSurname.empty() || !AscEmu::Util::utf8::is_valid(characterSurname))
+            return false;
 
-        return validateDeclinedNames(characterSurname, declinedSurnames);
+        return std::all_of(declinedSurnames.begin(), declinedSurnames.end(),
+            [](const std::string& surname)
+            {
+                return !surname.empty()
+                    && AscEmu::Util::utf8::is_valid(surname)
+                    && AscEmu::Util::utf8::length(surname) <= MAX_DECLINED_NAME_LENGTH;
+            });
     }
 }
 
