@@ -317,6 +317,12 @@ bool Container::safeFullRemoveItemFromSlot(int16_t slot)
 
     item->deleteFromDB();
 
+    // The item may still sit in the map's update queue (a field changed this tick, e.g. its stack count):
+    // deleting it here leaves a dangling pointer that WorldMap::updateObjects reads later in the same tick.
+    // Hand it to the owner's garbage like ItemInterface::SafeFullRemoveItemFromSlot does for the backpack.
+    if (Player* owner = getOwner())
+        owner->addGarbageItem(std::move(item));
+
     return true;
 }
 
