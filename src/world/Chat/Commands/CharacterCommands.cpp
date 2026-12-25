@@ -1515,6 +1515,7 @@ bool ChatCommandHandler::HandleCharSetNameCommand(const char* args, WorldSession
         {
             plr->setName(new_name);
             plr->setSurname(new_surname);
+            plr->saveDeclinedNames(DeclinedNamesArray{}, DeclinedNamesArray{});
             blueSystemMessage(plr->getSession(), "{} changed your name to '{} {}'.", m_session->GetPlayer()->getName(), new_name, new_surname);
             plr->saveToDB(false);
         }
@@ -1522,6 +1523,7 @@ bool ChatCommandHandler::HandleCharSetNameCommand(const char* args, WorldSession
         {
             CharacterDatabase.execute("UPDATE characters SET name = '%s', surname = '%s' WHERE guid = %u", CharacterDatabase.escapeString(new_name).c_str(),
                 CharacterDatabase.escapeString(new_surname).c_str(), pi->guid);
+            CharacterDatabase.execute("DELETE FROM character_declinedname WHERE guid = %u", pi->guid);
         }
 
         greenSystemMessage(m_session, "Changed name of '{}' to '{} {}'.", current_name + " " + current_surname, new_name, new_surname);

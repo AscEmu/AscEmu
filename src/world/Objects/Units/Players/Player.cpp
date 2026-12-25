@@ -15148,57 +15148,6 @@ Field* Player::validateLoginQuery(QueryResultVector& results)
     return field;
 }
 
-Field* Player::validateLoginQuery(QueryResultVector& results)
-{
-    if (getSession() == nullptr || results.size() < 8)
-    {
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    QueryResult* result = getQueryResult(results, PlayerQuery::LoginFlags);
-    if (!result)
-    {
-        sLogger.failure("Player login query failed! guid = {}", getGuidLow());
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    constexpr uint32_t expectedFieldCount = 98;
-    if (result->getFieldCount() != expectedFieldCount)
-    {
-        sLogger.failure("Expected {} fields from the database, but received {}! You may need to update your character database.",
-                        expectedFieldCount, uint32_t(result->getFieldCount()));
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    Field* field = result->fetch();
-    if (!field)
-    {
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    if (field[1].asUint32() != m_session->GetAccountId())
-    {
-        sCheatLog.writefromsession(m_session, "Attempted to load character not owned by account. Character GUID: {}, Account: {}.",
-                                   field[0].asUint32(), field[1].asUint32());
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    // field[33] holds the ban expiration timestamp (field[34] is banreason).
-    const uint32_t banned = field[33].asUint32();
-    if (banned && (banned < 100 || banned > static_cast<uint32_t>(UNIXTIME)))
-    {
-        removePendingPlayer();
-        return nullptr;
-    }
-
-    return field;
-}
-
 bool Player::initBaseCharacterData(Field* field)
 {
     m_name = field[2].asCString();
