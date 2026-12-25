@@ -594,13 +594,16 @@ bool Master::run(int /*argc*/, char** /*argv*/)
 
     shutdownLootSystem();
 
-    sLogger.info("Database : Clearing all pending queries...");
-    databaseCharacter->endThreads();
-    databaseWorld->endThreads();
-
+    // Save while the database still takes queries: endThreads() stops the runtime, and a save after it
+    // throws "DatabaseRuntime is stopping" out of Player::saveToDB (std::terminate, every player's progress
+    // since the last save lost). endThreads() then flushes the queued writes.
     listenSocket->Close();
     CloseConsoleListener();
     sWorld.saveAllPlayersToDb();
+
+    sLogger.info("Database : Clearing all pending queries...");
+    databaseCharacter->endThreads();
+    databaseWorld->endThreads();
 
     sLogger.info("Network : Shutting down network subsystem.");
 
