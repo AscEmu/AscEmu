@@ -32,4 +32,5 @@ people are awsome:
 - sanctum32
 - Viste
 - VladimirEve
+- weltmeyer
 - Zyres
