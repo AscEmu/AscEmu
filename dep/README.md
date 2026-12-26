@@ -14,9 +14,9 @@
 - Web: https://github.com/nemtrif/utfcpp
 - Version: 780bd57d6341b3291a11a546bf69358277b724bc (2022/11/27)
 
-## Folder: StormLib
-- Web: https://github.com/ladislav-zezula/StormLib
-- Version: 3235d01eab95af50c589a615bd8d492f911369f7 (2022/11/10)
+## Folder: CascLib
+- Web: https://github.com/ladislav-zezula/CascLib
+- Version: 52f2edcfad3bf8ba5d88154ae6a1b79348fbe779 (2026/12/11)
 
 ## Folder: libmpq
 - Web: https://github.com/mbroemme/libmpq
@@ -38,7 +38,6 @@
 - Web: http://g3d.cs.williams.edu
 - Version: 9 (2013/06/11)
 
-## Folder: launcher
-- Web: https://github.com/aaron02/CustomLauncher
-- Version: 3962814 (2026/10/15) with the Forever 1.60.1.70862 changes of 2026/11/08
-- Not part of the CMake build: a C# WPF launcher for the Forever client, built with the .NET 8 SDK (see its README.md)
+## Folder: ImGui
+- Web: https://github.com/ocornut/imgui
+- Version: 1.92.9b
