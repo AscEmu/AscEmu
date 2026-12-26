@@ -22,6 +22,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/Units/Players/Player.hpp"
 #include "Server/World.h"
+#include "Server/DatabaseDefinition.hpp"
 #include "Server/WorldSession.h"
 #include "Storage/MySQLDataStore.hpp"
 #include "Server/Packets/CmsgCreatureQuery.h"
@@ -62,6 +63,16 @@ void WorldSession::handleNameQueryOpcode(WorldPacket& recvData)
 
             response.hasData = true;
             response.player_name = info->name;
+            if (getClientProtocol().isForever())
+            {
+                if (auto surnameResult = CharacterDatabase.query(
+                    "SELECT surname FROM characters WHERE guid = %u", queriedGuid.getLowGuid()))
+                {
+                    Field* surnameFields = surnameResult->fetch();
+                    const char* surname = surnameFields[0].asCString();
+                    response.player_surname = surname != nullptr ? surname : "";
+                }
+            }
             response.race = info->race;
             response.gender = info->gender;
             response.class_ = info->cl;
@@ -69,6 +80,27 @@ void WorldSession::handleNameQueryOpcode(WorldPacket& recvData)
 
             response.realmId = sLogonCommHandler.getRealmId();
             response.accountId = GetAccountId();
+
+            if (worldConfig.server.useDeclinedNames)
+            {
+                if (const Player* player = sObjectMgr.getPlayer(queriedGuid.getLowGuid()))
+                {
+                    response.declinedNames = player->getDeclinedNames();
+                }
+                else if (auto declinedResult = CharacterDatabase.query(
+                    "SELECT genitive, dative, accusative, instrumental, prepositional FROM character_declinedname WHERE guid = %u",
+                    queriedGuid.getLowGuid()))
+                {
+                    Field* fields = declinedResult->fetch();
+                    for (size_t i = 0; i < SmsgQueryPlayerNameResponse::MAX_DECLINED_NAME_CASES; ++i)
+                    {
+                        const char* name = fields[i].asCString();
+                        response.declinedNames[i] = name != nullptr ? name : "";
+                    }
+                }
+
+                response.hasDeclinedNames = !response.declinedNames[0].empty();
+            }
         }
         else
         {

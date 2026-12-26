@@ -635,9 +635,14 @@ public:
     WDB::Structures::ChrClassesEntry const* getDbcClassEntry();
 
     utf8_string getName() const;
+    std::string getLogName() const;
     void setName(std::string name);
     utf8_string getSurname() const;
     void setSurname(std::string surname);
+
+    DeclinedNamesArray const& getDeclinedNames() const;
+    DeclinedNamesArray const& getDeclinedSurnames() const;
+    void saveDeclinedNames(DeclinedNamesArray const& declinedNames, DeclinedNamesArray const& declinedSurnames);
 
     uint32_t getLoginFlag() const;
     void setLoginFlag(uint32_t flag);
@@ -711,6 +716,8 @@ private:
 
     utf8_string m_name;
     std::string m_surname;
+    DeclinedNamesArray m_declinedNames{};
+    DeclinedNamesArray m_declinedSurnames{};
 
     uint32_t m_loginFlag = LOGIN_NO_FLAG;
 
@@ -2027,6 +2034,7 @@ public:
     bool saveReputations(bool newCharacter, QueryBuffer* buf);
     bool saveSkills(bool newCharacter, QueryBuffer* buf);
     bool saveCustomizations(bool newCharacter, QueryBuffer* buf);
+    void loadDeclinedNames(QueryResult* result);
 
     bool m_firstLogin = false;
 
