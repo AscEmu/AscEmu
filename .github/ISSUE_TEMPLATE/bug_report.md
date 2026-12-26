@@ -27,18 +27,19 @@ title: 👾 [Bug Report]
 **Expansion version**: <!-- (Add / Remove lines if necessary) -->
 <!--
     Specify version - is required:
-    - Classic - Patch 1.12.1
-    - TBC     - Patch 2.4.3
-    - WotLK   - Patch 3.3.5
-    - Cata    - Patch 4.3.4
-    - Mop     - Patch 5.4.8
-    - WoD     - Patch 6.2.4
-    - Legion  - Patch 7.3.5
-    - BfA     - Patch 8.3.7
-    - SL      - Patch 9.2.7
-    - DF      - Patch 10.2.7
-    - TWW     - Patch 11.2.7
-    - MN      - Patch 12.1.5
+    - Classic 1.12.1 (5875)
+    - TBC 2.4.3 (8606)
+    - WotLK 3.3.5a (12340)
+    - Cata 4.3.4 (15595)
+    - MoP 5.4.8 (18414)
+    - WoD 6.2.4 (21742)
+    - Legion 7.3.5 (26972)
+    - BfA 8.3.7 (35662)
+    - SL 9.2.7 (45745)
+    - DF 10.2.7 (55664)
+    - TWW 11.2.7 (65299)
+    - MN 12.1.7 (71401)
+    - Forever 1.60.1 (71346)
 -->
 
 
