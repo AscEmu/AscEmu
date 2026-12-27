@@ -991,11 +991,12 @@ void EyeOfTheStorm::OnStart()
     addSpiritGuide(spawnSpiritGuide(startLocations[0][0], startLocations[0][1], startLocations[0][2], 0, 0));
     addSpiritGuide(spawnSpiritGuide(startLocations[1][0], startLocations[1][1], startLocations[1][2], 0, 1));
 
-    // Permanently despawn the preparation barriers through SpawnManager.
+    // Remove the client-side no-despawn flag before destroying the barriers.
     for (uint8_t i = 0; i < 2; ++i)
     {
         if (m_bubbles[i] != nullptr)
         {
+            m_bubbles[i]->setFlags(0);
             m_mapMgr->getSpawnManager().despawn(m_bubbles[i]);
             m_bubbles[i] = nullptr;
         }
