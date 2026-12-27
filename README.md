@@ -29,7 +29,7 @@ Beside all that we are able to show the changes to the game side by side in our 
 
 Description              | Authentification   | Worldsocket   | Char Enum    | Log into world
 :----------------------: | :----------------: | :-----------: | :----------: | :----------------:
-Classic 1.12.1 (5875)    | ✔                 | ✔            | ✔          | ✔
+Vanilla 1.12.1 (5875)    | ✔                 | ✔            | ✔          | ✔
 TBC 2.4.3 (8606)         | ✔                 | ✔            | ✔          | ✔
 WotLK 3.3.5a (12340)     | ✔                 | ✔            | ✔          | ✔
 Cata 4.3.4 (15595)       | ✔                 | ✔            | ✔          | ✔
