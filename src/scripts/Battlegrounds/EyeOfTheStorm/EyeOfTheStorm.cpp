@@ -624,7 +624,7 @@ void EyeOfTheStorm::OnCreate()
         m_bubbles[i] = m_mapMgr->getSpawnManager().createGameObject(
             static_cast<uint32_t>(bubbleLocations[i][0]),
             LocationVector(bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3], bubbleLocations[i][4]),
-            QuaternionData(bubbleLocations[i][0], bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3]));
+            QuaternionData());
         if (m_bubbles[i] == nullptr)
         {
             DLLLogDetail("EOTS is being created and you are missing gameobjects. Terminating.");
