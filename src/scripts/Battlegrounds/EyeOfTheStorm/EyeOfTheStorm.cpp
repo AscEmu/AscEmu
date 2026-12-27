@@ -18,6 +18,7 @@
  */
 
 #include "Setup.h"
+#include "collision/Management/IVMapManager.h"
 #include "EyeOfTheStorm.h"
 
 #include "Chat/ChatDefines.hpp"
