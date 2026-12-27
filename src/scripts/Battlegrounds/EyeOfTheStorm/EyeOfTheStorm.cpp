@@ -101,11 +101,26 @@ const float EOTSTCLocations[EOTS_TOWER_COUNT][3] =
 };
 
 const float EOTSFlagLocation[3] = {2174.718750f, 1568.766113f, 1159.958740f};
-const float EOTSStartLocations[2][4] =
+constexpr float EOTSStartLocationsLegacy[2][4] =
 {
     {2523.686035f, 1596.597290f, 1269.347656f, 3.191859f},
     {1807.735962f, 1539.415649f, 1267.627319f, 0.0f},
 };
+
+// Keep MoP players at the same relative height inside the lowered force fields.
+constexpr float EOTSStartLocationsMoP[2][4] =
+{
+    {2523.686035f, 1596.597290f, 1247.9f, 3.191859f},
+    {1807.735962f, 1539.415649f, 1248.7f, 0.0f},
+};
+
+inline const auto& getEOTSStartLocations()
+{
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
+        return EOTSStartLocationsMoP;
+
+    return EOTSStartLocationsLegacy;
+}
 
 constexpr float EOTSBubbleLocationsLegacy[2][5] = {
     {184719, 1803.21f, 1539.49f, 1261.09f, AscEmu::Math::PiF},
@@ -279,7 +294,8 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
     float distcur;
     LocationVector dest;
 
-    dest.changeCoords({ EOTSStartLocations[t][0], EOTSStartLocations[t][1], EOTSStartLocations[t][2] });
+    const auto& startLocations = getEOTSStartLocations();
+    dest.changeCoords({ startLocations[t][0], startLocations[t][1], startLocations[t][2] });
 
     for (uint8_t i = 0; i < EOTS_TOWER_COUNT; ++i)
     {
@@ -949,10 +965,11 @@ void EyeOfTheStorm::SpawnBuff(uint32_t x)
 
 LocationVector EyeOfTheStorm::GetStartingCoords(uint32_t Team)
 {
-    return LocationVector(EOTSStartLocations[Team][0],
-                          EOTSStartLocations[Team][1],
-                          EOTSStartLocations[Team][2],
-                          EOTSStartLocations[Team][3]);
+    const auto& startLocations = getEOTSStartLocations();
+    return LocationVector(startLocations[Team][0],
+                          startLocations[Team][1],
+                          startLocations[Team][2],
+                          startLocations[Team][3]);
 }
 
 void EyeOfTheStorm::OnStart()
@@ -970,15 +987,18 @@ void EyeOfTheStorm::OnStart()
     sEventMgr.AddEvent(this, &EyeOfTheStorm::UpdateCPs, EVENT_EOTS_CHECK_CAPTURE_POINT_STATUS, 5000, 0, EVENT_FLAG_DO_NOT_EXECUTE_IN_WORLD_CONTEXT);
 
     // spirit guides
-    addSpiritGuide(spawnSpiritGuide(EOTSStartLocations[0][0], EOTSStartLocations[0][1], EOTSStartLocations[0][2], 0, 0));
-    addSpiritGuide(spawnSpiritGuide(EOTSStartLocations[1][0], EOTSStartLocations[1][1], EOTSStartLocations[1][2], 0, 1));
+    const auto& startLocations = getEOTSStartLocations();
+    addSpiritGuide(spawnSpiritGuide(startLocations[0][0], startLocations[0][1], startLocations[0][2], 0, 0));
+    addSpiritGuide(spawnSpiritGuide(startLocations[1][0], startLocations[1][1], startLocations[1][2], 0, 1));
 
-    // remove the bubbles
+    // Permanently despawn the preparation barriers through SpawnManager.
     for (uint8_t i = 0; i < 2; ++i)
     {
-        m_bubbles[i]->RemoveFromWorld(false);
-        delete m_bubbles[i];
-        m_bubbles[i] = nullptr;
+        if (m_bubbles[i] != nullptr)
+        {
+            m_mapMgr->getSpawnManager().despawn(m_bubbles[i]);
+            m_bubbles[i] = nullptr;
+        }
     }
 
     playSoundToAll(BattlegroundDef::BATTLEGROUND_BEGIN);
