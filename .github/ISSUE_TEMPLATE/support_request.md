@@ -20,7 +20,7 @@ title: ⚙ [Support Request]
 **Expansion version**: <!-- (Add / Remove lines if necessary) -->
 <!--
     Specify version - is required:
-    - Classic 1.12.1 (5875)
+    - Vanilla 1.12.1 (5875)
     - TBC 2.4.3 (8606)
     - WotLK 3.3.5a (12340)
     - Cata 4.3.4 (15595)
@@ -31,8 +31,8 @@ title: ⚙ [Support Request]
     - SL 9.2.7 (45745)
     - DF 10.2.7 (55664)
     - TWW 11.2.7 (65299)
-    - MN 12.1.7 (71401)
-    - Forever 1.60.1 (71346)
+    - MN 12.1.7 (71586)
+    - Forever 1.60.1 (71619)
 -->
 
 

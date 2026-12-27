@@ -38,6 +38,6 @@
 - Web: http://g3d.cs.williams.edu
 - Version: 9 (2013/06/11)
 
-## Folder: ImGui
+## Folder: Dear ImGui
 - Web: https://github.com/ocornut/imgui
 - Version: 1.92.9b
