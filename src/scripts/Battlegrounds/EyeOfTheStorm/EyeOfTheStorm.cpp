@@ -42,6 +42,19 @@
 #include "Utilities/Util.hpp"
 #include "Utilities/MathConstants.hpp"
 
+static LocationVector getEOTSPositionOnGround(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
+{
+    LocationVector position(x, y, z, orientation);
+    if (map == nullptr)
+        return position;
+
+    const float groundHeight = map->getHeight(position, true, 100.0f);
+    if (groundHeight > VMAP_INVALID_HEIGHT_VALUE)
+        position.z = groundHeight + 0.5f;
+
+    return position;
+}
+
 static float EOTSBuffCoordinates[4][4] =
 {
     {2050.54f, 1372.66f, 1194.56f, 1.67f}, // BE Tower
@@ -295,7 +308,7 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
     LocationVector dest;
 
     const auto& startLocations = getEOTSStartLocations();
-    dest.changeCoords({ startLocations[t][0], startLocations[t][1], startLocations[t][2] });
+    dest = getEOTSPositionOnGround(m_mapMgr, startLocations[t][0], startLocations[t][1], startLocations[t][2]);
 
     for (uint8_t i = 0; i < EOTS_TOWER_COUNT; ++i)
     {
@@ -307,7 +320,7 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
             if (distcur < dist)
             {
                 dist = distcur;
-                dest.changeCoords({ EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2] });
+                dest = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
             }
         }
     }
@@ -751,7 +764,8 @@ void EyeOfTheStorm::UpdateCPs()
                         removeSpiritGuide(m_spiritGuides[i]);
                         m_spiritGuides[i] = nullptr;
                     }
-                    m_spiritGuides[i] = spawnSpiritGuide(EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2], 0, 1);
+                    const LocationVector graveyard = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
+                    m_spiritGuides[i] = spawnSpiritGuide(graveyard.x, graveyard.y, graveyard.z, 0, 1);
                     addSpiritGuide(m_spiritGuides[i]);
 
                     setWorldState(m_iconsStates[i][0], 0);
@@ -774,7 +788,8 @@ void EyeOfTheStorm::UpdateCPs()
                         m_spiritGuides[i] = nullptr;
                     }
 
-                    m_spiritGuides[i] = spawnSpiritGuide(EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2], 0, 0);
+                    const LocationVector graveyard = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
+                    m_spiritGuides[i] = spawnSpiritGuide(graveyard.x, graveyard.y, graveyard.z, 0, 0);
                     addSpiritGuide(m_spiritGuides[i]);
 
                     setWorldState(m_iconsStates[i][0], 0);
@@ -966,10 +981,11 @@ void EyeOfTheStorm::SpawnBuff(uint32_t x)
 LocationVector EyeOfTheStorm::GetStartingCoords(uint32_t Team)
 {
     const auto& startLocations = getEOTSStartLocations();
-    return LocationVector(startLocations[Team][0],
-                          startLocations[Team][1],
-                          startLocations[Team][2],
-                          startLocations[Team][3]);
+    return getEOTSPositionOnGround(m_mapMgr,
+                                   startLocations[Team][0],
+                                   startLocations[Team][1],
+                                   startLocations[Team][2],
+                                   startLocations[Team][3]);
 }
 
 void EyeOfTheStorm::OnStart()
@@ -988,8 +1004,10 @@ void EyeOfTheStorm::OnStart()
 
     // spirit guides
     const auto& startLocations = getEOTSStartLocations();
-    addSpiritGuide(spawnSpiritGuide(startLocations[0][0], startLocations[0][1], startLocations[0][2], 0, 0));
-    addSpiritGuide(spawnSpiritGuide(startLocations[1][0], startLocations[1][1], startLocations[1][2], 0, 1));
+    const LocationVector allianceStart = getEOTSPositionOnGround(m_mapMgr, startLocations[0][0], startLocations[0][1], startLocations[0][2]);
+    const LocationVector hordeStart = getEOTSPositionOnGround(m_mapMgr, startLocations[1][0], startLocations[1][1], startLocations[1][2]);
+    addSpiritGuide(spawnSpiritGuide(allianceStart.x, allianceStart.y, allianceStart.z, 0, 0));
+    addSpiritGuide(spawnSpiritGuide(hordeStart.x, hordeStart.y, hordeStart.z, 0, 1));
 
     // Remove the client-side no-despawn flag before destroying the barriers.
     for (uint8_t i = 0; i < 2; ++i)
