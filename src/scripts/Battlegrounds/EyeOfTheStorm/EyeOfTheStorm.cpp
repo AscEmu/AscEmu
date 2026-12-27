@@ -42,7 +42,7 @@
 #include "Utilities/Util.hpp"
 #include "Utilities/MathConstants.hpp"
 
-static LocationVector getEOTSPositionOnGround(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
+static LocationVector getEOTSPositionOnSurface(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
 {
     LocationVector position(x, y, z, orientation);
     if (map == nullptr)
@@ -50,7 +50,16 @@ static LocationVector getEOTSPositionOnGround(WorldMap* map, float x, float y, f
 
     const float groundHeight = map->getHeight(position, true, 100.0f);
     if (groundHeight > VMAP_INVALID_HEIGHT_VALUE)
-        position.z = groundHeight + 0.5f;
+        position.z = groundHeight;
+
+    return position;
+}
+
+static LocationVector getEOTSPositionOnGround(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
+{
+    LocationVector position = getEOTSPositionOnSurface(map, x, y, z, orientation);
+    if (position.z > VMAP_INVALID_HEIGHT_VALUE)
+        position.z += 0.5f;
 
     return position;
 }
@@ -114,45 +123,17 @@ const float EOTSTCLocations[EOTS_TOWER_COUNT][3] =
 };
 
 const float EOTSFlagLocation[3] = {2174.718750f, 1568.766113f, 1159.958740f};
-constexpr float EOTSStartLocationsLegacy[2][4] =
+// Z values are height-search hints; the map's terrain height is resolved at runtime.
+constexpr float EOTSStartLocations[2][4] =
 {
     {2523.686035f, 1596.597290f, 1269.347656f, 3.191859f},
     {1807.735962f, 1539.415649f, 1267.627319f, 0.0f},
 };
 
-// Keep MoP players at the same relative height inside the lowered force fields.
-constexpr float EOTSStartLocationsMoP[2][4] =
-{
-    {2523.686035f, 1596.597290f, 1247.9f, 3.191859f},
-    {1807.735962f, 1539.415649f, 1248.7f, 0.0f},
-};
-
-inline const auto& getEOTSStartLocations()
-{
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
-        return EOTSStartLocationsMoP;
-
-    return EOTSStartLocationsLegacy;
-}
-
-constexpr float EOTSBubbleLocationsLegacy[2][5] = {
+constexpr float EOTSBubbleLocations[2][5] = {
     {184719, 1803.21f, 1539.49f, 1261.09f, AscEmu::Math::PiF},
     {184720, 2527.6f, 1596.91f, 1262.13f, -3.12414f}
 };
-
-// The force fields sit lower on the 5.x terrain
-constexpr float EOTSBubbleLocationsMoP[2][5] = {
-    {184719, 1803.21f, 1539.49f, 1242.19f, AscEmu::Math::PiF},
-    {184720, 2527.6f, 1596.91f, 1240.7f, -3.12414f}
-};
-
-inline const auto& getEOTSBubbleLocations()
-{
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
-        return EOTSBubbleLocationsMoP;
-
-    return EOTSBubbleLocationsLegacy;
-}
 
 const float EOTSBubbleRotations[2][4] =
 {
@@ -307,7 +288,7 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
     float distcur;
     LocationVector dest;
 
-    const auto& startLocations = getEOTSStartLocations();
+    const auto& startLocations = EOTSStartLocations;
     dest = getEOTSPositionOnGround(m_mapMgr, startLocations[t][0], startLocations[t][1], startLocations[t][2]);
 
     for (uint8_t i = 0; i < EOTS_TOWER_COUNT; ++i)
@@ -645,14 +626,16 @@ void EyeOfTheStorm::OnCreate()
         m_CPBanner3[i]->PushToWorld(m_mapMgr);
     }
 
-    const auto& bubbleLocations = getEOTSBubbleLocations();
+    const auto& bubbleLocations = EOTSBubbleLocations;
 
     // BUBBLES
     for (uint8_t i = 0; i < 2; ++i)
     {
+        const LocationVector bubblePosition = getEOTSPositionOnSurface(
+            m_mapMgr, bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3], bubbleLocations[i][4]);
         m_bubbles[i] = m_mapMgr->getSpawnManager().createGameObject(
             static_cast<uint32_t>(bubbleLocations[i][0]),
-            LocationVector(bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3], bubbleLocations[i][4]),
+            bubblePosition,
             QuaternionData(EOTSBubbleRotations[i][0], EOTSBubbleRotations[i][1], EOTSBubbleRotations[i][2], EOTSBubbleRotations[i][3]));
         if (m_bubbles[i] == nullptr)
         {
@@ -980,7 +963,7 @@ void EyeOfTheStorm::SpawnBuff(uint32_t x)
 
 LocationVector EyeOfTheStorm::GetStartingCoords(uint32_t Team)
 {
-    const auto& startLocations = getEOTSStartLocations();
+    const auto& startLocations = EOTSStartLocations;
     return getEOTSPositionOnGround(m_mapMgr,
                                    startLocations[Team][0],
                                    startLocations[Team][1],
@@ -1003,7 +986,7 @@ void EyeOfTheStorm::OnStart()
     sEventMgr.AddEvent(this, &EyeOfTheStorm::UpdateCPs, EVENT_EOTS_CHECK_CAPTURE_POINT_STATUS, 5000, 0, EVENT_FLAG_DO_NOT_EXECUTE_IN_WORLD_CONTEXT);
 
     // spirit guides
-    const auto& startLocations = getEOTSStartLocations();
+    const auto& startLocations = EOTSStartLocations;
     const LocationVector allianceStart = getEOTSPositionOnGround(m_mapMgr, startLocations[0][0], startLocations[0][1], startLocations[0][2]);
     const LocationVector hordeStart = getEOTSPositionOnGround(m_mapMgr, startLocations[1][0], startLocations[1][1], startLocations[1][2]);
     addSpiritGuide(spawnSpiritGuide(allianceStart.x, allianceStart.y, allianceStart.z, 0, 0));
