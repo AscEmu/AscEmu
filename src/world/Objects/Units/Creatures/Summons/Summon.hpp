@@ -21,6 +21,8 @@ public:
     virtual void load(CreatureProperties const* creatureProperties, Unit* unitOwner, LocationVector const& position, uint32_t duration, uint32_t spellId);
 
     virtual void unSummon();
+    /// The owner left the world or was destroyed: the summon goes on without one
+    void onOwnerGone();
     void dieAndDisappearOnExpire();
 
     // Despawn Type
@@ -70,10 +72,13 @@ public:
 
 protected:
     void _onUnsummon();
+    void _leaveOwnerLooseList();
     bool _hasExtendedDespawnDelayInDeath() const;
 
     Unit* m_unitOwner = nullptr;
     bool m_summonActive = false;
+    // The owner lists this summon as one without a slot; while set, m_unitOwner is alive
+    bool m_isLooseSummon = false;
 
     // This determines how Despawning of our Summon is Handled
     CreatureSummonDespawnType m_despawnType = MANUAL_DESPAWN;
