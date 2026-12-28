@@ -16,6 +16,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/MySQLDataStore.hpp"
 #include "Storage/MySQLStructures.h"
 #include "Map/Management/MapMgr.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 #include "Map/Management/SpawnManager.hpp"
 #include "Map/Visibility/SpatialIndex.hpp"
 #include "Spell/SpellMgr.hpp"
@@ -3455,7 +3456,7 @@ bool AIInterface::canCreatePath(float x, float y, float z)
     //make sure current spline is updated
     MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
     dtNavMesh* nav = const_cast<dtNavMesh*>(mmap->GetNavMesh(m_Unit->GetMapId()));
-    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(m_Unit->GetMapId(), m_Unit->GetInstanceID()));
+    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(m_Unit->GetMapId(), m_Unit->GetInstanceID(), MapPartitioning::currentQuerySlot()));
     //NavMeshData* nav = CollideInterface.GetNavMesh(m_Unit->GetMapId());
 
     if (nav == nullptr)

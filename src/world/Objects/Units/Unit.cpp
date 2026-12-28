@@ -8961,7 +8961,7 @@ void Unit::removeReflect(uint32_t spellId, bool apply)
                             if (member == nullptr || member == player || !member->IsInWorld() || !member->isAlive() || member->hasAurasWithId(59725))
                                 continue;
 
-                            if (!member->isInRange(player, 20))
+                            if (!member->IsInMap(player) || !member->isInRange(player, 20))
                                 continue;
 
                             player->castSpell(member, 59725, true);

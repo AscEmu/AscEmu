@@ -33,6 +33,17 @@ uint32_t GuidAllocator::allocateLow(uint32_t highTypeMasked, bool canReuse)
     return ++next;
 }
 
+void GuidAllocator::setLowBase(uint32_t highTypeMasked, uint32_t base)
+{
+    const int idx = slotOf(highTypeMasked);
+    if (idx < 0)
+        return;
+
+    std::lock_guard<std::mutex> lock(m_mutex);
+    if (base < 0xFFFFFFu && m_nextLow[idx] < base)
+        m_nextLow[idx] = base;
+}
+
 uint64_t GuidAllocator::packRaw(uint32_t highType, uint32_t entryId, uint32_t lowCounter)
 {
     const uint64_t highPart =

@@ -299,16 +299,32 @@ namespace MMAP
         }
 
         MMapData* mmap = itr->second.get();
-        if (mmap->navMeshQueries.find(instanceId) == mmap->navMeshQueries.end())
+
+        // the queries of all thread slots of the instance
+        bool unloaded = false;
+        {
+            std::lock_guard<std::mutex> lock(m_navMeshQueryMutex);
+            for (auto queryItr = mmap->navMeshQueries.begin(); queryItr != mmap->navMeshQueries.end();)
+            {
+                if ((queryItr->first >> 8) == instanceId)
+                {
+                    dtFreeNavMeshQuery(queryItr->second);
+                    queryItr = mmap->navMeshQueries.erase(queryItr);
+                    unloaded = true;
+                }
+                else
+                {
+                    ++queryItr;
+                }
+            }
+        }
+
+        if (!unloaded)
         {
             sLogger.debug("MMAP:unloadMapInstance: Asked to unload not loaded dtNavMeshQuery mapId {:04} instanceId {}", mapId, instanceId);
             return false;
         }
 
-        dtNavMeshQuery* query = mmap->navMeshQueries[instanceId];
-
-        dtFreeNavMeshQuery(query);
-        mmap->navMeshQueries.erase(instanceId);
         sLogger.debug("MMAP:unloadMapInstance: Unloaded mapId {:04} instanceId {}", mapId, instanceId);
 
         return true;
@@ -323,14 +339,21 @@ namespace MMAP
         return itr->second->navMesh;
     }
 
-    dtNavMeshQuery const* MMapManager::GetNavMeshQuery(uint32_t mapId, uint32_t instanceId)
+    dtNavMeshQuery const* MMapManager::GetNavMeshQuery(uint32_t mapId, uint32_t instanceId, uint32_t threadSlot /*= 0*/)
     {
         MMapDataSet::const_iterator itr = GetMMapData(mapId);
         if (itr == loadedMMaps.end())
             return nullptr;
 
         MMapData* mmap = itr->second.get();
-        if (mmap->navMeshQueries.find(instanceId) == mmap->navMeshQueries.end())
+        const uint64_t queryKey = packQueryKey(instanceId, threadSlot);
+
+        std::lock_guard<std::mutex> lock(m_navMeshQueryMutex);
+
+        const auto queryItr = mmap->navMeshQueries.find(queryKey);
+        if (queryItr != mmap->navMeshQueries.end())
+            return queryItr->second;
+
         {
             // allocate mesh query
             dtNavMeshQuery* query = dtAllocNavMeshQuery();
@@ -342,11 +365,10 @@ namespace MMAP
                 return nullptr;
             }
 
-            sLogger.debug("MMAP:GetNavMeshQuery: created dtNavMeshQuery for mapId {:04} instanceId {}", mapId, instanceId);
-            mmap->navMeshQueries.insert(std::pair<uint32_t, dtNavMeshQuery*>(instanceId, query));
+            sLogger.debug("MMAP:GetNavMeshQuery: created dtNavMeshQuery for mapId {:04} instanceId {} thread slot {}", mapId, instanceId, threadSlot);
+            mmap->navMeshQueries.insert(std::pair<uint64_t, dtNavMeshQuery*>(queryKey, query));
+            return query;
         }
-
-        return mmap->navMeshQueries[instanceId];
     }
 
     // ######################## Runtime off-mesh connections ########################

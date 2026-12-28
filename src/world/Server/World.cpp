@@ -125,6 +125,11 @@ void World::initialize()
 
 void World::finalize()
 {
+    // The maps first: their threads still update objects, and those use the data of the
+    // managers that are taken apart below (transport paths, quests, weather, ...).
+    sLogger.info("MapMgr : ~MapMgr()");
+    sMapMgr.shutdown();
+
     sLogger.info("WorldLog : ~WorldLog()");
     sWorldPacketLog.finalize();
     if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
@@ -154,8 +159,6 @@ void World::finalize()
     sLogger.info("GuildMgr", "~GuildMgr()");
     sGuildMgr.finalize();
 
-    sLogger.info("MapMgr : ~MapMgr()");
-    sMapMgr.shutdown();
 
     sLogger.info("WordFilter : ~WordFilter()");
     g_chatFilter = nullptr;

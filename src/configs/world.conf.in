@@ -1080,6 +1080,150 @@
                   CheckTriggerPrerequisites    = "1">
 
 ################################################################################
+# World Layering
+#
+#    How a busy continent is handled. With both Layering and Partitioning
+#    disabled (the default) the server works exactly as it always did: one map
+#    and one map thread per continent.
+#
+#    Layering splits a continent into several independent copies ("layers")
+#    once it holds too many players. Every layer has its own creatures, game
+#    objects, visibility and map thread; players on different layers do not see
+#    each other. Chat, whispers, mail, guild, group and the auction house are
+#    not affected. Dungeons, raids, battlegrounds and arenas are never layered.
+#    Changing any value needs a restart.
+#
+#    Enabled
+#        Default: 0 (disabled)
+#
+#    MaxPlayersPerLayer
+#        A new layer is created when every layer of a map holds this many
+#        players. The first layer of a map always exists.
+#        Default: 400
+#
+#    MinPlayersPerLayer
+#        A layer with this many players or fewer is merged into another layer
+#        of its map when its players fit there. Empty layers are removed.
+#        Has to be lower than MaxPlayersPerLayer.
+#        Default: 80
+#
+#    ChangeCooldown
+#        Time in seconds a player stays on its layer after it was put there.
+#        Prevents hopping between layers to farm the same spawn several times.
+#        A group invite still moves the new member to the layer of the leader.
+#        Default: 1800 (30 minutes)
+#
+#    MergeInterval
+#        Time in seconds between two checks for layers to merge or remove.
+#        Default: 300 (5 minutes)
+#
+#    MapIds
+#        Comma separated list of the continents that are layered,
+#        for example "0,1,530,571". Empty: every continent.
+#        Default: ""
+#
+#    Notes
+#        - A player is put on a layer when it enters the map (login, teleport,
+#          map change) or joins a group. Group members follow their leader.
+#        - Moving to another layer shows a loading screen.
+#        - Ships and zeppelins between continents, and game event spawns, only
+#          exist on the first layer of a map.
+#        - GM commands: .layer info, .layer list [map], .layer join <number>
+#          For testing: .layer create (new empty layer of the current map),
+#          .layer merge (run the merge and cleanup check now)
+#
+#    TestLayers
+#        FOR TESTING ONLY. At every merge check the server removes the empty
+#        layers and then creates this many new layers of each layered map,
+#        without a player asking for one. With a short MergeInterval this
+#        creates and removes layers over and over on an empty realm. Every
+#        layer is a full copy of the continent, it needs memory and CPU.
+#        Range 0 - 8. Never enable it on a live realm.
+#        Default: 0
+#
+
+<Layering Enabled            = "0"
+          MaxPlayersPerLayer = "400"
+          MinPlayersPerLayer = "80"
+          ChangeCooldown     = "1800"
+          MergeInterval      = "300"
+          MapIds             = ""
+          TestLayers         = "0">
+
+################################################################################
+# Map Partitioning
+#
+#    EXPERIMENTAL. Updates the creatures of a continent on several threads
+#    instead of on the one thread of the map. Test it on a test realm first:
+#    this has not run on a live realm yet, and a mistake in it shows up as a
+#    crash or a frozen map, not as a wrong number.
+#
+#    How it works: the map is cut into tiles of TileGrids x TileGrids grids (a
+#    grid is 533 yards). The tiles are coloured like a chessboard with four
+#    colours. All tiles of one colour are updated at the same time, each on its
+#    own thread, then the next colour. Two tiles of the same colour are always
+#    at least two grids apart, so two threads never work on the same place.
+#
+#    What it speeds up: the creatures (AI, movement, pathfinding, spells) of a
+#    map whose players are spread over several tiles. What it does not speed
+#    up: players, pets, game objects and the network packets are still handled
+#    by the map thread, and everybody standing in one city is one tile. For
+#    more players per continent use Layering above; both can be on together,
+#    then every layer of a listed map is partitioned on its own.
+#
+#    Creatures that are tied to something far away (a pet or guardian, a
+#    creature on a transport or vehicle, one that is possessed, one whose
+#    target is more than half a grid outside of its tile) are updated by the
+#    map thread as before.
+#
+#    The GM command ".partition status" shows what the last five seconds
+#    looked like: how many creatures ran on the workers, the time saved.
+#    Changing any value needs a restart.
+#
+#    Enabled
+#        Default: 0 (disabled, every map is updated by its map thread alone)
+#
+#    MapIds
+#        Comma separated ids of the continents to partition, for example
+#        "0,1,530,571". Instances and battlegrounds are never partitioned.
+#        Default: ""
+#
+#    WorkerThreads
+#        Threads that update tiles, shared by all partitioned maps. The map
+#        thread works too, so 3 means up to 4 tiles of a map at once.
+#        0 = half of the cores of the machine (at least 1, at most 8).
+#        Range 0 - 32.
+#        Default: 0
+#
+#    MinPopulationForFanout
+#        Number of players on the map from which on its creatures are updated
+#        on the workers. Below it the map thread does it alone.
+#        Default: 50
+#
+#    TileGrids
+#        Grids on one side of a tile. Smaller tiles mean more of them can run
+#        at the same time, 2 is the smallest size at which two tiles of the
+#        same colour stay far enough apart. Range 2 - 16.
+#        Default: 2
+#
+#    TestAllGridsActive
+#        FOR TESTING ONLY. Keeps every grid of the partitioned maps loaded and
+#        active, so all creatures of a continent are updated without a player
+#        being there, and writes the numbers of ".partition status" to the
+#        log every 5 seconds. Together with MinPopulationForFanout = "0" this
+#        puts the partitioned update under full load on an empty realm.
+#        Needs a lot of memory and CPU. Never enable it on a live realm.
+#        Default: 0
+#
+
+<Partitioning Enabled                = "0"
+              MapIds                 = ""
+              WorkerThreads          = "0"
+              MinPopulationForFanout = "50"
+              TileGrids              = "2"
+              TestAllGridsActive     = "0">
+
+################################################################################
 # BattleGround settings
 # Note: Set the minimum and maximum number of players on each team. (default value).
 #

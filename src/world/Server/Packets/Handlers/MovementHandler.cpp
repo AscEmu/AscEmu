@@ -32,6 +32,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/WDB/WDBStructures.hpp"
 #include "Utilities/MathConstants.hpp"
 #include "Server/PacketBroadcast.hpp"
+#include "Map/Management/MapMgr.hpp"
+#include "Map/Maps/BaseMap.hpp"
+#include "Map/Maps/WorldMap.hpp"
 
 using namespace AscEmu::Packets;
 
@@ -781,6 +784,18 @@ void WorldSession::handleMoveWorldportAckOpcode(WorldPacket& /*recvPacket*/)
     }
 
     WorldMap* world = sMapMgr.findWorldMap(_player->GetMapId(), _player->GetInstanceID());
+    if (world == nullptr)
+    {
+        // the layer of a continent can be removed while the client loads, any other layer does
+        const BaseMap* targetBaseMap = sMapMgr.findBaseMap(_player->GetMapId());
+        if (targetBaseMap && !targetBaseMap->isInstanceableMap())
+        {
+            world = sMapMgr.resolveContinentForPlayer(_player->GetMapId(), _player);
+            if (world)
+                _player->SetInstanceID(static_cast<int32_t>(world->getInstanceId()));
+        }
+    }
+
     if (world == nullptr)
     {
         recoverFailedWorldport("Worldport destination map not found");

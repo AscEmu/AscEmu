@@ -11783,7 +11783,7 @@ void Player::onKillUnitCurrency(Unit* unit, bool innerLoop)
             for (uint32_t i = 0; i < m_Group->GetSubGroupCount(); ++i)
                 for (const auto* groupMember : m_Group->GetSubGroup(i)->getGroupMembers())
                     if (auto* player = sObjectMgr.getPlayer(groupMember->guid))
-                        if (player->isInRange(this, 100.0f))
+                        if (player->IsInMap(this) && player->isInRange(this, 100.0f))
                             player->onKillUnitCurrency(unit, true);
 
             m_Group->getLock().unlock();
@@ -11813,7 +11813,7 @@ void Player::onKillUnitReputation(Unit* unit, bool innerLoop)
             for (uint32_t i = 0; i < m_Group->GetSubGroupCount(); ++i)
                 for (const auto* groupMember : m_Group->GetSubGroup(i)->getGroupMembers())
                     if (auto* player = sObjectMgr.getPlayer(groupMember->guid))
-                        if (player->isInRange(this, 100.0f))
+                        if (player->IsInMap(this) && player->isInRange(this, 100.0f))
                             player->onKillUnitReputation(unit, true);
 
             m_Group->getLock().unlock();
@@ -14582,8 +14582,13 @@ void Player::saveToDB(bool newCharacter /* =false */)
     ss << uint32_t(m_deathState) << ", " << m_talentResetsCount << ", " << m_firstLogin << ", " << m_loginFlag << ", " << m_arenaPoints << ", " << (uint32_t)m_stableSlotCount << ", ";
 
     // instances
+    // A continent is always stored with instance id 0: the layer of a continent is assigned
+    // again at login, its id means nothing after a restart.
+    const BaseMap* savedBaseMap = sMapMgr.findBaseMap(m_mapId);
     if (in_arena)
         ss << getBGEntryInstanceId() << ", ";
+    else if (savedBaseMap && !savedBaseMap->isInstanceableMap())
+        ss << 0 << ", ";
     else
         ss << m_instanceId << ", ";
 
@@ -15604,7 +15609,16 @@ void Player::resolveLoginDestination()
 {
     // Resolve before fullLogin() sends LOGIN_VERIFY_WORLD so rejected instances never trigger a loading screen.
     BaseMap* baseMap = sMapMgr.findBaseMap(GetMapId());
-    if (!baseMap || !baseMap->isInstanceableMap() || baseMap->isBattlegroundOrArena())
+    if (baseMap && !baseMap->isInstanceableMap())
+    {
+        // Continent: with World Layering the player is put on a layer here, without it this
+        // is the continent map and the instance id is 0 as it always was.
+        const WorldMap* continent = sMapMgr.resolveContinentForPlayer(GetMapId(), this);
+        SetInstanceID(continent ? static_cast<int32_t>(continent->getInstanceId()) : 0);
+        return;
+    }
+
+    if (!baseMap || baseMap->isBattlegroundOrArena())
         return;
 
     const uint32_t storedMapId = GetMapId();
@@ -15656,7 +15670,12 @@ void Player::resolveLoginDestination()
         SetPosition(fallbackPosition);
         obj_movement_info.clearTransportData();
 
-        sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId);
+        if (const WorldMap* fallbackMap = sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId))
+        {
+            // a continent fallback may be a layer
+            fallbackInstanceId = fallbackMap->getInstanceId();
+            SetInstanceID(static_cast<int32_t>(fallbackInstanceId));
+        }
 
         sLogger.info(
             "Player '{}' ({}) cannot restore stored instance {}:{} (reason {}); login destination changed to map {}:{} before world verification.",

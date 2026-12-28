@@ -9,9 +9,11 @@ This file is released under the MIT license. See README-MIT for more information
 #include "InstanceNumberGen.hpp"
 #include "Utilities/Util.hpp"
 #include "Map/Maps/InstanceDefines.hpp"
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 #include <list>
+#include <vector>
 
 enum PlayerTeam : uint8_t;
 
@@ -45,6 +47,8 @@ public:
     void initialize();
     // Continents are created before the script libraries are loaded - attach their map scripts afterwards
     void loadContinentScripts();
+    /// starts the threads of the continents created at server start, once everything they read is loaded
+    void startContinentThreads();
     void initializeInstanceIds();
     EnterState canPlayerEnter(uint32_t mapid, uint32_t minLevel, Player* player, bool loginCheck = false, uint32_t requestedInstanceId = 0);
     void shutdown();
@@ -70,6 +74,28 @@ public:
 
     // Multi
     WorldMap* findWorldMap(uint32_t mapId, uint32_t instanceId) const;
+
+    //////////////////////////////////////////////////////////////////////////////////////////
+    // World Layering (see LayerMgr.hpp). Without layering a continent has exactly one
+    // WorldMap and every function below resolves to it.
+
+    /// the continent map and all of its layers
+    std::vector<WorldMap*> findWorldMaps(uint32_t mapId) const;
+
+    /// the layer a player enters a continent on. A requested layer is taken when it exists
+    /// (summons, battleground entry points), otherwise LayerMgr decides and a new layer is
+    /// created when every existing one is full.
+    WorldMap* resolveContinentForPlayer(uint32_t mapId, Player* player, uint32_t requestedLayerId = 0);
+
+    /// moves a player to another layer of the continent it stands on, same position.
+    /// Has to be called on the map thread of the player. False when the player can not be
+    /// moved right now (combat, taxi, transport, dead, already transferring).
+    bool migratePlayerToLayer(Player* player, uint32_t targetLayerId);
+
+    /// Testing (GM commands): a new layer although the existing ones are not full, and a
+    /// merge sweep right now instead of at the next interval.
+    WorldMap* createLayerForTest(uint32_t mapId) { return createLayer(mapId, true); }
+    void runLayerMergeSweep() { processLayerMerges(); }
     bool isBattlegroundLoginValid(uint32_t mapId, uint32_t instanceId, PlayerTeam team);
 
     // InstanceId Generation
@@ -82,6 +108,14 @@ private:
     typedef std::list<std::unique_ptr<WorldMap>> MapRemovePool;
 
     uint32_t lastMapMgrUpdate = Util::getMSTime();
+
+    // World Layering
+    WorldMap* createLayer(uint32_t mapId, bool force = false);
+    void removeLayer(uint32_t mapId, uint32_t layerId);
+    void processLayerMerges();
+    uint32_t m_lastLayerMerge = Util::getMSTime();
+    uint32_t m_layerCounter = 0;
+    mutable std::atomic<bool> m_continentThreadsStarted = false;
 
     std::mutex m_mapsLock;
 

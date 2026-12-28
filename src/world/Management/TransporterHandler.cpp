@@ -79,6 +79,11 @@ void TransportHandler::spawnContinentTransports(WorldMap* map)
         if (tInfo->keyFrames.begin()->Node.mapid != mapId)
             continue;
 
+        // World Layering: a ship or zeppelin to another continent would arrive on a map
+        // that has no matching layer, so those only run on the continent map itself
+        if (map->isLayer() && tInfo->mapsUsed.size() > 1)
+            continue;
+
         if (createTransport(entry, map) != nullptr)
             ++createCount;
     }
@@ -169,6 +174,21 @@ void TransportHandler::loadTransportForPlayers(Player* player)
 
     if (count > 0 && transData.size() > 0)
         player->getUpdateMgr().pushCreationData(&transData, count);
+}
+
+void TransportHandler::removeTransport(Transporter* transport)
+{
+    std::lock_guard lock(_TransportLock);
+
+    _Transports.erase(transport);
+
+    for (auto itr = _Transporters.begin(); itr != _Transporters.end();)
+    {
+        if (itr->second == transport)
+            itr = _Transporters.erase(itr);
+        else
+            ++itr;
+    }
 }
 
 void TransportHandler::removeInstancedTransport(Transporter* transport, uint32_t instanceID)

@@ -58,6 +58,8 @@ SpawnManager::SpawnManager(WorldMap& map, visibility::VisibilitySystem& visibili
 
 uint32_t SpawnManager::allocEphemeralId()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::unique_lock lk(m_mutex);
 
     for (;;)
@@ -74,12 +76,16 @@ uint32_t SpawnManager::allocEphemeralId()
 
 void SpawnManager::indexHomeNoLock(const SpawnKey& key, int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (gid >= 0)
         m_gridIndex[gid].insert(key);
 }
 
 void SpawnManager::unindexHomeNoLock(const SpawnKey& key, int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (gid < 0)
         return;
 
@@ -94,12 +100,16 @@ void SpawnManager::unindexHomeNoLock(const SpawnKey& key, int gid)
 
 void SpawnManager::indexCurrentNoLock(const SpawnKey& key, int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (gid >= 0)
         m_currentGridIndex[gid].insert(key);
 }
 
 void SpawnManager::unindexCurrentNoLock(const SpawnKey& key, int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (gid < 0)
         return;
 
@@ -120,6 +130,8 @@ void SpawnManager::unindexCurrentNoLock(const SpawnKey& key, int gid)
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::loadSpawns(bool reload)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const uint32_t mapId = m_worldMap.getBaseMap()->getMapId();
 
     std::unique_lock lk(m_mutex);
@@ -217,6 +229,8 @@ void SpawnManager::loadSpawns(bool reload)
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::refreshTemplateFromObjectNoLock(SpawnState& state, Object* object, bool updateHomePosition, bool syncPersistent)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!object || (state.persistent && !syncPersistent))
         return;
 
@@ -316,6 +330,8 @@ void SpawnManager::refreshTemplateFromObjectNoLock(SpawnState& state, Object* ob
 
 Object* SpawnManager::findSpawnObject(const SpawnKey& key) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     uint64_t guidRaw = 0;
     {
         std::shared_lock lk(m_mutex);
@@ -335,6 +351,8 @@ Object* SpawnManager::findSpawnObject(const SpawnKey& key) const
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::registerPersistentCreature(Creature* creature, const MySQLStructure::CreatureSpawn& row)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!creature)
         return;
 
@@ -396,6 +414,8 @@ void SpawnManager::registerPersistentCreature(Creature* creature, const MySQLStr
 
 void SpawnManager::registerPersistentGameObject(GameObject* go, const MySQLStructure::GameobjectSpawn& row)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!go)
         return;
 
@@ -467,6 +487,8 @@ void SpawnManager::registerPersistentGameObject(GameObject* go, const MySQLStruc
 //////////////////////////////////////////////////////////////////////////////////////////
 Creature* SpawnManager::createCreature(uint32_t entry, LocationVector const& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = m_objectFactory.createCreature(entry, pos);
     if (!creature)
         return nullptr;
@@ -510,6 +532,8 @@ Creature* SpawnManager::createCreature(uint32_t entry, LocationVector const& pos
 
 GameObject* SpawnManager::createGameObject(uint32_t entry, LocationVector const& pos, QuaternionData const& rotation)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = m_objectFactory.createGameObject(entry, pos, rotation);
     if (!go)
         return nullptr;
@@ -556,6 +580,8 @@ GameObject* SpawnManager::createGameObject(uint32_t entry, LocationVector const&
 
 GameObject* SpawnManager::createGameObject(uint32_t entry, LocationVector const& pos, float scale)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObject(entry, pos, QuaternionData{});
     if (go)
         go->setScale(scale);
@@ -564,6 +590,8 @@ GameObject* SpawnManager::createGameObject(uint32_t entry, LocationVector const&
 
 bool SpawnManager::regenerateCreatureGuid(Creature* creature, uint32_t entry)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!creature || creature->IsInWorld())
         return false;
 
@@ -607,6 +635,8 @@ bool SpawnManager::regenerateCreatureGuid(Creature* creature, uint32_t entry)
 
 bool SpawnManager::regenerateGameObjectGuid(GameObject* gameObject, uint32_t entry)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!gameObject || gameObject->IsInWorld())
         return false;
 
@@ -647,6 +677,8 @@ bool SpawnManager::regenerateGameObjectGuid(GameObject* gameObject, uint32_t ent
 
 bool SpawnManager::pushToWorld(Object* object)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!object)
         return false;
 
@@ -699,6 +731,8 @@ bool SpawnManager::pushToWorld(Object* object)
 
 bool SpawnManager::addToWorld(Object* object)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!object || object->IsInWorld())
         return false;
 
@@ -710,6 +744,8 @@ bool SpawnManager::addToWorld(Object* object)
 
 void SpawnManager::processQueuedAdds()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<Object*> pending;
     {
         std::lock_guard lk(m_pendingAddsMutex);
@@ -722,6 +758,8 @@ void SpawnManager::processQueuedAdds()
 
 bool SpawnManager::removeFromWorld(Object* object)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!object)
         return false;
 
@@ -757,6 +795,8 @@ bool SpawnManager::removeFromWorld(Object* object)
 
 Creature* SpawnManager::summonCreature(uint32_t entry, LocationVector const& pos, bool noRespawn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreature(entry, pos);
     if (!creature)
         return nullptr;
@@ -777,6 +817,8 @@ Creature* SpawnManager::summonCreature(uint32_t entry, LocationVector const& pos
 
 GameObject* SpawnManager::summonGameObject(uint32_t entry, LocationVector const& pos, QuaternionData const& rotation, bool noRespawn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObject(entry, pos, rotation);
     if (!go)
         return nullptr;
@@ -801,6 +843,8 @@ GameObject* SpawnManager::summonGameObject(uint32_t entry, LocationVector const&
 //////////////////////////////////////////////////////////////////////////////////////////
 Creature* SpawnManager::spawnCreature(uint32_t entry, LocationVector const& pos, const MySQLStructure::CreatureSpawn* row)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!row)
     {
         Creature* creature = createCreature(entry, pos);
@@ -874,6 +918,8 @@ Creature* SpawnManager::spawnCreature(uint32_t entry, LocationVector const& pos,
 
 GameObject* SpawnManager::spawnGameObject(uint32_t entry, LocationVector const& pos, QuaternionData const& rotation, const MySQLStructure::GameobjectSpawn* row)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!row)
     {
         GameObject* go = createGameObject(entry, pos, rotation);
@@ -953,6 +999,8 @@ GameObject* SpawnManager::spawnGameObject(uint32_t entry, LocationVector const& 
 
 Creature* SpawnManager::spawnPersistentCreature(uint32_t entry, LocationVector const& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreature(entry, pos);
     if (!creature || !pushToWorld(creature))
         return nullptr;
@@ -963,6 +1011,8 @@ Creature* SpawnManager::spawnPersistentCreature(uint32_t entry, LocationVector c
 
 GameObject* SpawnManager::spawnPersistentGameObject(uint32_t entry, LocationVector const& pos, QuaternionData const& rotation)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObject(entry, pos, rotation);
     if (!go || !pushToWorld(go))
         return nullptr;
@@ -973,6 +1023,8 @@ GameObject* SpawnManager::spawnPersistentGameObject(uint32_t entry, LocationVect
 
 GameObject* SpawnManager::spawnGameObject(uint32_t entry, LocationVector const& pos, float scale)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObject(entry, pos, scale);
     return go && pushToWorld(go) ? go : nullptr;
 }
@@ -984,6 +1036,8 @@ GameObject* SpawnManager::spawnGameObject(uint32_t entry, LocationVector const& 
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::spawnAutonomousSpawns()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<SpawnKey> keys;
 
     {
@@ -1006,6 +1060,8 @@ void SpawnManager::spawnAutonomousSpawns()
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::onGridActivated(int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<SpawnKey> keys;
 
     {
@@ -1058,6 +1114,8 @@ void SpawnManager::onGridActivated(int gid)
 //////////////////////////////////////////////////////////////////////////////////////////
 void SpawnManager::onGridUnload(int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<SpawnKey> currentKeys;
 
     {
@@ -1126,6 +1184,8 @@ void SpawnManager::onGridUnload(int gid)
 
 void SpawnManager::onGridChanged(const WoWGuid& guid, int oldGid, int newGid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (oldGid == newGid)
         return;
 
@@ -1142,6 +1202,8 @@ void SpawnManager::onGridChanged(const WoWGuid& guid, int oldGid, int newGid)
 
 void SpawnManager::onInterestProfileChanged(const WoWGuid& guid, bool autonomous)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::unique_lock lk(m_mutex);
 
     auto keyIt = m_guidToSpawn.find(guid.getRawGuid());
@@ -1157,6 +1219,8 @@ void SpawnManager::onInterestProfileChanged(const WoWGuid& guid, bool autonomous
 
 void SpawnManager::addRespawnForCreature(Creature* creature)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!creature)
         return;
 
@@ -1188,16 +1252,22 @@ void SpawnManager::addRespawnForCreature(Creature* creature)
 
 RespawnMap& SpawnManager::getRespawnMapForType(SpawnObjectType type)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     return type == SPAWN_TYPE_CREATURE ? m_creatureRespawns : m_gameObjectRespawns;
 }
 
 RespawnMap const& SpawnManager::getRespawnMapForType(SpawnObjectType type) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     return type == SPAWN_TYPE_CREATURE ? m_creatureRespawns : m_gameObjectRespawns;
 }
 
 time_t SpawnManager::getRespawnTime(SpawnObjectType type, uint32_t spawnId) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
     auto const& map = getRespawnMapForType(type);
     auto it = map.find(spawnId);
@@ -1206,6 +1276,8 @@ time_t SpawnManager::getRespawnTime(SpawnObjectType type, uint32_t spawnId) cons
 
 uint32_t SpawnManager::spawnIdForGuid(uint64_t guidRaw) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
     auto it = m_guidToSpawn.find(guidRaw);
     return it == m_guidToSpawn.end() ? 0 : it->second.id;
@@ -1213,6 +1285,8 @@ uint32_t SpawnManager::spawnIdForGuid(uint64_t guidRaw) const
 
 Creature* SpawnManager::findLiveCreature(uint32_t spawnId) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Object* object = findSpawnObject({ SPAWN_TYPE_CREATURE, spawnId });
     return object && object->isCreature() ? static_cast<Creature*>(object) : nullptr;
 }
@@ -1220,6 +1294,8 @@ Creature* SpawnManager::findLiveCreature(uint32_t spawnId) const
 
 bool SpawnManager::isPersistentSpawn(uint64_t guidRaw) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
 
     auto guidIt = m_guidToSpawn.find(guidRaw);
@@ -1232,6 +1308,8 @@ bool SpawnManager::isPersistentSpawn(uint64_t guidRaw) const
 
 bool SpawnManager::isAutonomousSpawn(uint64_t guidRaw) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
 
     auto guidIt = m_guidToSpawn.find(guidRaw);
@@ -1244,6 +1322,8 @@ bool SpawnManager::isAutonomousSpawn(uint64_t guidRaw) const
 
 bool SpawnManager::getCreatureSpawnTemplate(uint64_t guidRaw, MySQLStructure::CreatureSpawn& out) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
 
     auto guidIt = m_guidToSpawn.find(guidRaw);
@@ -1264,6 +1344,8 @@ bool SpawnManager::getCreatureSpawnTemplate(uint64_t guidRaw, MySQLStructure::Cr
 
 bool SpawnManager::syncCreatureSpawn(Creature* creature, bool updateHomePosition)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!creature)
         return false;
 
@@ -1297,6 +1379,8 @@ bool SpawnManager::syncCreatureSpawn(Creature* creature, bool updateHomePosition
 
 bool SpawnManager::syncGameObjectSpawn(GameObject* gameObject, bool updateHomePosition)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!gameObject)
         return false;
 
@@ -1330,6 +1414,8 @@ bool SpawnManager::syncGameObjectSpawn(GameObject* gameObject, bool updateHomePo
 
 bool SpawnManager::hasSavedRespawn(SpawnObjectType type, uint32_t spawnId, time_t& when_out) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
     auto const& mp = mapFor(type);
     auto it = mp.find(spawnId);
@@ -1342,11 +1428,15 @@ bool SpawnManager::hasSavedRespawn(SpawnObjectType type, uint32_t spawnId, time_
 
 void SpawnManager::ensureRespawnScheduled(SpawnObjectType type, uint32_t spawnId, uint32_t entry, time_t when)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     scheduleRespawn(type, spawnId, entry, when);
 }
 
 void SpawnManager::loadRespawnTimes()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     CharacterDatabase.execute(
         "DELETE FROM respawn "
         "WHERE mapId=%u AND instanceId=%u AND respawnTime <= UNIX_TIMESTAMP()",
@@ -1381,6 +1471,8 @@ void SpawnManager::loadRespawnTimes()
 
 void SpawnManager::processRespawns()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const time_t now = std::time(nullptr);
 
     while (true)
@@ -1442,6 +1534,8 @@ void SpawnManager::processRespawns()
 
 bool SpawnManager::respawnNow(SpawnObjectType type, uint32_t spawnId)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const SpawnKey key{ type, spawnId };
     bool persistent = false;
     bool autonomous = false;
@@ -1486,18 +1580,24 @@ bool SpawnManager::respawnNow(SpawnObjectType type, uint32_t spawnId)
 
 bool SpawnManager::respawnNow(SpawnObjectType type, uint64_t guidRaw)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const uint32_t sid = spawnIdForGuid(guidRaw);
     return sid ? respawnNow(type, sid) : false;
 }
 
 void SpawnManager::deleteRespawnTimes()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     unloadAllRespawnInfos();
     deleteRespawnTimesInDB(m_worldMap.getBaseMap()->getMapId(), m_worldMap.getInstanceId());
 }
 
 void SpawnManager::unloadAllRespawnInfos()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::unique_lock lk(m_mutex);
     m_respawnTimes.clear();
     m_creatureRespawns.clear();
@@ -1518,6 +1618,8 @@ void SpawnManager::unloadAllRespawnInfos()
 //////////////////////////////////////////////////////////////////////////////////////////
 bool SpawnManager::isSpawnBlockedByBossState(const SpawnState& state) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     /// Boss/encounter state only applies to DB-defined creature spawns. Runtime/ephemeral
     /// spawns must never become encounter-bound merely because an ephemeral id collides
     /// with a DB spawn id.
@@ -1550,6 +1652,8 @@ bool SpawnManager::isSpawnBlockedByBossState(const SpawnState& state) const
 
 Object* SpawnManager::spawnFromTemplate(const SpawnKey& key)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     SpawnState snapshot{};
     uint64_t retainedGuid = 0;
 
@@ -1788,6 +1892,8 @@ Object* SpawnManager::spawnFromTemplate(const SpawnKey& key)
 
 bool SpawnManager::deactivateSpawnInstance(const SpawnKey& key, bool retainInstance, bool preserveDesiredState)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     uint64_t guidRaw = 0;
 
     {
@@ -1846,11 +1952,15 @@ bool SpawnManager::deactivateSpawnInstance(const SpawnKey& key, bool retainInsta
 
 bool SpawnManager::despawn(Object* object, uint32_t respawnDelayMs, bool keepRespawnSchedule)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     return object ? despawn(object->getGuid(), respawnDelayMs, keepRespawnSchedule) : false;
 }
 
 bool SpawnManager::despawn(uint64_t guidRaw, uint32_t respawnDelayMs, bool keepRespawnSchedule)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (respawnDelayMs == 0)
         return despawnAt(guidRaw, 0, keepRespawnSchedule);
 
@@ -1862,11 +1972,15 @@ bool SpawnManager::despawn(uint64_t guidRaw, uint32_t respawnDelayMs, bool keepR
 
 bool SpawnManager::despawnAt(Object* object, time_t respawnAt, bool keepRespawnSchedule)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     return object ? despawnAt(object->getGuid(), respawnAt, keepRespawnSchedule) : false;
 }
 
 bool SpawnManager::despawnAt(uint64_t guidRaw, time_t respawnAt, bool keepRespawnSchedule)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Object* currentObject = m_worldMap.getObject(WoWGuid(guidRaw));
 
     SpawnKey key{};
@@ -1945,6 +2059,8 @@ bool SpawnManager::despawnAt(uint64_t guidRaw, time_t respawnAt, bool keepRespaw
 
 void SpawnManager::scheduleRespawn(SpawnObjectType type, uint32_t spawnId, uint32_t entry, time_t when)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!spawnId || !when)
         return;
 
@@ -1996,6 +2112,8 @@ void SpawnManager::scheduleRespawn(SpawnObjectType type, uint32_t spawnId, uint3
 
 void SpawnManager::cancelRespawn(SpawnObjectType type, uint32_t spawnId)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     bool persistent = false;
 
     {
@@ -2022,17 +2140,27 @@ void SpawnManager::cancelRespawn(SpawnObjectType type, uint32_t spawnId)
 
 bool SpawnManager::hasRespawnScheduledNoLock(SpawnObjectType type, uint32_t spawnId) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     return mapFor(type).find(spawnId) != mapFor(type).end();
 }
 
 bool SpawnManager::hasRespawnScheduled(SpawnObjectType type, uint32_t spawnId) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
     return hasRespawnScheduledNoLock(type, spawnId);
 }
 
 void SpawnManager::saveRespawnDB(SpawnObjectType type, uint32_t spawnId, time_t when)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
+    // a layer does not outlive the server run and its id is reused, nothing to persist
+    if (m_worldMap.isLayer())
+        return;
+
     CharacterDatabase.execute(
         "REPLACE INTO respawn (type, spawnId, respawnTime, mapId, instanceId) "
         "VALUES (%u, %u, %u, %u, %u)",
@@ -2042,6 +2170,11 @@ void SpawnManager::saveRespawnDB(SpawnObjectType type, uint32_t spawnId, time_t 
 
 void SpawnManager::deleteRespawnFromDB(SpawnObjectType type, uint32_t spawnId)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
+    if (m_worldMap.isLayer())
+        return;
+
     CharacterDatabase.execute(
         "DELETE FROM respawn WHERE type=%u AND spawnId=%u AND mapId=%u AND instanceId=%u",
         static_cast<uint32_t>(type), spawnId,
@@ -2057,6 +2190,8 @@ void SpawnManager::deleteRespawnTimesInDB(uint32_t mapId, uint32_t instanceId)
 
 bool SpawnManager::eraseGameObjectSpawnBySpawnID(uint32_t spawnID)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const SpawnKey key{ SPAWN_TYPE_GAMEOBJECT, spawnID };
 
     cancelRespawn(key.type, key.id);
@@ -2089,6 +2224,8 @@ bool SpawnManager::eraseGameObjectSpawnBySpawnID(uint32_t spawnID)
 
 bool SpawnManager::eraseCreatureSpawnBySpawnID(uint32_t spawnID)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const SpawnKey key{ SPAWN_TYPE_CREATURE, spawnID };
 
     cancelRespawn(key.type, key.id);
@@ -2121,6 +2258,8 @@ bool SpawnManager::eraseCreatureSpawnBySpawnID(uint32_t spawnID)
 
 SpawnManagerSnapshot SpawnManager::snapshot() const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     SpawnManagerSnapshot out;
 
     {
@@ -2166,6 +2305,8 @@ SpawnManagerSnapshot SpawnManager::snapshot() const
 
 std::vector<int> SpawnManager::definedGridIds() const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<int> grids;
     std::shared_lock lk(m_mutex);
     grids.reserve(m_gridIndex.size());
@@ -2176,6 +2317,8 @@ std::vector<int> SpawnManager::definedGridIds() const
 
 SpawnManagerGridSnapshot SpawnManager::gridSnapshot(int gid) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     SpawnManagerGridSnapshot out;
     out.gid = gid;
 
@@ -2228,12 +2371,16 @@ SpawnManagerGridSnapshot SpawnManager::gridSnapshot(int gid) const
 
 bool SpawnManager::isGridActiveForDebug(int gid) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::shared_lock lk(m_mutex);
     return isGridActive(gid);
 }
 
 void SpawnManager::dumpInconsistencies() const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     std::vector<std::pair<uint64_t, SpawnKey>> guidSnapshot;
     size_t spawnCount = 0;
     size_t guidCount = 0;

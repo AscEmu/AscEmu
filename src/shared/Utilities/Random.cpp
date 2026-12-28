@@ -9,8 +9,9 @@ namespace Util
 {
     std::mt19937& getRandomEngine()
     {
-        static std::random_device rd;
-        static std::mt19937 mt(rd());
+        // One engine per thread: the maps run on their own threads and all of them draw
+        // random numbers, a shared engine is changed by several threads at once.
+        thread_local std::mt19937 mt(std::random_device{}());
         return mt;
     }
 

@@ -272,6 +272,17 @@ CommandTableStorage::CommandTableStorage()
 
         {"help",                          "0", 0, wrap(&ChatCommandHandler::handleHelpCommand),                   "Shows help for command" },
 
+        {"layer",                         "0", 0 },
+        {"layer info",                    "m", 0, wrap(&ChatCommandHandler::HandleLayerInfoCommand),              "Shows the layer of the map you stand on." },
+        {"layer list",                    "m", 0, wrap(&ChatCommandHandler::HandleLayerListCommand),              "Lists the layers of map x (default current map)." },
+        {"layer join",                    "z", 1, wrap(&ChatCommandHandler::HandleLayerJoinCommand),              "Moves you to layer number x of the current map (see layer list)." },
+
+        {"layer create",                  "z", 0, wrap(&ChatCommandHandler::HandleLayerCreateCommand),            "Testing: creates a new empty layer of the current map." },
+        {"layer merge",                   "z", 0, wrap(&ChatCommandHandler::HandleLayerMergeCommand),             "Testing: runs the layer merge and cleanup sweep now." },
+
+        {"partition",                     "0", 0 },
+        {"partition status",              "m", 0, wrap(&ChatCommandHandler::HandlePartitionStatusCommand),        "Shows how the creature update of the map you stand on is spread over the worker threads." },
+
         {"instance",                      "0", 0 },
         {"instance create",               "z", 4, wrap(&ChatCommandHandler::HandleCreateInstanceCommand),         "Creates instance by mapid x y z" },
         {"instance countcreature",        "z", 1, wrap(&ChatCommandHandler::HandleCountCreaturesCommand),         "Returns number of creatures with entry x" },

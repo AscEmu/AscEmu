@@ -29,6 +29,7 @@
 #include "Chat/ChatCommandHandler.hpp"
 #include "Management/LFG/LFGMgr.hpp"
 #include "Map/Management/MapMgr.hpp"
+#include "Map/Management/LayerMgr.hpp"
 #include "Spell/SpellAura.hpp"
 #include "Management/ObjectMgr.hpp"
 #include "Map/Maps/InstanceMap.hpp"
@@ -176,6 +177,28 @@ bool Group::AddMember(CachedCharacterInfo* info, int32_t subgroupid/* =-1 */)
                 ++m_MemberCount;
                 m_dirty = true;
                 Update(); // Send group update
+
+                // World Layering: a new member joins the layer of the leader when both stand
+                // on the same continent. Only a join moves somebody, a leader change does not.
+                if (pPlayer != nullptr && m_Leader != nullptr && m_Leader != info && sLayerMgr.isLayeredMap(pPlayer->GetMapId()))
+                {
+                    Player* leader = sObjectMgr.getPlayer(m_Leader->guid);
+                    WorldMap* memberMap = pPlayer->getWorldMap();
+                    if (leader && leader->IsInWorld() && memberMap && leader->GetMapId() == pPlayer->GetMapId() &&
+                        leader->GetInstanceID() != pPlayer->GetInstanceID())
+                    {
+                        const uint32_t memberGuid = info->guid;
+                        const uint32_t leaderLayer = static_cast<uint32_t>(leader->GetInstanceID());
+
+                        // the member is moved by its own map thread
+                        memberMap->queueMapTask([memberGuid, leaderLayer, memberMap]()
+                        {
+                            Player* member = sObjectMgr.getPlayer(memberGuid);
+                            if (member && member->getWorldMap() == memberMap)
+                                sMapMgr.migratePlayerToLayer(member, leaderLayer);
+                        });
+                    }
+                }
 
                 return true;
             }

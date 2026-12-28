@@ -389,6 +389,16 @@ public:
     bool HandleGetInstanceInfoCommand(const char* args, WorldSession* m_session);
     bool HandleShowTimersCommand(const char* /*args*/, WorldSession* m_session);
 
+    // World Layering
+    bool HandleLayerInfoCommand(const char* /*args*/, WorldSession* m_session);
+    bool HandleLayerListCommand(const char* args, WorldSession* m_session);
+    bool HandleLayerJoinCommand(const char* args, WorldSession* m_session);
+    bool HandleLayerCreateCommand(const char* /*args*/, WorldSession* m_session);
+    bool HandleLayerMergeCommand(const char* /*args*/, WorldSession* m_session);
+
+    // Map Partitioning
+    bool HandlePartitionStatusCommand(const char* /*args*/, WorldSession* m_session);
+
     // Lookups
     bool HandleLookupAchievementCommand(const char* args, WorldSession* m_session);
     bool HandleLookupCreatureCommand(const char* args, WorldSession* m_session);

@@ -31,6 +31,8 @@
 #include <Utilities/Strings.hpp>
 #include "Database/Database.hpp"
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include "Threading/ThreadPool.hpp"
 
 LogonConsole& LogonConsole::getInstance()
@@ -131,7 +133,14 @@ void LogonConsoleThread::run(AscEmu::Threading::AEThread& thread)
 #endif
 
         memset(cmd, 0, sizeof(cmd));
-        fgets(cmd, 80, stdin);
+        if (fgets(cmd, 80, stdin) == nullptr)
+        {
+            // the input was closed (service, /dev/null): without this the loop runs without a
+            // pause and fills the log with "command '' doesn't exist"
+            clearerr(stdin);
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+            continue;
+        }
 
         if (kill.load() || thread.isKilled())
             break;

@@ -554,7 +554,7 @@ void QuestMgr::_OnPlayerKill(Player* plr, uint32_t entry, bool IsGroupKill)
                     for (const auto& gitr : group->GetSubGroup(k)->getGroupMembers())
                     {
                         Player* gplr = sObjectMgr.getPlayer(gitr->guid);
-                        if (gplr && gplr != plr && plr->isInRange(gplr, 300) && gplr->hasQuestMob(entry)) // don't double kills also don't give kills to party members at another side of the world
+                        if (gplr && gplr != plr && plr->IsInMap(gplr) && plr->isInRange(gplr, 300) && gplr->hasQuestMob(entry)) // don't double kills also don't give kills to party members at another side of the world
                         {
                             for (uint8_t i = 0; i < 25; ++i)
                             {

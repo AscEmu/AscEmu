@@ -184,8 +184,12 @@ namespace Util
         auto in_time_t = std::chrono::system_clock::to_time_t(now);
 
 #ifndef _WIN32
+        // localtime() hands out one buffer for all threads, and every thread logs
+        struct tm timeParts{};
+        localtime_r(&in_time_t, &timeParts);
+
         char buff[20];
-        char string = strftime(buff, 20, "%H:%M:%S", localtime(&in_time_t));
+        strftime(buff, 20, "%H:%M:%S", &timeParts);
         std::string str(buff);
         return str;
 #else

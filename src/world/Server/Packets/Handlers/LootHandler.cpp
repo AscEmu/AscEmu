@@ -394,7 +394,7 @@ void WorldSession::handleLootOpcode(WorldPacket& recvPacket)
                         for (auto groupMemberPlayerInfo : subGroup->getGroupMembers())
                         {
                             if (Player* loggedInPlayer = sObjectMgr.getPlayer(groupMemberPlayerInfo->guid))
-                                if (_player->getZoneId() == loggedInPlayer->getZoneId())
+                                if (_player->getZoneId() == loggedInPlayer->getZoneId() && _player->IsInMap(loggedInPlayer))
                                     onlineGroupMembers.push_back(loggedInPlayer->getGuid());
                         }
                     }

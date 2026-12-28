@@ -517,6 +517,9 @@ bool Master::run(int /*argc*/, char** /*argv*/)
     sMapMgr.loadContinentScripts();
     sSpellMgr.loadSpellScripts();
 
+    // the script and spell tables are complete, the maps may use them from here on
+    sMapMgr.startContinentThreads();
+
     if (worldConfig.startup.enableSpellIdDump)
         sScriptMgr.DumpUnimplementedSpells();
 

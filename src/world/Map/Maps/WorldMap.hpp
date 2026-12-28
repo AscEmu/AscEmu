@@ -18,6 +18,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <map>
 #include <vector>
 #include <mutex>
+#include <shared_mutex>
 
 #include "InstanceDefines.hpp"
 #include "Debugging/Errors.hpp"
@@ -30,6 +31,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Map/Management/WorldObjectRegistry.hpp"
 #include "Map/Management/GuidAllocator.hpp"
 #include "Map/Management/SpawnManager.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 
 namespace AscEmu::Threading
 {
@@ -120,6 +122,11 @@ public:
     void startMapThread();
     void runThread();
     void shutdownMapThread();
+
+    /// World Layering: the map thread destroys the objects of the map before it ends. A layer
+    /// is removed while the server keeps running, what it leaves behind would stay in memory
+    /// (and its transporters would stay known to the TransportHandler) for good.
+    void requestObjectTeardown() { m_objectTeardownRequested = true; }
     void unsafeKillMapThread();
     bool isMapReadyForDelete() const;
 
@@ -369,10 +376,10 @@ public:
 
     // Dynamic Map
     DynamicMapTree const& getDynamicTree() const { return _dynamicTree; }
-    void balance() { _dynamicTree.balance(); }
-    void removeGameObjectModel(GameObjectModel const& model) { _dynamicTree.remove(model); }
-    void insertGameObjectModel(GameObjectModel const& model) { _dynamicTree.insert(model); }
-    bool containsGameObjectModel(GameObjectModel const& model) const { return _dynamicTree.contains(model); }
+    void balance();
+    void removeGameObjectModel(GameObjectModel const& model);
+    void insertGameObjectModel(GameObjectModel const& model);
+    bool containsGameObjectModel(GameObjectModel const& model) const;
     float getGameObjectFloor(uint32_t phasemask, LocationVector pos, float maxSearchDist = 50.0f) const;
 
     // Terrain
@@ -383,8 +390,30 @@ public:
     // phasemask seems to be invalid when loading into a map                                                                                                                                                // phase
     float getHeight(uint32_t phasemask, LocationVector const& pos, bool vmap = true, float maxSearchDist = 50.0f) const;
 
+    // World Layering: a further copy of a continent. Its instance id is the layer id, the
+    // continent map itself (instance id 0) is layer 0 and is not flagged.
+    bool isLayer() const { return m_isLayer; }
+    void setLayer(uint32_t transporterGuidBase);
+
+    // Map Partitioning, see MapPartitioning.hpp
+    bool isPartitioned() const { return m_partitioned; }
+    /// the numbers of the last five seconds, updates == 0 when no partitioned update ran in them
+    const MapPartitioning::FanoutStats& getPartitionStats() const { return m_partitionStats; }
+    /// locked by everything that changes the structure of the map while its tasks run
+    MapPartitioning::StructureGate& getStructureGate() const { return m_structureGate; }
+
     // Instance
     uint32_t getInstanceId() const { return _instanceId; }
+
+    /// The id the event holder of a map is registered with. Instances, battlegrounds and layers
+    /// use their instance id. All continents have instance id 0, so they get a negative id made
+    /// from the map id: with one shared id the events of every continent ran on the thread of
+    /// the continent that was created first.
+    static int32_t eventHolderIdFor(uint32_t mapId, uint32_t instanceId)
+    {
+        return instanceId != 0 ? static_cast<int32_t>(instanceId) : -2 - static_cast<int32_t>(mapId);
+    }
+    int32_t getEventHolderId() const;
     void setInstanceId(uint32_t instanceId) { _instanceId = instanceId; }
     uint8_t getSpawnMode() const { return (_instanceSpawnMode); }
     void setSpawnMode(uint8_t mode) { _instanceSpawnMode = mode; }
@@ -462,11 +491,33 @@ public:
 private:
     std::unique_ptr<AscEmu::Threading::AEThread> m_thread;
     bool m_threadRunning = false;
-    bool m_terminateThread = false;
+    std::atomic<bool> m_terminateThread = false;
 
     WorldStatesHandler worldstateshandler;
     std::unique_ptr<MapScriptInterface> ScriptInterface;
     bool m_unloadPending = false;
+    bool m_isLayer = false;
+    std::atomic<bool> m_objectTeardownRequested = false;
+    void destroyAllObjects();
+
+    //////////////////////////////////////////////////////////////////////////////////////////
+    // Map Partitioning, see MapPartitioning.hpp
+
+    /// Updates the creatures on the worker threads, tile by tile. false when the map is not
+    /// worth it right now (few players, all creatures on one tile, a map script): the caller
+    /// then updates them the normal way.
+    bool updateCreaturesPartitioned(std::vector<Creature*>& creatures, uint32_t diff);
+    /// false for a creature the task of its tile must leave to the map thread
+    bool isCreatureSafeForTask(Creature& creature, const MapPartitioning::GridRect& tile) const;
+
+    bool m_partitioned = false;
+    mutable MapPartitioning::StructureGate m_structureGate;
+    /// the collision tree of game objects, only locked while the tasks of the map run
+    mutable std::shared_mutex m_dynamicTreeLock;
+
+    MapPartitioning::FanoutStats m_partitionWindow{};
+    MapPartitioning::FanoutStats m_partitionStats{};
+    std::chrono::steady_clock::time_point m_partitionWindowStart{};
 
     std::unique_ptr<TerrainHolder> _terrain;
     uint32_t _instanceId;

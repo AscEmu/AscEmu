@@ -11,6 +11,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Creatures/AIInterface.h"
 #include "Objects/Units/Creatures/Summons/Summon.hpp"
 #include "Objects/Units/Unit.hpp"
+#include "Objects/Units/ThreatHandler.h"
 #include "VMapFactory.h"
 #include "MMapFactory.h"
 #include "Macros/MapsMacros.hpp"
@@ -18,6 +19,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "MapScriptInterface.h"
 #include "Server/Script/ScriptMgr.hpp"
 #include "Map/Management/MapMgr.hpp"
+#include "Map/Management/LayerMgr.hpp"
 #include "InstanceMap.hpp"
 #include "Server/Packets/SmsgUpdateWorldState.h"
 #include "Server/Packets/SmsgDefenseMessage.h"
@@ -33,7 +35,10 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/MySQLDataStore.hpp"
 #include "Storage/WDB/WDBStores.hpp"
 
+#include <array>
 #include <ctime>
+#include <functional>
+#include <shared_mutex>
 #include <cstdarg>
 #include <cmath>
 #include <set>
@@ -55,9 +60,81 @@ using namespace AscEmu::Packets;
 using namespace AscEmu::Threading;
 using namespace visibility;
 
+static_assert(MapPartitioning::GridsPerAxis == visibility::Terrain::TilesCount, "Map Partitioning counts the grids of the visibility system");
+
+namespace
+{
+    // The collision (vmap) and navigation (mmap) tiles of a map are loaded once per process and
+    // shared by all instances and layers of that map. Every WorldMap counts its own grids
+    // (nav_gridRefs_); this counts the maps that hold a tile, so that one of them letting go
+    // of a grid does not unload the tile under the others.
+    std::mutex g_sharedTileMutex;
+    std::unordered_map<uint64_t, uint32_t> g_sharedTileRefs;
+
+    inline int MinGridToNavIdx(int g_min)
+    {
+        return Terrain::TilesCount - 1 - g_min;
+    }
+
+    uint64_t sharedTileKey(uint32_t mapId, int tileX, int tileY)
+    {
+        return (static_cast<uint64_t>(mapId) << 32) | (static_cast<uint64_t>(tileX & 0xFFFF) << 16) | static_cast<uint64_t>(tileY & 0xFFFF);
+    }
+
+    // Map Partitioning: the collision tree of game objects is read by all tasks of a map at
+    // the same time. A lock is only needed while they run, the map thread alone needs none.
+    class TreeReadLock
+    {
+    public:
+        TreeReadLock(const MapPartitioning::StructureGate& gate, std::shared_mutex& mutex) :
+            m_mutex(gate.active.load(std::memory_order_acquire) ? &mutex : nullptr)
+        {
+            if (m_mutex)
+                m_mutex->lock_shared();
+        }
+
+        ~TreeReadLock()
+        {
+            if (m_mutex)
+                m_mutex->unlock_shared();
+        }
+
+        TreeReadLock(TreeReadLock const&) = delete;
+        TreeReadLock& operator=(TreeReadLock const&) = delete;
+
+    private:
+        std::shared_mutex* m_mutex;
+    };
+
+    class TreeWriteLock
+    {
+    public:
+        TreeWriteLock(const MapPartitioning::StructureGate& gate, std::shared_mutex& mutex) :
+            m_mutex(gate.active.load(std::memory_order_acquire) ? &mutex : nullptr)
+        {
+            if (m_mutex)
+                m_mutex->lock();
+        }
+
+        ~TreeWriteLock()
+        {
+            if (m_mutex)
+                m_mutex->unlock();
+        }
+
+        TreeWriteLock(TreeWriteLock const&) = delete;
+        TreeWriteLock& operator=(TreeWriteLock const&) = delete;
+
+        [[nodiscard]] bool isLocked() const noexcept { return m_mutex != nullptr; }
+
+    private:
+        std::shared_mutex* m_mutex;
+    };
+}
+
 extern bool bServerShutdown;
 
-WorldMap::WorldMap(BaseMap* baseMap, uint32_t id, uint32_t expiry, uint32_t InstanceId, uint8_t SpawnMode) : eventHolder(InstanceId), worldstateshandler(id),
+WorldMap::WorldMap(BaseMap* baseMap, uint32_t id, uint32_t expiry, uint32_t InstanceId, uint8_t SpawnMode) : eventHolder(eventHolderIdFor(id, InstanceId)), worldstateshandler(id),
     _terrain(std::make_unique<TerrainHolder>(id)), m_unloadTimer(expiry), m_baseMap(baseMap)
 {
     // Map
@@ -94,6 +171,10 @@ WorldMap::WorldMap(BaseMap* baseMap, uint32_t id, uint32_t expiry, uint32_t Inst
 
     // Create script interface
     ScriptInterface = std::make_unique<MapScriptInterface>(*this, *spatialIndex_, *registry_, *factory_, *spawnMgr_);
+
+    // Map Partitioning: continents (and their layers) that are listed in world.conf
+    visibilitySystem_->setStructureGate(&m_structureGate);
+    m_partitioned = !getBaseMap()->isInstanceableMap() && sMapPartitioning.isPartitionedMap(id);
 }
 
 void WorldMap::initialize()
@@ -116,10 +197,21 @@ void WorldMap::initialize()
     sObjectMgr.loadCorpsesForInstance(this);
     worldstateshandler.InitWorldStates(sObjectMgr.getWorldStatesForMap(getBaseMap()->getMapId()));
     worldstateshandler.setObserver(this);
+
+    // Map Partitioning, testing only: the whole map stays active so that all its creatures
+    // are updated without a player on it
+    if (m_partitioned && worldConfig.partitioning.testAllGridsActive)
+    {
+        const size_t grids = setAllGridsForcedActive(true);
+        sLogger.warning("Map Partitioning : TestAllGridsActive keeps {} grids of map {} instance {} active", static_cast<uint32_t>(grids), getBaseMap()->getMapId(), getInstanceId());
+    }
 }
 
 WorldMap::~WorldMap()
 {
+    // the update loop only ends on this flag, without it the join below waits forever
+    // (server shutdown deletes the maps without going through shutdownMapThread())
+    m_terminateThread = true;
     m_thread->killAndJoin();
     sEventMgr.RemoveEvents(this);
 
@@ -135,7 +227,49 @@ WorldMap::~WorldMap()
 
     MMAP::MMapFactory::createOrGetMMapManager()->unloadMapInstance(getBaseMap()->getMapId(), getInstanceId());
 
+    // The collision and navigation tiles are shared with the other instances and layers of
+    // this map: give back the ones this map still holds, or they would stay loaded for good.
+    if (worldConfig.terrainCollision.isCollisionEnabled)
+    {
+        std::lock_guard<std::mutex> navGuard(nav_mtx_);
+        if (!nav_gridRefs_.empty())
+        {
+            auto* vmap = VMAP::VMapFactory::createOrGetVMapManager();
+            auto* mmap = MMAP::MMapFactory::createOrGetMMapManager();
+            const uint32_t mapId = getBaseMap()->getMapId();
+
+            std::lock_guard<std::mutex> sharedGuard(g_sharedTileMutex);
+            for (const auto& [gid, refs] : nav_gridRefs_)
+            {
+                auto [gx, gy] = unpackGridId(gid);
+                const int nx = MinGridToNavIdx(gx);
+                const int ny = MinGridToNavIdx(gy);
+
+                const auto sharedItr = g_sharedTileRefs.find(sharedTileKey(mapId, nx, ny));
+                if (sharedItr == g_sharedTileRefs.end() || --sharedItr->second != 0)
+                    continue;
+
+                g_sharedTileRefs.erase(sharedItr);
+                vmap->unloadMap(mapId, nx, ny);
+                mmap->unloadMap(mapId, nx, ny);
+            }
+
+            nav_gridRefs_.clear();
+        }
+    }
+
     sLogger.debug("WorldMap : Instance {} shut down. ({})", getInstanceId(), getBaseMap()->getMapName());
+}
+
+int32_t WorldMap::getEventHolderId() const
+{
+    return eventHolderIdFor(m_baseMap->getMapId(), _instanceId);
+}
+
+void WorldMap::setLayer(uint32_t transporterGuidBase)
+{
+    m_isLayer = true;
+    guids_->setLowBase(HIGHGUID_TYPE_TRANSPORTER, transporterGuidBase);
 }
 
 void WorldMap::startMapThread()
@@ -238,8 +372,79 @@ void WorldMap::Do()
         std::this_thread::sleep_for(10ms);
     }
 
+    if (m_objectTeardownRequested)
+        destroyAllObjects();
+
     m_threadRunning = false;
     m_thread->requestKill();
+}
+
+void WorldMap::destroyAllObjects()
+{
+    // Runs on the map thread after its last update, nobody else works on the map any more.
+    // Players are not touched: a layer is only removed when nobody stands on it.
+    // Destroying an object can leave others behind (summons, guardians), so more than one pass.
+    std::vector<Object*> objects;
+    uint32_t destroyed = 0;
+
+    const auto destroyPass = [this, &objects, &destroyed]()
+    {
+        for (Object* object : objects)
+        {
+            if (object == nullptr || object->isPlayer())
+                continue;
+
+            factory_->removeAndDestroy(object, false);
+            ++destroyed;
+        }
+
+        objects.clear();
+        drainDeferredDestroy();
+    };
+
+    for (int pass = 0; pass < 4; ++pass)
+    {
+        thread_local std::vector<DynamicObject*> s_dynamicObjects;
+        thread_local std::vector<Creature*> s_creatures;
+        thread_local std::vector<Pet*> s_pets;
+        thread_local std::vector<GameObject*> s_gameObjects;
+
+        registry_->snapshotDynamicObjects(s_dynamicObjects);
+        registry_->snapshotPets(s_pets);
+        registry_->snapshotCreatures(s_creatures);
+        registry_->snapshotGameObjects(s_gameObjects);
+
+        objects.insert(objects.end(), s_dynamicObjects.begin(), s_dynamicObjects.end());
+        objects.insert(objects.end(), s_pets.begin(), s_pets.end());
+        objects.insert(objects.end(), s_creatures.begin(), s_creatures.end());
+        objects.insert(objects.end(), s_gameObjects.begin(), s_gameObjects.end());
+
+        if (objects.empty())
+            break;
+
+        destroyPass();
+    }
+
+    // the transporters last, when nothing rides them any more
+    thread_local std::vector<Transporter*> s_transporters;
+    registry_->snapshotTransporters(s_transporters);
+    for (Transporter* transporter : s_transporters)
+    {
+        if (transporter == nullptr)
+            continue;
+
+        if (!transporter->GetPassengers().empty())
+        {
+            sLogger.failure("WorldMap : transporter {} of map {} instance {} still has passengers, it is not destroyed",
+                transporter->getEntry(), getBaseMap()->getMapId(), getInstanceId());
+            continue;
+        }
+
+        objects.push_back(transporter);
+    }
+    destroyPass();
+
+    sLogger.info("WorldMap : destroyed {} objects of map {} instance {}", destroyed, getBaseMap()->getMapId(), getInstanceId());
 }
 
 void WorldMap::update(uint32_t t_diff)
@@ -429,11 +634,33 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
     if (m_creaturesAccum >= 100ms)
     {
         registry_->snapshotCreatures(s_creatures);
-        registry_->forEachPinned(s_creatures, [&](Creature& c)
+
+        // Map Partitioning: on the worker threads when the map is listed and busy enough
+        if (!m_partitioned || !updateCreaturesPartitioned(s_creatures, static_cast<uint32_t>(m_creaturesAccum.count())))
         {
-            if (c.IsInWorld())
-                c.Update(static_cast<uint32_t>(m_creaturesAccum.count()));
-        });
+            const auto serialStarted = clock::now();
+
+            registry_->forEachPinned(s_creatures, [&](Creature& c)
+            {
+                if (c.IsInWorld())
+                    c.Update(static_cast<uint32_t>(m_creaturesAccum.count()));
+            });
+
+            // Map Partitioning, testing only: the time of the normal update, to compare with
+            if (m_partitioned && worldConfig.partitioning.testAllGridsActive)
+            {
+                m_partitionWindow.wallMicros += static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - serialStarted).count());
+                m_partitionWindow.creatures += s_creatures.size();
+                if (++m_partitionWindow.updates >= 50)
+                {
+                    sLogger.info("Map Partitioning : map {} instance {}: NOT partitioned, {} updates, {:.0f} creatures, per update {:.2f} ms on the map thread",
+                        getBaseMap()->getMapId(), getInstanceId(), m_partitionWindow.updates,
+                        static_cast<double>(m_partitionWindow.creatures) / static_cast<double>(m_partitionWindow.updates),
+                        static_cast<double>(m_partitionWindow.wallMicros) / 1000.0 / static_cast<double>(m_partitionWindow.updates));
+                    m_partitionWindow = {};
+                }
+            }
+        }
         m_creaturesAccum = 0ms;
     }
 
@@ -474,6 +701,290 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
         m_petsAccum = 0ms;
     }
 
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// Map Partitioning, see MapPartitioning.hpp
+
+bool WorldMap::isCreatureSafeForTask(Creature& creature, const MapPartitioning::GridRect& tile) const
+{
+    // it has to stand on the tile: an earlier phase may have moved it
+    const auto [gridX, gridY] = worldToGrid(creature.GetPosition());
+    if (!tile.contains(gridX, gridY))
+        return false;
+
+    // the view of a player, a transport or a vehicle hang on it
+    if (creature.m_playerControler != nullptr || creature.GetTransport() != nullptr ||
+        creature.getVehicle() != nullptr || creature.getVehicleKit() != nullptr)
+        return false;
+
+    // pets, guardians, totems and charmed creatures act for a unit that can be anywhere
+    if (creature.getCharmedByGuid() != 0 || creature.getSummonedByGuid() != 0 || creature.getCreatedByGuid() != 0)
+        return false;
+
+    // Everything it fights has to be on the tile or at most half a grid outside of it. What
+    // the creature does to such a unit, and what that sets off around the unit, then stays
+    // inside the ring of the task.
+    constexpr float margin = Terrain::TileSize * 0.5f;
+    const float minX = Terrain::MinX + static_cast<float>(tile.minX) * Terrain::TileSize - margin;
+    const float minY = Terrain::MinY + static_cast<float>(tile.minY) * Terrain::TileSize - margin;
+    const float maxX = Terrain::MinX + static_cast<float>(tile.maxX + 1) * Terrain::TileSize + margin;
+    const float maxY = Terrain::MinY + static_cast<float>(tile.maxY + 1) * Terrain::TileSize + margin;
+
+    const auto isNear = [&](const Unit* unit)
+    {
+        if (unit == nullptr)
+            return true;
+
+        const float x = unit->GetPositionX();
+        const float y = unit->GetPositionY();
+        return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    };
+
+    if (const AIInterface* ai = creature.getAIInterface())
+    {
+        if (!isNear(ai->getCurrentTarget()))
+            return false;
+    }
+
+    ThreatManager& threat = creature.getThreatManager();
+    if (!threat.isThreatListEmpty(true))
+    {
+        for (const ThreatReference* reference : threat.getModifiableThreatList())
+        {
+            if (reference != nullptr && !isNear(reference->getVictim()))
+                return false;
+        }
+    }
+
+    return true;
+}
+
+bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uint32_t diff)
+{
+    using clock = std::chrono::steady_clock;
+    using std::chrono::duration_cast;
+    using std::chrono::microseconds;
+
+    // A map script is not written for two threads, and the phases cost more than they bring
+    // while only a few players are on the map.
+    if (mInstanceScript != nullptr || getPlayerCount() < sMapPartitioning.getMinPopulation())
+        return false;
+
+    struct Task
+    {
+        MapPartitioning::GridRect tile{};
+        MapPartitioning::TaskContext context{};
+        std::vector<Creature*> creatures;
+        std::vector<Creature*> leftover;
+        uint64_t micros = 0;
+        uint32_t updated = 0;
+    };
+
+    // reused every update, the vectors keep their memory
+    thread_local std::vector<Task> s_tasks;
+    thread_local std::unordered_map<uint32_t, uint32_t> s_taskOfTile;
+    thread_local std::array<std::vector<uint32_t>, MapPartitioning::PhaseCount> s_phases;
+
+    const auto started = clock::now();
+    const int tileGrids = sMapPartitioning.getTileGrids();
+
+    // 1. every creature to the task of the tile it stands on
+    uint32_t taskCount = 0;
+    s_taskOfTile.clear();
+    for (auto& phase : s_phases)
+        phase.clear();
+
+    for (Creature* creature : creatures)
+    {
+        if (creature == nullptr)
+            continue;
+
+        const auto [gridX, gridY] = worldToGrid(creature->GetPosition());
+        const MapPartitioning::Tile tile = MapPartitioning::tileOf(gridX, gridY, tileGrids);
+
+        const auto [taskItr, isNewTask] = s_taskOfTile.try_emplace(MapPartitioning::tileKey(tile), taskCount);
+        if (isNewTask)
+        {
+            if (taskCount == s_tasks.size())
+                s_tasks.emplace_back();
+
+            Task& task = s_tasks[taskCount];
+            task.tile = MapPartitioning::tileRect(tile, tileGrids);
+            task.context.reset(MapPartitioning::allowedRect(tile, tileGrids));
+            task.creatures.clear();
+            task.leftover.clear();
+            task.micros = 0;
+            task.updated = 0;
+
+            s_phases[static_cast<size_t>(MapPartitioning::phaseOf(tile))].push_back(taskCount);
+            ++taskCount;
+        }
+
+        s_tasks[taskItr->second].creatures.push_back(creature);
+    }
+
+    // all creatures on one tile: nothing to spread
+    if (taskCount < 2)
+        return false;
+
+    // 2. the phases. The tasks run on other threads, so they get the data of this thread
+    //    handed over (a thread_local name would mean the copy of the worker there).
+    std::vector<Task>& tasks = s_tasks;
+
+    // reading the collision tree rebuilds it when it is out of balance, do that before it is shared
+    _dynamicTree.balance();
+
+    uint64_t criticalMicros = 0;
+
+    m_structureGate.active.store(true, std::memory_order_release);
+    try
+    {
+        for (const std::vector<uint32_t>& phase : s_phases)
+        {
+            if (phase.empty())
+                continue;
+
+            const std::function<void(uint32_t)> runTask = [this, &tasks, &phase, diff](uint32_t index)
+            {
+                Task& task = tasks[phase[index]];
+                const auto taskStarted = clock::now();
+
+                const MapPartitioning::TaskScope scope(&task.context);
+
+                for (Creature* creature : task.creatures)
+                {
+                    const Creature::UpdatePin pin(creature);
+
+                    if (!creature->IsInWorld())
+                        continue;
+
+                    if (!isCreatureSafeForTask(*creature, task.tile))
+                    {
+                        task.leftover.push_back(creature);
+                        continue;
+                    }
+
+                    creature->Update(diff);
+                    ++task.updated;
+                }
+
+                task.micros = static_cast<uint64_t>(duration_cast<microseconds>(clock::now() - taskStarted).count());
+            };
+
+            sPartitionWorkers.run(static_cast<uint32_t>(phase.size()), runTask);
+
+            uint64_t slowest = 0;
+            for (const uint32_t taskIndex : phase)
+                slowest = std::max(slowest, tasks[taskIndex].micros);
+            criticalMicros += slowest;
+        }
+    }
+    catch (...)
+    {
+        m_structureGate.active.store(false, std::memory_order_release);
+        throw;
+    }
+    m_structureGate.active.store(false, std::memory_order_release);
+
+    // 3. what the tasks had to leave: the map thread is alone again and may touch everything
+    const auto serialStarted = clock::now();
+
+    // the moves first, so the spatial index is right again for everything that follows
+    for (uint32_t i = 0; i < taskCount; ++i)
+    {
+        for (Object* moved : tasks[i].context.movedObjects)
+            onObjectMoved(moved);
+    }
+
+    uint64_t serialCount = 0;
+    for (uint32_t i = 0; i < taskCount; ++i)
+    {
+        for (Creature* creature : tasks[i].leftover)
+        {
+            const Creature::UpdatePin pin(creature);
+            if (creature->IsInWorld())
+                creature->Update(diff);
+            ++serialCount;
+        }
+    }
+    const auto finished = clock::now();
+
+    // 4. numbers for .partition status, a window of five seconds
+    MapPartitioning::FanoutStats& window = m_partitionWindow;
+    ++window.updates;
+    window.tasks += taskCount;
+    window.serial += serialCount;
+    window.wallMicros += static_cast<uint64_t>(duration_cast<microseconds>(finished - started).count());
+    window.serialMicros += static_cast<uint64_t>(duration_cast<microseconds>(finished - serialStarted).count());
+    window.criticalMicros += criticalMicros;
+    for (uint32_t i = 0; i < taskCount; ++i)
+    {
+        const Task& task = tasks[i];
+        window.creatures += task.creatures.size();
+        window.parallel += task.updated;
+        window.largestTask = std::max(window.largestTask, static_cast<uint32_t>(task.creatures.size()));
+        window.clippedQueries += task.context.clippedQueries;
+        window.deferredMoves += task.context.deferredMoves;
+        window.taskMicros += task.micros;
+    }
+
+    if (m_partitionWindowStart.time_since_epoch().count() == 0)
+        m_partitionWindowStart = started;
+
+    if (finished - m_partitionWindowStart >= std::chrono::seconds(5))
+    {
+        if (worldConfig.partitioning.testAllGridsActive && window.updates != 0)
+        {
+            const double updates = static_cast<double>(window.updates);
+            const double wallMs = static_cast<double>(window.wallMicros) / 1000.0 / updates;
+            const double workMs = static_cast<double>(window.taskMicros + window.serialMicros) / 1000.0 / updates;
+            sLogger.info("Map Partitioning : map {} instance {}: {} updates, {:.0f} creatures on {:.1f} tiles (largest {}), workers {:.1f}%, per update {:.2f} ms for {:.2f} ms of work ({:.1f}x), critical {:.2f} ms, serial {:.2f} ms, clipped {}, deferred moves {}",
+                getBaseMap()->getMapId(), getInstanceId(), window.updates, static_cast<double>(window.creatures) / updates,
+                static_cast<double>(window.tasks) / updates, window.largestTask,
+                100.0 * static_cast<double>(window.parallel) / static_cast<double>(std::max<uint64_t>(1, window.creatures)),
+                wallMs, workMs, wallMs > 0.0 ? workMs / wallMs : 1.0,
+                static_cast<double>(window.criticalMicros) / 1000.0 / updates, static_cast<double>(window.serialMicros) / 1000.0 / updates,
+                window.clippedQueries, window.deferredMoves);
+        }
+
+        m_partitionStats = window;
+        window = {};
+        m_partitionWindowStart = finished;
+    }
+
+    return true;
+}
+
+void WorldMap::balance()
+{
+    const TreeWriteLock treeLock(m_structureGate, m_dynamicTreeLock);
+    _dynamicTree.balance();
+}
+
+void WorldMap::removeGameObjectModel(GameObjectModel const& model)
+{
+    const TreeWriteLock treeLock(m_structureGate, m_dynamicTreeLock);
+    _dynamicTree.remove(model);
+
+    // the tasks read the tree without changing it, so it may not stay out of balance
+    if (treeLock.isLocked())
+        _dynamicTree.balance();
+}
+
+void WorldMap::insertGameObjectModel(GameObjectModel const& model)
+{
+    const TreeWriteLock treeLock(m_structureGate, m_dynamicTreeLock);
+    _dynamicTree.insert(model);
+
+    if (treeLock.isLocked())
+        _dynamicTree.balance();
+}
+
+bool WorldMap::containsGameObjectModel(GameObjectModel const& model) const
+{
+    const TreeReadLock treeLock(m_structureGate, m_dynamicTreeLock);
+    return _dynamicTree.contains(model);
 }
 
 void WorldMap::queueMapTask(std::function<void()> task)
@@ -648,10 +1159,6 @@ Unit* WorldMap::getUnit(const WoWGuid& g) const
     return nullptr;
 }
 
-inline int MinGridToNavIdx(int g_min)
-{
-    return Terrain::TilesCount - 1 - g_min;
-}
 
 void WorldMap::navAcquireGrid(int gid)
 {
@@ -674,6 +1181,11 @@ void WorldMap::navAcquireGrid(int gid)
     const std::string vpath = worldConfig.server.dataDir + "vmaps";
     const std::string mpath = worldConfig.server.dataDir + "mmaps";
     const int mapId = getBaseMap()->getMapId();
+
+    // loaded by the first instance or layer of the map that needs the tile
+    std::lock_guard<std::mutex> sharedGuard(g_sharedTileMutex);
+    if (g_sharedTileRefs[sharedTileKey(static_cast<uint32_t>(mapId), nx, ny)]++ != 0)
+        return;
 
     vmap->loadMap(vpath.c_str(), mapId, nx, ny);
     mmap->loadMap(mpath, mapId, nx, ny);
@@ -699,10 +1211,21 @@ void WorldMap::navReleaseGrid(int gid)
     auto* mmap = MMAP::MMapFactory::createOrGetMMapManager();
     const int mapId = getBaseMap()->getMapId();
 
+    nav_gridRefs_.erase(it);
+
+    // unloaded when the last instance or layer of the map lets go of the tile
+    std::lock_guard<std::mutex> sharedGuard(g_sharedTileMutex);
+    const auto sharedItr = g_sharedTileRefs.find(sharedTileKey(static_cast<uint32_t>(mapId), nx, ny));
+    if (sharedItr != g_sharedTileRefs.end())
+    {
+        if (--sharedItr->second != 0)
+            return;
+
+        g_sharedTileRefs.erase(sharedItr);
+    }
+
     vmap->unloadMap(mapId, nx, ny);
     mmap->unloadMap(mapId, nx, ny);
-
-    nav_gridRefs_.erase(it);
 }
 
 
@@ -865,6 +1388,8 @@ void WorldMap::reevaluateRuleGridPins()
 
 void WorldMap::onGridMaterialized(int gid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     ensureRuleGridPinned(gid);
 }
 
@@ -1042,7 +1567,7 @@ void WorldMap::outOfMapBoundariesTeleport(Object* object)
 
 void WorldMap::hookVisibilityEvents()
 {
-    visibilitySystem_->onGridActivated([this](int gid)
+    const auto activateGrid = [this](int gid)
         {
             sLogger.debugFlag(AscEmu::Logging::LF_MAP_CELL, "Grid Activated {} ", gid);
 
@@ -1055,6 +1580,19 @@ void WorldMap::hookVisibilityEvents()
             
             // Spawns
             spawnMgr_->onGridActivated(gid);
+        };
+
+    visibilitySystem_->onGridActivated([this, activateGrid](int gid)
+        {
+            // Map Partitioning: a task does not load terrain, navigation tiles and spawns
+            // while the other tasks use them, the map thread does it at its next update.
+            if (MapPartitioning::currentTask() != nullptr)
+            {
+                queueMapTask([activateGrid, gid] { activateGrid(gid); });
+                return;
+            }
+
+            activateGrid(gid);
         });
 
     visibilitySystem_->onGridDeactivated([this](int gid)
@@ -1151,6 +1689,10 @@ bool WorldMap::onPlayerEnter(Player* plr)
     addSession(session);
     sWorld.removeGlobalSession(session);
 
+    // World Layering keeps a population count per layer of a continent
+    if (!getBaseMap()->isInstanceableMap())
+        sLayerMgr.onPlayerEnter(getBaseMap()->getMapId(), getInstanceId());
+
     // Let nearby creatures react even if nothing is moving yet.
     queueUnitAwareness(plr, UnitAwarenessSignal::EnteredWorld);
 
@@ -1181,6 +1723,9 @@ void WorldMap::onPlayerLeave(Player* plr)
     removeSession(plr->getSession());
     removePlayerFromMap(plr);
     factory_->detachFromWorld(plr);
+
+    if (!getBaseMap()->isInstanceableMap())
+        sLayerMgr.onPlayerLeave(getBaseMap()->getMapId(), getInstanceId());
 }
 
 void WorldMap::onObjectMoved(Object* obj)
@@ -1190,6 +1735,23 @@ void WorldMap::onObjectMoved(Object* obj)
 
     if (obj->getWorldMap() != this)
         return;
+
+    // Map Partitioning: a task only notes the move. The map thread calls this again for the
+    // object right after the tasks, in the same update: until then the object keeps its old
+    // place in the spatial index. Objects are only deleted by the map thread between updates,
+    // so the pointer stays good.
+    if (MapPartitioning::TaskContext* task = MapPartitioning::currentTask())
+    {
+        // several steps of one object in a row are one move for the map thread
+        if (task->movedObjects.empty() || task->movedObjects.back() != obj)
+        {
+            ++task->deferredMoves;
+            task->movedObjects.push_back(obj);
+        }
+        return;
+    }
+
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
 
     // Fix invalid positions before updating the spatial index.
     if (!std::isfinite(obj->GetPositionX()) || !std::isfinite(obj->GetPositionY()) ||
@@ -1474,6 +2036,8 @@ void WorldMap::processPendingUnitAwareness()
 
 void WorldMap::refreshDynamicObjectTargets(DynamicObject* dynamicObject)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!dynamicObject || !dynamicObject->IsInWorld() || dynamicObject->getWorldMap() != this)
         return;
 
@@ -1508,6 +2072,8 @@ void WorldMap::refreshDynamicObjectTargets(DynamicObject* dynamicObject)
 
 void WorldMap::refreshVisibilityForObject(Object* obj)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!obj || !visibilitySystem_)
         return;
 
@@ -1536,6 +2102,8 @@ void WorldMap::refreshVisibilityForObject(Object* obj)
 
 void WorldMap::resetVisibilityForPlayerRelocation(Player* player)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!player)
         return;
 
@@ -1680,6 +2248,8 @@ void WorldMap::purgePendingVisibilityForGuid(const WoWGuid& guid)
 
 void WorldMap::setVisibilityRecipientForViewer(const WoWGuid& viewerGuid, Player* recipient)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     const uint64_t viewerRaw = viewerGuid.getRawGuid();
     if (!viewerRaw || !recipient || !recipient->IsInWorld() || recipient->getWorldMap() != this)
         return;
@@ -1689,6 +2259,8 @@ void WorldMap::setVisibilityRecipientForViewer(const WoWGuid& viewerGuid, Player
 
 void WorldMap::clearVisibilityRecipientForViewer(const WoWGuid& viewerGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     const uint64_t viewerRaw = viewerGuid.getRawGuid();
     if (viewerRaw)
         visibilityRecipientByViewer_.erase(viewerRaw);
@@ -1696,6 +2268,8 @@ void WorldMap::clearVisibilityRecipientForViewer(const WoWGuid& viewerGuid)
 
 Player* WorldMap::getVisibilityRecipientPlayer(const WoWGuid& viewerGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (Player* player = getPlayer(viewerGuid))
     {
         if (!player->IsInWorld() || player->getWorldMap() != this)
@@ -1747,6 +2321,8 @@ Player* WorldMap::getVisibilityRecipientPlayer(const WoWGuid& viewerGuid)
 
 void WorldMap::collectVisibilityRecipientsForObject(const WoWGuid& objectGuid, std::vector<Player*>& out)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     out.clear();
 
     if (!visibilitySystem_)
@@ -1791,6 +2367,8 @@ void WorldMap::collectVisibilityRecipientsForObject(const WoWGuid& objectGuid, s
 
 bool WorldMap::hasOtherVisibilitySourceForRecipient(const WoWGuid& losingViewerGuid, const WoWGuid& objectGuid, Player* recipient)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!recipient)
         return false;
 
@@ -1814,6 +2392,8 @@ bool WorldMap::hasOtherVisibilitySourceForRecipient(const WoWGuid& losingViewerG
 
 void WorldMap::clearVisibilitySourceForRecipient(const WoWGuid& viewerGuid, Player* recipient)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!recipient)
         return;
 
@@ -1862,6 +2442,8 @@ void WorldMap::clearVisibilitySourceForRecipient(const WoWGuid& viewerGuid, Play
 
 bool WorldMap::applyQueuedVisibilityVisible(const WoWGuid& viewerGuid, const WoWGuid& objectGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     Player* player = getVisibilityRecipientPlayer(viewerGuid);
     if (!player)
         return false;
@@ -1897,6 +2479,8 @@ bool WorldMap::applyQueuedVisibilityVisible(const WoWGuid& viewerGuid, const WoW
 
 bool WorldMap::applyQueuedVisibilityHidden(const WoWGuid& viewerGuid, const WoWGuid& objectGuid, bool hardDestroy)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     Player* player = getVisibilityRecipientPlayer(viewerGuid);
     if (!player)
         return false;
@@ -1989,6 +2573,8 @@ bool WorldMap::shouldSuppressInitialValueUpdateForViewer(uint64_t viewerRaw, uin
 
 void WorldMap::processPendingVisibilityChanges(std::size_t maxEvents, std::size_t maxCreatesPerPlayer, std::size_t maxDestroysPerPlayer)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (maxEvents == 0)
         return;
 
@@ -2096,6 +2682,8 @@ void WorldMap::processPendingVisibilityChanges(std::size_t maxEvents, std::size_
 
 void WorldMap::processPendingVisibilityChangesForViewer(const WoWGuid& viewer, std::size_t maxCreates, std::size_t maxDestroys)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     const uint64_t viewerRaw = viewer.getRawGuid();
     if (!viewerRaw)
         return;
@@ -2167,6 +2755,8 @@ void WorldMap::processPendingVisibilityChangesForViewer(const WoWGuid& viewer, s
 
 void WorldMap::flushVisibilityRemovalForObject(const WoWGuid& objectGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     const uint64_t wantedObjectRaw = objectGuid.getRawGuid();
     if (!wantedObjectRaw)
         return;
@@ -2294,6 +2884,8 @@ bool WorldMap::cellHasAreaID(uint32_t CellX, uint32_t CellY, uint16_t& AreaID)
 
 void WorldMap::changeFarsightLocation(Player* plr, DynamicObject* farsight)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     if (!plr)
         return;
 
@@ -2738,16 +3330,19 @@ void WorldMap::onWorldStateUpdate(uint32_t zone, uint32_t field, uint32_t value)
 
 bool WorldMap::isCombatInProgress()
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
     return (_combatProgress.size() > 0);
 }
 
 void WorldMap::addCombatInProgress(uint64_t guid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
     _combatProgress.insert(guid);
 }
 
 void WorldMap::removeCombatInProgress(uint64_t guid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
     _combatProgress.erase(guid);
 }
 
@@ -3015,7 +3610,10 @@ void WorldMap::getFullTerrainStatusForPosition(uint32_t phaseMask, float x, floa
         return;
 
     vmgr->getAreaAndLiquidData(getBaseMap()->getMapId(), x, y, z, reqLiquidType, vmapData);
-    _dynamicTree.getAreaAndLiquidData(x, y, z, phaseMask, reqLiquidType, dynData);
+    {
+        const TreeReadLock treeLock(m_structureGate, m_dynamicTreeLock);
+        _dynamicTree.getAreaAndLiquidData(x, y, z, phaseMask, reqLiquidType, dynData);
+    }
 
     uint32_t gridAreaId = 0;
     float gridMapHeight = INVALID_HEIGHT;
@@ -3175,8 +3773,12 @@ bool WorldMap::isInLineOfSight(LocationVector pos1, LocationVector pos2, uint32_
         && !VMAP::VMapFactory::createOrGetVMapManager()->isInLineOfSight(getBaseMap()->getMapId(), pos1.x, pos1.y, pos1.z, pos2.x, pos2.y, pos2.z))
         return false;
 
-    if (checks & LINEOFSIGHT_CHECK_GOBJECT && !_dynamicTree.isInLineOfSight(pos1.x, pos1.y, pos1.z, pos2.x, pos2.y, pos2.z, phasemask))
-        return false;
+    if (checks & LINEOFSIGHT_CHECK_GOBJECT)
+    {
+        const TreeReadLock treeLock(m_structureGate, m_dynamicTreeLock);
+        if (!_dynamicTree.isInLineOfSight(pos1.x, pos1.y, pos1.z, pos2.x, pos2.y, pos2.z, phasemask))
+            return false;
+    }
 
     return true;
 }
@@ -3187,7 +3789,11 @@ bool WorldMap::getObjectHitPos(uint32_t phasemask, LocationVector pos1, Location
     G3D::Vector3 dstPos(pos2.x, pos2.y, pos2.z);
 
     G3D::Vector3 resultPos;
-    bool result = _dynamicTree.getObjectHitPos(phasemask, startPos, dstPos, resultPos, modifyDist);
+    bool result = false;
+    {
+        const TreeReadLock treeLock(m_structureGate, m_dynamicTreeLock);
+        result = _dynamicTree.getObjectHitPos(phasemask, startPos, dstPos, resultPos, modifyDist);
+    }
 
     rx = resultPos.x;
     ry = resultPos.y;
@@ -3197,6 +3803,7 @@ bool WorldMap::getObjectHitPos(uint32_t phasemask, LocationVector pos1, Location
 
 float WorldMap::getGameObjectFloor(uint32_t phasemask, LocationVector pos, float maxSearchDist /*= 50.0f*/) const
 {
+    const TreeReadLock treeLock(m_structureGate, m_dynamicTreeLock);
     return _dynamicTree.getHeight(pos.x, pos.y, pos.z, maxSearchDist, phasemask);
 }
 

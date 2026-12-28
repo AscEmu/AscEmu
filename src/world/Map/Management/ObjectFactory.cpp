@@ -54,6 +54,8 @@ static const std::unordered_map<int, Maker> registry =
 
 visibility::ObjectMeta ObjectFactory::makeMeta(Object* obj, const WoWGuid& g) const
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     visibility::ObjectMeta m;
     m.guid = g;
 
@@ -94,6 +96,8 @@ visibility::ObjectMeta ObjectFactory::makeMeta(Object* obj, const WoWGuid& g) co
 
 void ObjectFactory::removeAndDestroy(Object* obj, bool recycleGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj)
         return;
 
@@ -122,6 +126,8 @@ void ObjectFactory::removeAndDestroy(Object* obj, bool recycleGuid)
 
 void ObjectFactory::recycleAndDestroy(Object* obj, bool recycleGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj)
         return;
 
@@ -156,6 +162,8 @@ void ObjectFactory::recycleAndDestroy(Object* obj, bool recycleGuid)
 
 void ObjectFactory::attachToWorld(Object* obj)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj)
         return;
 
@@ -211,6 +219,8 @@ void ObjectFactory::attachToWorld(Object* obj)
 
 void ObjectFactory::detachFromWorld(Object* obj, bool keepRegistry /*= false*/, bool soft /*= false*/)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj)
         return;
 
@@ -267,6 +277,8 @@ void ObjectFactory::detachFromWorld(Object* obj, bool keepRegistry /*= false*/, 
 
 void ObjectFactory::transferWorld(Object* obj, WorldMap* newMap)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj || !newMap || newMap == &m_worldMap)
         return;
 
@@ -334,6 +346,8 @@ void ObjectFactory::transferWorld(Object* obj, WorldMap* newMap)
 
 void ObjectFactory::finishTransferWorld(Object* obj, const LocationVector& transferPosition)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     if (!obj || obj->IsInWorld())
         return;
 
@@ -403,6 +417,8 @@ void ObjectFactory::finishTransferWorld(Object* obj, const LocationVector& trans
 //////////////////////////////////////////////////////////////////////////////////////////
 Creature* ObjectFactory::createCreature(uint32_t entry)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     bool isVehicle = false;
 
     if (auto props = sMySQLStore.getCreatureProperties(entry))
@@ -414,6 +430,8 @@ Creature* ObjectFactory::createCreature(uint32_t entry)
 
 Creature* ObjectFactory::createCreature(uint32_t entry, const LocationVector& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreature(entry);
     if (!creature)
         return nullptr;
@@ -432,6 +450,8 @@ Creature* ObjectFactory::createCreature(uint32_t entry, const LocationVector& po
 
 Creature* ObjectFactory::createCreatureFromSpawns(const MySQLStructure::CreatureSpawn& rowIn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreature(rowIn.entry);
     if (!creature)
         return nullptr;
@@ -449,6 +469,8 @@ Creature* ObjectFactory::createCreatureFromSpawns(const MySQLStructure::Creature
 
 Creature* ObjectFactory::createAndSpawnCreature(uint32_t entry, const LocationVector& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreature(entry, pos);
     if (!creature)
         return nullptr;
@@ -459,6 +481,8 @@ Creature* ObjectFactory::createAndSpawnCreature(uint32_t entry, const LocationVe
 
 Creature* ObjectFactory::createAndSpawnCreatureFromSpawns(const MySQLStructure::CreatureSpawn& rowIn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Creature* creature = createCreatureFromSpawns(rowIn);
     if (!creature)
         return nullptr;
@@ -472,6 +496,8 @@ Creature* ObjectFactory::createAndSpawnCreatureFromSpawns(const MySQLStructure::
 //////////////////////////////////////////////////////////////////////////////////////////
 GameObject* ObjectFactory::createGameObject(uint32_t entry)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObjectProperties const* gameobjectProperties = sMySQLStore.getGameObjectProperties(entry);
     if (!gameobjectProperties)
         return nullptr;
@@ -490,6 +516,8 @@ GameObject* ObjectFactory::createGameObject(uint32_t entry)
 
 GameObject* ObjectFactory::createGameObject(uint32_t entry, const LocationVector& pos, const QuaternionData& rotation)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* gameObject = createGameObject(entry);
     if (!gameObject)
         return nullptr;
@@ -506,6 +534,8 @@ GameObject* ObjectFactory::createGameObject(uint32_t entry, const LocationVector
 
 GameObject* ObjectFactory::createGameObjectFromSpawns(const MySQLStructure::GameobjectSpawn& rowIn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObject(rowIn.entry);
     if (!go)
         return nullptr;
@@ -523,6 +553,8 @@ GameObject* ObjectFactory::createGameObjectFromSpawns(const MySQLStructure::Game
 
 GameObject* ObjectFactory::createAndSpawnGameObject(uint32_t entry, const LocationVector& pos, const QuaternionData& rotation)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* gameObject = createGameObject(entry, pos, rotation);
     if (!gameObject)
         return nullptr;
@@ -533,6 +565,8 @@ GameObject* ObjectFactory::createAndSpawnGameObject(uint32_t entry, const Locati
 
 GameObject* ObjectFactory::createAndSpawnGameObjectFromSpawns(const MySQLStructure::GameobjectSpawn& rowIn)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     GameObject* go = createGameObjectFromSpawns(rowIn);
     if (!go)
         return nullptr;
@@ -546,6 +580,8 @@ GameObject* ObjectFactory::createAndSpawnGameObjectFromSpawns(const MySQLStructu
 //////////////////////////////////////////////////////////////////////////////////////////
 Transporter* ObjectFactory::createTransporter(uint32_t entry, uint32_t mapId, const LocationVector& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     uint64_t guid = m_guidAllocator.allocTransporter(entry, true);
 
     Transporter* trans = new Transporter(guid);
@@ -560,6 +596,8 @@ Transporter* ObjectFactory::createTransporter(uint32_t entry, uint32_t mapId, co
 
 Transporter* ObjectFactory::createAndSpawnTransporter(uint32_t entry, uint32_t mapId, const LocationVector& pos)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     Transporter* trans = createTransporter(entry, mapId, pos);
     if (!trans)
         return nullptr;
@@ -573,6 +611,8 @@ Transporter* ObjectFactory::createAndSpawnTransporter(uint32_t entry, uint32_t m
 //////////////////////////////////////////////////////////////////////////////////////////
 DynamicObject* ObjectFactory::createDynamic()
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     uint64_t guid = m_guidAllocator.allocDynamicObject(0, false);
 
     DynamicObject* dynamicObject = new DynamicObject(guid);
@@ -588,6 +628,8 @@ DynamicObject* ObjectFactory::createDynamic()
 //////////////////////////////////////////////////////////////////////////////////////////
 Corpse* ObjectFactory::createCorpse(uint64_t rawGuid)
 {
+    const MapPartitioning::GateGuard structureGuard(m_worldMap.getStructureGate());
+
     const uint64_t guid = rawGuid ? rawGuid : m_guidAllocator.allocCorpse(true);
     if (rawGuid)
         m_guidAllocator.reserve(rawGuid);

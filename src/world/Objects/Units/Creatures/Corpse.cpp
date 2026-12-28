@@ -137,7 +137,10 @@ void Corpse::saveToDB()
 
     ss << getBytes1() << " " << getBytes2() << " " << getFlags() << " " << getDynamicFlags() << " ";
 
-    ss << "', " << GetInstanceID() << ")";
+    // A corpse on a layer is stored for the continent map (instance id 0): layers do not
+    // outlive the server run, the continent map loads the corpse at the next start.
+    const WorldMap* corpseMap = getWorldMap();
+    ss << "', " << ((corpseMap && corpseMap->isLayer()) ? 0 : GetInstanceID()) << ")";
 
     CharacterDatabase.execute(ss.str().c_str());
 }

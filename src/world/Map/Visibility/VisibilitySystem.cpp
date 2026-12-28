@@ -99,6 +99,8 @@ namespace visibility
 
     void VisibilitySystem::setDefaultSubscriptionRadius(int radiusCells) noexcept
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const int radius = std::max(1, radiusCells);
         m_config.defaultViewerRadius = radius;
         m_config.defaultActivatorRadius = radius;
@@ -620,6 +622,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::collectViewersOf(const WoWGuid& object, std::vector<WoWGuid>& out) const
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const uint64_t oraw = object.getRawGuid();
         auto it = m_seenBy.find(oraw);
         if (it == m_seenBy.end())
@@ -631,6 +635,8 @@ namespace visibility
 
     void VisibilitySystem::collectVisibleObjectsForViewer(const WoWGuid& viewer, std::vector<WoWGuid>& out) const
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const uint64_t vraw = viewer.getRawGuid();
         auto it = m_visibleNow.find(vraw);
         if (it == m_visibleNow.end())
@@ -643,6 +649,8 @@ namespace visibility
 
     void VisibilitySystem::clearVisibleObjectsForViewer(const WoWGuid& viewer, std::vector<WoWGuid>& out)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const uint64_t vraw = viewer.getRawGuid();
         auto it = m_visibleNow.find(vraw);
         if (it == m_visibleNow.end())
@@ -666,6 +674,8 @@ namespace visibility
 
     void VisibilitySystem::resetViewerForRelocation(ObjectHandle who, std::vector<WoWGuid>& out)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s) || !s)
             return;
@@ -702,6 +712,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     VisSnapshot VisibilitySystem::snapshot() const
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         VisSnapshot s;
         s.grids = m_spatialIndex.gridCount();
         s.poolLive = m_spatialIndex.liveCount();
@@ -765,6 +777,8 @@ namespace visibility
 
     void VisibilitySystem::logMemoryDiagnostics(const char* reason) const
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const auto s = snapshot();
         const auto idx = [](Container c) { return static_cast<std::size_t>(c); };
 
@@ -806,6 +820,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::onObjectAdded(ObjectHandle h)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(h, s))
             return;
@@ -815,6 +831,8 @@ namespace visibility
 
     void VisibilitySystem::onObjectRemoving(ObjectHandle h)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(h, s))
             return;
@@ -868,6 +886,8 @@ namespace visibility
 
     void VisibilitySystem::onObjectMoved(ObjectHandle h, const SpatialMoveResult& move)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (!move.valid)
             return;
 
@@ -1040,6 +1060,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::subscribeViewer(ObjectHandle who, int radiusCells)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1122,6 +1144,8 @@ namespace visibility
 
     void VisibilitySystem::subscribeActivator(ObjectHandle who, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1193,6 +1217,8 @@ namespace visibility
 
     void VisibilitySystem::unsubscribe(ObjectHandle who)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s) || !s->sub.active)
             return;
@@ -1214,6 +1240,8 @@ namespace visibility
 
     void VisibilitySystem::setViewerRole(ObjectHandle who, bool enabled, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (enabled)
         {
             subscribeViewer(who, radiusCells);
@@ -1237,6 +1265,8 @@ namespace visibility
 
     void VisibilitySystem::setActivatorRole(ObjectHandle who, bool enabled, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (enabled)
         {
             subscribeActivator(who, radiusCells);
@@ -1259,6 +1289,8 @@ namespace visibility
 
     void VisibilitySystem::ensureGridMaterialized(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1311,6 +1343,8 @@ namespace visibility
 
     void VisibilitySystem::activateGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         auto& g = m_spatialIndex.getOrCreateGrid(gid);
         if (g.activeCells > 0 || isGridPinned(gid))
             return;
@@ -1323,6 +1357,8 @@ namespace visibility
 
     void VisibilitySystem::pinGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1342,6 +1378,8 @@ namespace visibility
 
     void VisibilitySystem::unpinGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1367,6 +1405,8 @@ namespace visibility
 
     bool VisibilitySystem::isGridPinned(int gid) const
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return false;
 
@@ -1378,6 +1418,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     InterestProfile VisibilitySystem::buildInterestProfile(Object* obj) const
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         InterestProfile profile;
 
         profile.viewerSubscribeCells = m_config.defaultViewerRadius;
@@ -1491,6 +1533,8 @@ namespace visibility
 
     void VisibilitySystem::applyInterestProfile(ObjectHandle who, const InterestProfile& profile)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1579,6 +1623,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::publish(ObjectHandle who, int extraCells, bool playersOnly)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1609,6 +1655,8 @@ namespace visibility
 
     void VisibilitySystem::unpublish(ObjectHandle who)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1626,6 +1674,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::tick(std::chrono::milliseconds /*dt*/)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         /// Idle/unload grids after extended inactivity.
         /// This scan is O(gridCount), so run it periodically instead of every map tick.
         auto now = std::chrono::steady_clock::now();
@@ -2180,6 +2230,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::proximitySweepViewer(ObjectHandle viewerH)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const ObjectSlot* vs = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, vs))
             return;
@@ -2229,6 +2281,8 @@ namespace visibility
 
     void VisibilitySystem::proximityAffectViewersForObject(ObjectHandle objH)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         std::vector<ObjectHandle> viewers;
         collectCandidateViewersForObject(objH, viewers);
 
@@ -2238,6 +2292,8 @@ namespace visibility
 
     void VisibilitySystem::refreshObjectVisibility(ObjectHandle objH)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* slot = nullptr;
         if (!m_spatialIndex.tryGet(objH, slot) || !slot->native)
             return;

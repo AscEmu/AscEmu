@@ -5,6 +5,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
+#include <atomic>
 #include "Platform/SymbolVisibility.hpp"
 #include "Registry/FactoryHolder.hpp"
 #include "Registry/ObjectRegistry.hpp"
@@ -66,7 +67,8 @@ public:
 
     uint8_t Mode;
     uint8_t Priority;
-    uint16_t Flags;
+    // atomic: the idle generator is one object for all units, on every map thread
+    std::atomic<uint16_t> Flags;
     uint32_t BaseUnitState;
 };
 

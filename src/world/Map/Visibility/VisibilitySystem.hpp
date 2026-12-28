@@ -16,6 +16,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <cstdint>
 #include "VisibilityTypes.hpp"
 #include "SpatialIndex.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/GameObject.h"
@@ -80,6 +81,10 @@ namespace visibility
         /// Metrics
         //////////////////////////////////////////////////////////////////////////////////////////
         /// Returns a diagnostic snapshot of relevant metrics.
+        /// Map Partitioning: while the tasks of the map run, the calls below are serialized by
+        /// the structure gate of the map. Without a map (tests) the system uses a gate of its own.
+        void setStructureGate(MapPartitioning::StructureGate* gate) noexcept { m_structureGate = gate ? gate : &m_ownStructureGate; }
+
         VisSnapshot snapshot() const;
         /// Logs the diagnostic snapshot with a reason label.
         void logMemoryDiagnostics(const char* reason) const;
@@ -191,6 +196,9 @@ namespace visibility
         void resetViewerForRelocation(ObjectHandle who, std::vector<WoWGuid>& out);
 
     private:
+        mutable MapPartitioning::StructureGate m_ownStructureGate;
+        MapPartitioning::StructureGate* m_structureGate = &m_ownStructureGate;
+
         Config m_config{};
         SpatialIndex& m_spatialIndex;
         VisibilityPerformanceCounters m_performanceCounters{};
