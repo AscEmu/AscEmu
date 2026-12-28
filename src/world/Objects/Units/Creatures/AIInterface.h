@@ -439,7 +439,8 @@ private:
     bool m_awarenessWarmupPending = false;
     bool m_automaticAwarenessActive = false;
     bool m_deferredAwarenessAfterDistract = false;
-    std::set<Unit const*> m_assistTargets;
+    // Guids, not pointers: a helper can leave the world while it is still listed here
+    std::set<uint64_t> m_assistTargets;
     bool m_isEngaged = false;
     bool m_isEngagedByAssist = false;
 
