@@ -3225,7 +3225,7 @@ void Player::changeLanguage(uint64_t guid, uint8_t race)
     }
 
     CharacterDatabase.execute("DELETE FROM `playerspells` WHERE GUID = '%u' AND SpellID IN (%s);", static_cast<uint32_t>(guid), spellIdList.str().c_str());
-    
+
     switch (race)
     {
         case RACE_DWARF:
@@ -8640,7 +8640,7 @@ void Player::setupPvPOnLogin()
 
     const auto areaTableEntry = this->GetArea();
 
-    if (areaTableEntry != nullptr && isAlive() && 
+    if (areaTableEntry != nullptr && isAlive() &&
         (areaTableEntry->team == AREAC_CONTESTED ||
             (isTeamAlliance() && areaTableEntry->team == AREAC_HORDE_TERRITORY) ||
             (isTeamHorde() && areaTableEntry->team == AREAC_ALLIANCE_TERRITORY)))
@@ -11653,7 +11653,7 @@ void Player::setFactionStanding(uint32_t faction, int32_t value)
                 updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_EXALTED_REPUTATION, 1, 0, 0);
 
             reputation->second->standing = value;
-    
+
             updateAchievementCriteria(ACHIEVEMENT_CRITERIA_TYPE_GAIN_REPUTATION, factionEntry->id, value, 0);
         }
         else
