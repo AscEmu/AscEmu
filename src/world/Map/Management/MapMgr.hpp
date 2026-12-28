@@ -49,9 +49,27 @@ public:
     void loadContinentScripts();
     /// starts the threads of the continents created at server start, once everything they read is loaded
     void startContinentThreads();
+
+    /// load of one running map, for the test bot log
+    struct MapLoad
+    {
+        uint32_t mapId = 0;
+        uint32_t instanceId = 0;
+        uint32_t players = 0;
+        uint32_t updates = 0;
+        float avgMs = 0.0f;
+        float maxMs = 0.0f;
+    };
+
+    /// every map with its update times since the last call
+    std::vector<MapLoad> takeMapLoads();
     void initializeInstanceIds();
     EnterState canPlayerEnter(uint32_t mapid, uint32_t minLevel, Player* player, bool loginCheck = false, uint32_t requestedInstanceId = 0);
     void shutdown();
+
+    /// Ends every map thread and waits for them, the maps stay. Server shutdown: the players
+    /// are saved and logged out by the main thread, which must not happen next to a running map.
+    void stopMapThreads();
     void removeInstance(uint32_t instanceId);
     void addMapToRemovePool(WorldMap const* map);
     void update();

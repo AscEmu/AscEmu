@@ -99,7 +99,7 @@ void MapMgr::initializeInstanceIds()
     instanceIdPool.fill(1, 10000);
 }
 
-void MapMgr::shutdown()
+void MapMgr::stopMapThreads()
 {
     // Tell all map threads to end and wait for every one of them, before the first map is
     // deleted: a map thread that still runs may look up another map (a ship changing
@@ -118,6 +118,11 @@ void MapMgr::shutdown()
 
     for (WorldMap* map : running)
         map->unsafeKillMapThread();
+}
+
+void MapMgr::shutdown()
+{
+    stopMapThreads();
 
     std::scoped_lock<std::mutex> lock(m_mapsLock);
 
@@ -1015,4 +1020,35 @@ EnterState MapMgr::canPlayerEnter(uint32_t mapid, uint32_t minLevel, Player* pla
     }
 
     return CAN_ENTER;
+}
+
+std::vector<MapMgr::MapLoad> MapMgr::takeMapLoads()
+{
+    std::vector<MapLoad> loads;
+
+    std::scoped_lock<std::mutex> lock(m_mapsLock);
+
+    const auto add = [&loads](uint32_t instanceId, WorldMap* map)
+    {
+        if (map == nullptr)
+            return;
+
+        const WorldMap::UpdateStats stats = map->takeUpdateStats();
+
+        MapLoad load;
+        load.mapId = map->getBaseMap()->getMapId();
+        load.instanceId = instanceId;
+        load.players = map->getPlayerCount();
+        load.updates = stats.updates;
+        load.avgMs = stats.avgMs;
+        load.maxMs = stats.maxMs;
+        loads.push_back(load);
+    };
+
+    for (const auto& [mapId, map] : m_WorldMaps)
+        add(0, map.get());
+    for (const auto& [instanceId, map] : m_InstancedMaps)
+        add(instanceId, map.get());
+
+    return loads;
 }

@@ -341,6 +341,8 @@ void WorldMap::Do()
         const auto diff = std::chrono::duration_cast<std::chrono::milliseconds>(now - last);
         last = now;
 
+        const auto workStart = clock::now();
+
         try
         {
             update(static_cast<uint32_t>(diff.count()));
@@ -368,6 +370,13 @@ void WorldMap::Do()
 
             throw;
         }
+
+        // how long one pass of this map takes, without the sleep (see takeUpdateStats)
+        const auto workUs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - workStart).count());
+        m_statWorkUs.fetch_add(workUs, std::memory_order_relaxed);
+        m_statUpdates.fetch_add(1, std::memory_order_relaxed);
+        if (workUs > m_statMaxUs.load(std::memory_order_relaxed))
+            m_statMaxUs.store(workUs, std::memory_order_relaxed);
 
         std::this_thread::sleep_for(10ms);
     }
@@ -3901,4 +3910,14 @@ void WorldMap::respawnBossLinkedGroups(uint32_t bossId)
 
         getSpawnManager().respawnNow(SPAWN_TYPE_CREATURE, spawnId);
     }
+}
+
+WorldMap::UpdateStats WorldMap::takeUpdateStats()
+{
+    UpdateStats stats;
+    const uint64_t workUs = m_statWorkUs.exchange(0, std::memory_order_relaxed);
+    stats.updates = m_statUpdates.exchange(0, std::memory_order_relaxed);
+    stats.maxMs = static_cast<float>(m_statMaxUs.exchange(0, std::memory_order_relaxed)) / 1000.0f;
+    stats.avgMs = stats.updates != 0 ? static_cast<float>(workUs) / 1000.0f / static_cast<float>(stats.updates) : 0.0f;
+    return stats;
 }

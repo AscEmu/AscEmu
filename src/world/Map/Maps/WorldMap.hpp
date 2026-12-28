@@ -498,6 +498,22 @@ private:
     bool m_unloadPending = false;
     bool m_isLayer = false;
     std::atomic<bool> m_objectTeardownRequested = false;
+
+    std::atomic<uint64_t> m_statWorkUs = 0;
+    std::atomic<uint32_t> m_statUpdates = 0;
+    std::atomic<uint32_t> m_statMaxUs = 0;
+
+public:
+    /// time of one pass of the map loop (update + delayed update, without the sleep)
+    struct UpdateStats
+    {
+        uint32_t updates = 0;
+        float avgMs = 0.0f;
+        float maxMs = 0.0f;
+    };
+
+    /// the passes since the last call, and starts a new window. Any thread.
+    UpdateStats takeUpdateStats();
     void destroyAllObjects();
 
     //////////////////////////////////////////////////////////////////////////////////////////

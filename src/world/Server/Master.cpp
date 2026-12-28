@@ -602,6 +602,13 @@ bool Master::run(int /*argc*/, char** /*argv*/)
     // since the last save lost). endThreads() then flushes the queued writes.
     listenSocket->Close();
     CloseConsoleListener();
+
+    // The maps stand still from here on. The save below and the logout further down run on this
+    // thread and read and change what the map threads work on (with a thousand players the
+    // logout crashed in the visibility data of a running map).
+    sLogger.info("MapMgr : stopping map threads...");
+    sMapMgr.stopMapThreads();
+
     sWorld.saveAllPlayersToDb();
 
     sLogger.info("Database : Clearing all pending queries...");
