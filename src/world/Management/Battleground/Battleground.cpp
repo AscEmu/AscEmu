@@ -86,6 +86,22 @@ WorldMap* Battleground::getWorldMap()
 Battleground::~Battleground()
 {
     sEventMgr.RemoveEvents(this);
+
+    // Players that were invited and have not come in yet still point at this battleground.
+    // It goes away with its map when the last player inside leaves: an invited player that
+    // accepts after that would enter a deleted object.
+    for (auto& pending : m_pendPlayers)
+    {
+        for (const uint32_t guidLow : pending)
+        {
+            Player* player = sObjectMgr.getPlayer(guidLow);
+            if (player != nullptr && player->getPendingBattleground() == this)
+                player->setPendingBattleground(nullptr);
+        }
+
+        pending.clear();
+    }
+
     for (auto& m_group : m_groups)
     {
         m_group->Disband();
