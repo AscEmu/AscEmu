@@ -4776,23 +4776,40 @@ void Unit::removeAllAurasByAuraEffect(AuraEffect effect, uint32_t skipSpell/* = 
     if (!hasAuraWithAuraEffect(effect))
         return;
 
+    // Removing an aura takes all its effects out of this list, and can take other auras with it:
+    // an iterator kept over the removal dangles when the next entry belongs to the same aura
+    // (crash in Vehicle::deactivate with a control aura of two such effects). Search again from
+    // the start after every removal.
     const auto& aurEffList = m_auraEffectList[effect];
-    for (auto itr = aurEffList.cbegin(); itr != aurEffList.cend();)
+    for (uint32_t guard = 0; guard < 1000; ++guard)
     {
-        const auto aurEff = *itr;
-        auto* const aur = aurEff->getAura();
-        ++itr;
+        AuraEffectModifier const* found = nullptr;
+        for (const auto aurEff : aurEffList)
+        {
+            const auto* const aur = aurEff != nullptr ? aurEff->getAura() : nullptr;
+            if (aur == nullptr || skipSpell == aur->getSpellId())
+                continue;
 
-        if (skipSpell == aur->getSpellId())
-            continue;
+            if (casterGuid != 0 && aur->getCasterGuid() != casterGuid)
+                continue;
 
-        if (casterGuid != 0 && aur->getCasterGuid() != casterGuid)
-            continue;
+            found = aurEff;
+            break;
+        }
 
+        if (found == nullptr)
+            return;
+
+        const size_t sizeBefore = aurEffList.size();
+        auto* const aur = found->getAura();
         if (removeOnlyEffect)
-            aur->removeAuraEffect(aurEff->getEffectIndex());
+            aur->removeAuraEffect(found->getEffectIndex());
         else
             aur->removeAura(mode);
+
+        // nothing left the list: the same entry would be found for ever
+        if (aurEffList.size() >= sizeBefore)
+            return;
     }
 }
 
@@ -5397,7 +5414,21 @@ void Unit::_addAura(std::unique_ptr<Aura> aur)
 
     auto& slot = m_auraList[aur->getAuraSlot()];
     if (slot == nullptr)
+    {
         ++m_auraCount;
+    }
+    else if (slot.get() != aur.get())
+    {
+        // The slot is taken: the aura in it is destroyed by the assignment below. Its effects
+        // are part of it, so they leave the effect lists first. They stayed there as dangling
+        // pointers (crash in removeAllAurasByAuraEffect when a vehicle despawned).
+        for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            const auto oldEff = slot->getAuraEffect(i);
+            if (oldEff != nullptr && oldEff->getAuraEffectType() != SPELL_AURA_NONE)
+                _removeAuraEffect(oldEff);
+        }
+    }
 
     slot = std::move(aur);
 }
@@ -5416,6 +5447,11 @@ std::unique_ptr<Aura> Unit::_removeAura(Aura const* aur)
         return nullptr;
 
     auto& slot = m_auraList[aur->getAuraSlot()];
+
+    // another aura sits in that slot: it is not the one to take out (and to destroy)
+    if (slot != nullptr && slot.get() != aur)
+        return nullptr;
+
     if (slot != nullptr && m_auraCount > 0)
         --m_auraCount;
 

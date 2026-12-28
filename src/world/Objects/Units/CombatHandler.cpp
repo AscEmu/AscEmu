@@ -152,9 +152,10 @@ void CombatHandler::updateCombat(uint32_t msTime)
             {
                 for (auto itr = m_combatBatchAttackingTargets.cbegin(); itr != m_combatBatchAttackingTargets.cend();)
                 {
-                    // Make sure target still exists
-                    auto* const target = itr->second.unit;
-                    if (target == nullptr || !target->IsInWorld())
+                    // Make sure target still exists: found again by its guid. The stored pointer can
+                    // belong to a unit that was destroyed since (crash with 5000 players).
+                    auto* const target = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(itr->first) : nullptr;
+                    if (target == nullptr || target != itr->second.unit || !target->IsInWorld())
                     {
                         itr = m_combatBatchAttackingTargets.erase(itr);
                         continue;
@@ -173,9 +174,9 @@ void CombatHandler::updateCombat(uint32_t msTime)
             {
                 for (auto itr = m_combatBatchAttackedByTargets.cbegin(); itr != m_combatBatchAttackedByTargets.cend();)
                 {
-                    // Make sure attacker still exists
-                    auto* const attacker = itr->second.unit;
-                    if (attacker == nullptr || !attacker->IsInWorld())
+                    // Make sure attacker still exists (by its guid, see above)
+                    auto* const attacker = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(itr->first) : nullptr;
+                    if (attacker == nullptr || attacker != itr->second.unit || !attacker->IsInWorld())
                     {
                         itr = m_combatBatchAttackedByTargets.erase(itr);
                         continue;
