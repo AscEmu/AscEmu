@@ -34,6 +34,13 @@ public:
     // Should only be called from Summon::unSummon
     void removeSummonFromHandler(Summon* summon);
 
+    /// A summon without a slot (spawned by a script) is not unsummoned with its owner, but it
+    /// holds a pointer to it. It is listed here so the owner can release it when it goes away.
+    void addLooseSummon(Summon* summon);
+    void removeLooseSummon(Summon* summon);
+    /// Takes the owner from every loose summon. They stay in the world.
+    void releaseLooseSummons();
+
     Pet* getPet() const;
     std::vector<Summon*> const& getSummons() const;
 
@@ -68,5 +75,7 @@ private:
     // Note; contains also current permanent pet and all summons from m_summonSlots
     // TODO: minipet probably should not be in summons vector?
     std::vector<Summon*> m_summons;
+    // Summons without a slot that still point to this owner
+    std::vector<Summon*> m_looseSummons;
     // TODO: unit summoned gameobjects
 };

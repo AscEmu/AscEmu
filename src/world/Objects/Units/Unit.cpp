@@ -342,6 +342,7 @@ void Unit::onPreDetachFromWorld()
     }
 
     m_summonInterface->removeAllSummons();
+    m_summonInterface->releaseLooseSummons();
 
     if (m_dynamicObject != nullptr)
         m_dynamicObject->remove();
