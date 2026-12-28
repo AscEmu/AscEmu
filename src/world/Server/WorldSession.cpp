@@ -445,7 +445,7 @@ void WorldSession::LogoutPlayer(bool Save)
         _player = nullptr;
 
         if (lifecycleMap)
-            lifecycleMap->getObjectFactory().recycleAndDestroy(detachedPlayer, true);        
+            lifecycleMap->getObjectFactory().recycleAndDestroy(detachedPlayer, true);
 
         // A connected client is now back at character select and must be
         // processed by the global world-session thread. Disconnected sessions
@@ -574,7 +574,7 @@ void WorldSession::sendChatPacket(AscEmu::Packets::SmsgMessageChat& data, uint32
     sendManagedPacket(data);
 }
 
-// MIT 
+// MIT
 std::string WorldSession::localizedGossipOption(uint32_t id) const
 {
     const auto* gossip = sMySQLStore.getGossipMenuOption(id);

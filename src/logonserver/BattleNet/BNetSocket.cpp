@@ -966,12 +966,12 @@ namespace AscEmu::Battlenet
                 const ClientVersionParts version = getClientVersionParts(clientBuild);
 
                 realmJson
-                    << "{\"update\":{" 
+                    << "{\"update\":{"
                     << "\"wowRealmAddress\":" << address << ','
                     << "\"cfgTimezonesID\":" << getRealmCfgTimezonesId(clientBuild) << ','
                     << "\"populationState\":" << (online ? 1u : 0u) << ','
                     << "\"cfgCategoriesID\":1,"
-                    << "\"version\":{" 
+                    << "\"version\":{"
                     << "\"versionMajor\":" << version.major << ','
                     << "\"versionMinor\":" << version.minor << ','
                     << "\"versionRevision\":" << version.revision << ','
