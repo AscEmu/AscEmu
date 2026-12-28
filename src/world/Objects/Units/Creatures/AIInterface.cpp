@@ -1189,9 +1189,15 @@ void AIInterface::setDefaultBoundary()
     if (m_disableDynamicBoundary)
         return;
 
+    // A unit that is hit in the pass it leaves the world has no map any more (crash under load:
+    // Player::_eventAttack -> Unit::strike -> eventHostileAction on a creature being removed).
+    const WorldMap* map = m_Unit->IsInWorld() ? m_Unit->getWorldMap() : nullptr;
+    if (map == nullptr)
+        return;
+
     // Do net set default boundaries to creatures in raids or dungeons
     // Mobs and bosses will chase players to instance portal unless custom boundaries are set
-    if (m_Unit->getWorldMap()->getBaseMap()->isInstanceMap())
+    if (map->getBaseMap()->isInstanceMap())
         return;
 
     if (m_Unit->isSummon())
