@@ -9,6 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "InstanceNumberGen.hpp"
 #include "Utilities/Util.hpp"
 #include "Map/Maps/InstanceDefines.hpp"
+#include <array>
 #include <atomic>
 #include <mutex>
 #include <unordered_map>
@@ -59,6 +60,7 @@ public:
         uint32_t updates = 0;
         float avgMs = 0.0f;
         float maxMs = 0.0f;
+        std::array<float, 14> stageMs{};    // WorldMap::UpdateStage
     };
 
     /// every map with its update times since the last call

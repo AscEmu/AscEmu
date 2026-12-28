@@ -32,6 +32,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Platform/SymbolVisibility.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -185,6 +186,9 @@ namespace MapPartitioning
     {
         std::atomic<bool> active{ false };
         std::recursive_mutex mutex;
+
+        /// time the threads waited for the mutex, for the load numbers
+        std::atomic<uint64_t> waitNanos{ 0 };
     };
 
     class GateGuard
@@ -192,8 +196,12 @@ namespace MapPartitioning
     public:
         explicit GateGuard(StructureGate& gate) : m_gate(gate.active.load(std::memory_order_acquire) ? &gate : nullptr)
         {
-            if (m_gate)
+            if (m_gate && !m_gate->mutex.try_lock())
+            {
+                const auto started = std::chrono::steady_clock::now();
                 m_gate->mutex.lock();
+                m_gate->waitNanos.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - started).count()), std::memory_order_relaxed);
+            }
         }
 
         ~GateGuard()

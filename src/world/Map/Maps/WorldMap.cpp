@@ -456,9 +456,22 @@ void WorldMap::destroyAllObjects()
     sLogger.info("WorldMap : destroyed {} objects of map {} instance {}", destroyed, getBaseMap()->getMapId(), getInstanceId());
 }
 
+namespace
+{
+    /// adds the time since `from` to a stage of the load numbers and moves `from` on
+    inline void addStage(std::array<std::atomic<uint64_t>, WorldMap::STAGE_COUNT>& stages, WorldMap::UpdateStage stage, std::chrono::steady_clock::time_point& from)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        stages[stage].fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now - from).count()), std::memory_order_relaxed);
+        from = now;
+    }
+}
+
 void WorldMap::update(uint32_t t_diff)
 {
     using namespace std::chrono_literals;
+
+    auto stageStart = std::chrono::steady_clock::now();
 
     processMapTasks();
 
@@ -484,7 +497,10 @@ void WorldMap::update(uint32_t t_diff)
         m_respawnAccum = 0ms;
     }
 
+    addStage(m_stageUs, STAGE_PRE, stageStart);
+
     updateAll(dt);
+    stageStart = std::chrono::steady_clock::now();
 
     m_sessionAccum += dt;
     if (m_sessionAccum >= 100ms)
@@ -529,11 +545,17 @@ void WorldMap::update(uint32_t t_diff)
         m_sessionAccum = 0ms;
     }
 
+    addStage(m_stageUs, STAGE_SESSIONS, stageStart);
+
     processPendingUnitAwareness();
+    addStage(m_stageUs, STAGE_AWARENESS, stageStart);
+
     processPendingVisibilityChanges();
+    addStage(m_stageUs, STAGE_VISIBILITY, stageStart);
 
     updateObjects();
     drainDeferredDestroy();
+    addStage(m_stageUs, STAGE_TAIL, stageStart);
 
     finalizeSpatialPerformanceSample(dt);
 }
@@ -611,6 +633,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
     thread_local std::vector<DynamicObject*> s_dyns;
     thread_local std::vector<Pet*>           s_pets;
 
+    auto stageStart = clock::now();
+
     // Transporters:
     registry_->snapshotTransporters(s_trans);
     registry_->forEachPinned(s_trans, [&](Transporter& t)
@@ -637,6 +661,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
             });
         m_dynamicObjectAccum = 0ms;
     }
+
+    addStage(m_stageUs, STAGE_OBJECTS, stageStart);
 
     // Creatures
     m_creaturesAccum += diff;
@@ -673,6 +699,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
         m_creaturesAccum = 0ms;
     }
 
+    addStage(m_stageUs, STAGE_CREATURES, stageStart);
+
     // GameObjects
     m_gameObjectAccum += diff;
     if (m_gameObjectAccum >= 100ms)
@@ -686,6 +714,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
         m_gameObjectAccum = 0ms;
     }
 
+    addStage(m_stageUs, STAGE_OBJECTS, stageStart);
+
     // Players
     m_playersAccum += diff;
     if (m_playersAccum >= 50ms)
@@ -698,6 +728,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
         m_playersAccum = 0ms;
     }
 
+    addStage(m_stageUs, STAGE_PLAYERS, stageStart);
+
     // Pets
     m_petsAccum += diff;
     if (m_petsAccum >= 100ms)
@@ -709,6 +741,8 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
             });
         m_petsAccum = 0ms;
     }
+
+    addStage(m_stageUs, STAGE_PETS, stageStart);
 
 }
 
@@ -906,6 +940,8 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
             onObjectMoved(moved);
     }
 
+    const auto movesDone = clock::now();
+
     uint64_t serialCount = 0;
     for (uint32_t i = 0; i < taskCount; ++i)
     {
@@ -927,9 +963,14 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
     window.wallMicros += static_cast<uint64_t>(duration_cast<microseconds>(finished - started).count());
     window.serialMicros += static_cast<uint64_t>(duration_cast<microseconds>(finished - serialStarted).count());
     window.criticalMicros += criticalMicros;
+    m_stageUs[STAGE_FAN_CRITICAL].fetch_add(criticalMicros, std::memory_order_relaxed);
+    m_stageUs[STAGE_FAN_GATE].fetch_add(m_structureGate.waitNanos.exchange(0, std::memory_order_relaxed) / 1000, std::memory_order_relaxed);
+    m_stageUs[STAGE_FAN_MOVES].fetch_add(static_cast<uint64_t>(duration_cast<microseconds>(movesDone - serialStarted).count()), std::memory_order_relaxed);
+    m_stageUs[STAGE_FAN_LEFTOVER].fetch_add(static_cast<uint64_t>(duration_cast<microseconds>(finished - movesDone).count()), std::memory_order_relaxed);
     for (uint32_t i = 0; i < taskCount; ++i)
     {
         const Task& task = tasks[i];
+        m_stageUs[STAGE_FAN_WORK].fetch_add(task.micros, std::memory_order_relaxed);
         window.creatures += task.creatures.size();
         window.parallel += task.updated;
         window.largestTask = std::max(window.largestTask, static_cast<uint32_t>(task.creatures.size()));
@@ -1779,7 +1820,14 @@ void WorldMap::onObjectMoved(Object* obj)
     if (!h.id)
         return;
 
+    // A player is its own controller (Player::Player sets m_playerControler to itself). The
+    // remote viewpoint handling below is for a unit that another player steers (possession,
+    // Eyes of the Beast): for the own body it ran a full visibility refresh and a flush on
+    // every single step, past the distance throttle of VisibilitySystem::onObjectMoved().
     Unit* controlledViewer = obj->ToUnit();
+    if (controlledViewer && static_cast<Object*>(controlledViewer->m_playerControler) == obj)
+        controlledViewer = nullptr;
+
     if (controlledViewer && controlledViewer->m_playerControler)
     {
         Player* controller = controlledViewer->m_playerControler;
@@ -3919,5 +3967,10 @@ WorldMap::UpdateStats WorldMap::takeUpdateStats()
     stats.updates = m_statUpdates.exchange(0, std::memory_order_relaxed);
     stats.maxMs = static_cast<float>(m_statMaxUs.exchange(0, std::memory_order_relaxed)) / 1000.0f;
     stats.avgMs = stats.updates != 0 ? static_cast<float>(workUs) / 1000.0f / static_cast<float>(stats.updates) : 0.0f;
+    for (size_t i = 0; i < STAGE_COUNT; ++i)
+    {
+        const uint64_t stageUs = m_stageUs[i].exchange(0, std::memory_order_relaxed);
+        stats.stageMs[i] = stats.updates != 0 ? static_cast<float>(stageUs) / 1000.0f / static_cast<float>(stats.updates) : 0.0f;
+    }
     return stats;
 }

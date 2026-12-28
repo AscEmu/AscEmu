@@ -9,6 +9,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "DynamicTree.h"
 #include "Server/EventableObject.h"
 
+#include <array>
+#include <atomic>
 #include <queue>
 #include <algorithm>
 #include <deque>
@@ -504,12 +506,37 @@ private:
     std::atomic<uint32_t> m_statMaxUs = 0;
 
 public:
+    /// the parts of one pass of the map loop, for the load numbers
+    enum UpdateStage : uint8_t
+    {
+        STAGE_PRE,          // map tasks, events, spawns
+        STAGE_CREATURES,    // the whole creature update
+        STAGE_OBJECTS,      // transports, dynamic objects, game objects
+        STAGE_PLAYERS,
+        STAGE_PETS,
+        STAGE_SESSIONS,
+        STAGE_AWARENESS,
+        STAGE_VISIBILITY,
+        STAGE_TAIL,         // value updates, deferred destroy
+        STAGE_FAN_WORK,     // Map Partitioning: run time of all tasks added up
+        STAGE_FAN_MOVES,    // ... moves of the tasks, entered by the map thread
+        STAGE_FAN_LEFTOVER, // ... what the tasks left to the map thread
+        STAGE_FAN_CRITICAL, // ... per phase the slowest task, added up
+        STAGE_FAN_GATE,     // ... time all threads together waited for the lock of the map structure
+        STAGE_COUNT
+    };
+
+private:
+    std::array<std::atomic<uint64_t>, STAGE_COUNT> m_stageUs{};
+
+public:
     /// time of one pass of the map loop (update + delayed update, without the sleep)
     struct UpdateStats
     {
         uint32_t updates = 0;
         float avgMs = 0.0f;
         float maxMs = 0.0f;
+        std::array<float, STAGE_COUNT> stageMs{};   // per pass
     };
 
     /// the passes since the last call, and starts a new window. Any thread.
