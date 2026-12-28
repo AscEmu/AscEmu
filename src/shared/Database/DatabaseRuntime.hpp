@@ -9,6 +9,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "../Threading/ThreadPool.hpp"
 
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <condition_variable>
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +51,7 @@ public:
     void start()
     {
         m_stopping.store(false);
+        m_connectionsClosed.store(false);
 
         if (!m_pool.isStarted())
             m_pool.start();
@@ -56,14 +59,20 @@ public:
 
     void stop()
     {
+        // No new work from here on. The work that is already queued still runs and still gets
+        // a connection: these are the writes of the last saves, and a batch that finds no
+        // connection is dropped without a word.
         m_stopping.store(true);
-        m_connectionCv.notify_all();
 
         if (m_pool.isStarted())
         {
             m_pool.shutdown();
             m_pool.join();
         }
+
+        // now nobody may wait for a connection any more
+        m_connectionsClosed.store(true);
+        m_connectionCv.notify_all();
     }
 
     void primeConnections(const std::vector<std::unique_ptr<DatabaseConnection>>& connections)
@@ -83,6 +92,9 @@ public:
     template <typename Fn>
     decltype(auto) withConnection(Fn&& fn)
     {
+        if (DatabaseConnection* own = connectionOfThisTask())
+            return std::forward<Fn>(fn)(*own);
+
         auto lease = acquireConnection();
         if (!lease)
             throw std::runtime_error("DatabaseRuntime is stopping");
@@ -90,8 +102,29 @@ public:
         return std::forward<Fn>(fn)(*lease.get());
     }
 
+    // A task of enqueueTask() runs on a worker of this pool and holds a connection. When it
+    // asks for a query and waits for the answer, the query must not go to the pool: with
+    // every worker inside such a task (a handful of player logins at the same time) no
+    // worker is left to answer and the database stands still for good. The query runs on
+    // the connection of the task instead.
+    [[nodiscard]] DatabaseConnection* connectionOfThisTask() const
+    {
+        const ActiveTask& active = activeTask();
+        return active.runtime == this ? active.connection : nullptr;
+    }
+
     [[nodiscard]] std::future<QueryExecutionResult> enqueueQuery(std::string sql)
     {
+        if (DatabaseConnection* own = connectionOfThisTask())
+        {
+            QueryExecutionResult outcome;
+            outcome.success = m_owner._sendQuery(own, sql.c_str(), false);
+            if (outcome.success)
+                outcome.result = m_owner._storeQueryResult(own);
+
+            return makeReadyFuture(std::move(outcome));
+        }
+
         if (m_stopping.load() || !m_pool.isStarted())
             return makeReadyFuture(QueryExecutionResult{});
 
@@ -108,8 +141,15 @@ public:
         return future;
     }
 
-    [[nodiscard]] std::future<bool> enqueueExecute(std::string sql)
+    /// waited: the caller blocks until the statement has run
+    [[nodiscard]] std::future<bool> enqueueExecute(std::string sql, bool waited = false)
     {
+        if (waited)
+        {
+            if (DatabaseConnection* own = connectionOfThisTask())
+                return makeReadyFuture(m_owner._sendQuery(own, sql.c_str(), false));
+        }
+
         if (m_stopping.load() || !m_pool.isStarted())
             return makeReadyFuture(false);
 
@@ -156,6 +196,7 @@ public:
                 if (!lease)
                     return;
 
+                ActiveTaskScope scope(this, lease.get());
                 task(*lease.get());
             },
             std::move(taskName));
@@ -177,6 +218,35 @@ public:
     }
 
 private:
+    struct ActiveTask
+    {
+        const DatabaseRuntime* runtime = nullptr;
+        DatabaseConnection* connection = nullptr;
+    };
+
+    static ActiveTask& activeTask()
+    {
+        static thread_local ActiveTask active;
+        return active;
+    }
+
+    class ActiveTaskScope
+    {
+    public:
+        ActiveTaskScope(const DatabaseRuntime* runtime, DatabaseConnection* connection) : m_previous(activeTask())
+        {
+            activeTask() = ActiveTask{ runtime, connection };
+        }
+
+        ~ActiveTaskScope() { activeTask() = m_previous; }
+
+        ActiveTaskScope(const ActiveTaskScope&) = delete;
+        ActiveTaskScope& operator=(const ActiveTaskScope&) = delete;
+
+    private:
+        ActiveTask m_previous;
+    };
+
     class ConnectionLease
     {
     public:
@@ -245,10 +315,10 @@ private:
         std::unique_lock lock(m_connectionMutex);
         m_connectionCv.wait(lock, [this]
             {
-                return m_stopping.load() || !m_availableConnections.empty();
+                return m_connectionsClosed.load() || !m_availableConnections.empty();
             });
 
-        if (m_stopping.load() || m_availableConnections.empty())
+        if (m_availableConnections.empty())
             return {};
 
         DatabaseConnection* connection = m_availableConnections.front();
@@ -330,22 +400,42 @@ private:
 
         try
         {
-            bool success = true;
-            m_owner._beginTransaction(lease.get());
+            // Two batches that write the same tables (the saves of two players) can block each
+            // other. The database then ends one of them with a deadlock error and rolls it
+            // back. Nothing is wrong with that batch: it is run again, otherwise the save of
+            // a player is lost.
+            constexpr int maxAttempts = 6;
 
-            for (const auto& sql : sqlBatch)
+            bool success = false;
+            for (int attempt = 1; attempt <= maxAttempts && !success; ++attempt)
             {
-                if (!m_owner._sendQuery(lease.get(), sql.c_str(), false))
+                success = true;
+                m_owner._beginTransaction(lease.get());
+
+                for (const auto& sql : sqlBatch)
                 {
-                    success = false;
+                    if (!m_owner._sendQuery(lease.get(), sql.c_str(), false))
+                    {
+                        success = false;
+                        break;
+                    }
+                }
+
+                if (success)
+                {
+                    m_owner._endTransaction(lease.get());
                     break;
                 }
-            }
 
-            if (success)
-                m_owner._endTransaction(lease.get());
-            else
+                // asked before the rollback, which replaces the error of the connection
+                const bool runAgain = attempt < maxAttempts && m_owner._isTransactionRetryable(lease.get());
                 m_owner._sendQuery(lease.get(), "ROLLBACK", false);
+
+                if (!runAgain)
+                    break;
+
+                std::this_thread::sleep_for(std::chrono::milliseconds(15 * attempt));
+            }
 
             promise.set_value(success);
         }
@@ -372,4 +462,5 @@ private:
     std::deque<DatabaseConnection*> m_availableConnections;
 
     std::atomic_bool m_stopping{ false };
+    std::atomic_bool m_connectionsClosed{ false };
 };

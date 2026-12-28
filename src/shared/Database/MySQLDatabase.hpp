@@ -42,6 +42,7 @@ protected:
 
     void _beginTransaction(DatabaseConnection* conn) override;
     void _endTransaction(DatabaseConnection* conn) override;
+    bool _isTransactionRetryable(DatabaseConnection* conn) override;
     bool _reconnect(MySQLDatabaseConnection* conn);
     // a new connection with the options of this database, nullptr when it fails
     MYSQL* _connect();

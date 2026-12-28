@@ -165,7 +165,7 @@ bool Database::waitExecute(const char* queryString, ...)
 
     if (m_runtime)
     {
-        auto future = m_runtime->enqueueExecute(*sql);
+        auto future = m_runtime->enqueueExecute(*sql, true);
         return future.get();
     }
 
@@ -177,7 +177,7 @@ bool Database::waitExecuteNA(const char* queryString)
     if (queryString == nullptr || !m_runtime)
         return false;
 
-    auto future = m_runtime->enqueueExecute(std::string(queryString));
+    auto future = m_runtime->enqueueExecute(std::string(queryString), true);
     return future.get();
 }
 
