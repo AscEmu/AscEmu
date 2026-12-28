@@ -599,9 +599,17 @@ void Creature::registerDatabaseGossip()
 {
     if (isGossip())
     {
-        if (GetCreatureProperties()->gossipId)
+        // A menu id without options in gossip_menu_items cannot offer training, the bank, a flight...
+        // Such a creature keeps the built-in menu of its role (class trainers of the starting zones
+        // name menus that are not in the database).
+        const uint32_t gossipId = GetCreatureProperties()->gossipId;
+        const bool menuHasOptions = gossipId != 0 && sMySQLStore._gossipMenuItemsStores.contains(gossipId);
+        const bool hasBuiltInRole = isSpiritHealer() || isInnkeeper() || isBanker() || isClassTrainer() || isTrainer() ||
+            isTabardDesigner() || isTaxi() || isStableMaster() || isBattleMaster() || isAuctioneer() || isCharterGiver() || isVendor();
+
+        if (gossipId != 0 && (menuHasOptions || !hasBuiltInRole))
         {
-            sScriptMgr.register_creature_gossip(getEntry(), new DatabaseGossip(GetCreatureProperties()->gossipId));
+            sScriptMgr.register_creature_gossip(getEntry(), new DatabaseGossip(gossipId));
         }
         else
         {
