@@ -649,6 +649,11 @@ void AIInterface::onHostileAction(Unit* pUnit, SpellInfo const* spellInfo/* = nu
     if (m_Unit == pUnit)
         return;
 
+    // The one who did it can be gone: an aura that ends after its caster has logged out or left
+    // the map reports a hostile action without a caster.
+    if (pUnit == nullptr)
+        return;
+
     // setAllowedToEnterCombat(false) only gated our own proactive target-acquisition tick
     // (see update() above) - a hostile spell landing on this unit still reached here and started
     // combat regardless. Scripts that mark an NPC as never-attackable (e.g. a quest-flavor NPC a
@@ -1697,7 +1702,12 @@ CreatureAISpells* AIInterface::addAISpell(uint32_t spellId, float castChance, ui
     if (spellInfo == nullptr)
     {
         sLogger.failure("AIInterface::addAISpell : Tried to create AI spell with invalid spell id {}", spellId);
-        return nullptr;
+
+        // Scripts set up what they get back without a check (range, emotes, timers). A spell
+        // that this client version does not have must not crash the map that loads the
+        // creature: the script gets a spell that is never cast.
+        return mUnusedAISpells.emplace_back(std::make_unique<CreatureAISpells>(
+            nullptr, 0.0f, targetType, 0, 0, forceRemove, isTriggered)).get();
     }
 
     auto spellDuration = durationInSec * 1000;

@@ -450,6 +450,20 @@ Player::Player(uint32_t guid) :
 
 Player::~Player()
 {
+    // Only a logout takes a player out of its chat channels. A player that goes another way
+    // (a login that did not finish, a session that ends between two maps) would stay in their
+    // member lists as a dangling pointer.
+    {
+        std::set<Channel*> stillJoined;
+        {
+            std::lock_guard<std::mutex> guard(m_mutexChannel);
+            stillJoined = m_channels;
+        }
+
+        for (Channel* channel : stillJoined)
+            channel->leaveChannel(this, false);
+    }
+
     if (!m_isReadyToBeRemoved)
     {
         sLogger.failure("Player deleted from non-logout player!");

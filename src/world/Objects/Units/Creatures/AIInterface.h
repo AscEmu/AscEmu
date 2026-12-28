@@ -504,6 +504,7 @@ public:
 
 private:
     CreatureAISpellsArray mCreatureAISpells;
+    CreatureAISpellsArray mUnusedAISpells;     // spells of scripts that this client version does not have, never cast
 
     bool _cleanUpExpiredAISpell(CreatureAISpells const* aiSpell) const;
 

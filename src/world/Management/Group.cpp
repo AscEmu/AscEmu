@@ -830,15 +830,10 @@ void Group::SaveToDB()
     //uint32_t fillers = 8 - m_SubGroupCount;
 
 
-    ss << "DELETE FROM `groups` WHERE `group_id` = ";
-    ss << m_Id;
-    ss << ";";
+    // One statement: a delete and an insert as two statements run on different database
+    // threads, and two saves in a row then collide on the primary key.
 
-    CharacterDatabase.execute(ss.str().c_str());
-
-    ss.rdbuf()->str("");
-
-    ss << "INSERT INTO `groups` (group_id, group_type, subgroup_count, loot_method, loot_threshold, difficulty, raiddifficulty, assistant_leader, main_tank, main_assist,\
+    ss << "REPLACE INTO `groups` (group_id, group_type, subgroup_count, loot_method, loot_threshold, difficulty, raiddifficulty, assistant_leader, main_tank, main_assist,\
           group1member1, group1member2, group1member3, group1member4, group1member5,\
           group2member1, group2member2, group2member3, group2member4, group2member5,\
           group3member1, group3member2, group3member3, group3member4, group3member5,\
