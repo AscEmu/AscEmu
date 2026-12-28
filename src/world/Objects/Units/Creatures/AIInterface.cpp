@@ -660,8 +660,10 @@ void AIInterface::onHostileAction(Unit* pUnit, SpellInfo const* spellInfo/* = nu
         return;
 
     // The one who did it can be gone: an aura that ends after its caster has logged out or left
-    // the map reports a hostile action without a caster.
-    if (pUnit == nullptr)
+    // the map reports a hostile action without a caster. A unit that is on its way out of the
+    // world (logout, change of map) is still found by its guid for a moment: it has no threat
+    // lists any more.
+    if (pUnit == nullptr || !pUnit->IsInWorld() || pUnit->getWorldMap() != m_Unit->getWorldMap())
         return;
 
     // setAllowedToEnterCombat(false) only gated our own proactive target-acquisition tick
@@ -1861,6 +1863,10 @@ SpellCastResult AIInterface::castAISpell(CreatureAISpells* aiSpell)
             break;
         case TARGET_DESTINATION:
         {
+            // a script can ask for this before there is a target (or after it is gone)
+            if (target == nullptr)
+                break;
+
             castResult = getUnit()->castSpellLoc(target->GetPosition(), aiSpell->mSpellInfo, aiSpell->mIsTriggered);
             mCurrentSpellTarget = target;
             mLastCastedSpell = aiSpell;
