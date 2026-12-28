@@ -6988,6 +6988,9 @@ void Unit::addSimpleHealingBatchEvent(uint32_t heal, Unit* healer/* = nullptr*/,
 
 void Unit::addHealthBatchEvent(std::unique_ptr<HealthBatchEvent> batch)
 {
+    if (batch != nullptr && batch->caster != nullptr)
+        batch->casterGuid = batch->caster->getGuid();
+
     if (batch == nullptr)
         return;
 
@@ -7291,6 +7294,11 @@ void Unit::_updateHealth()
     while (batchItr != m_healthBatch.end())
     {
         const auto& batch = *batchItr;
+
+        // The event waited for this update. Its caster may have logged out or been deleted in
+        // between, and is not always taken out of the queued events on its way.
+        if (batch->caster != nullptr && batch->caster != this && getWorldMapUnit(batch->casterGuid) != batch->caster)
+            batch->caster = nullptr;
 
         if (batch->isHeal)
         {

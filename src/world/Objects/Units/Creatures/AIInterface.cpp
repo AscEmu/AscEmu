@@ -392,6 +392,11 @@ void AIInterface::update(unsigned long time_passed)
     if (m_Unit->isPlayer() || !m_Unit->IsInWorld())
         return;
 
+    // The target is kept as a pointer. A player that logs out, or any unit that is deleted,
+    // is not always taken out of here on its way: ask the map whether it is still the same one.
+    if (m_currentTarget != nullptr && m_Unit->getWorldMapUnit(m_currentTargetGuid) != m_currentTarget)
+        setCurrentTarget(nullptr);
+
     // Call AIUpdate
     m_Unit->ToCreature()->CallScriptUpdate(time_passed);
 
@@ -516,6 +521,11 @@ void AIInterface::updateAIScript(unsigned long time_passed)
 
 void AIInterface::updateEmotes(unsigned long time_passed)
 {
+    // A creature without timed emotes has no next one. Its timer only keeps it out of the code
+    // below while it has not run down, which a long or broken update interval undoes.
+    if (timed_emotes == nullptr || timed_emotes->empty())
+        return;
+
     if (!m_Unit->getThreatManager().getCurrentVictim() && m_Unit->isAlive())
     {
         if (timed_emote_expire <= time_passed)    // note that creature might go idle and time_passed might get big next time ...We do not skip emotes because of lost time
@@ -690,7 +700,18 @@ void AIInterface::onHostileAction(Unit* pUnit, SpellInfo const* spellInfo/* = nu
         handleEvent(EVENT_HOSTILEACTION, pUnit, 0);
 }
 
-void AIInterface::setCurrentTarget(Unit* pUnit) { m_currentTarget = pUnit; }
+AIInterface::TrackedUnit& AIInterface::TrackedUnit::operator=(Unit* unit)
+{
+    ptr = unit;
+    guid = unit != nullptr ? unit->getGuid() : 0;
+    return *this;
+}
+
+void AIInterface::setCurrentTarget(Unit* pUnit)
+{
+    m_currentTarget = pUnit;
+    m_currentTargetGuid = pUnit != nullptr ? pUnit->getGuid() : 0;
+}
 
 void AIInterface::setAwarenessWarmup(uint32_t delayMs)
 {
@@ -1449,7 +1470,7 @@ void AIInterface::attackStartUnsafe(Unit* target)
         }
     }
 
-    m_currentTarget = target;
+    setCurrentTarget(target);
     m_Unit->setTargetGuid(target->getGuid());
 
     // updateAgent will set this correctly later
@@ -2528,7 +2549,7 @@ void AIInterface::updateTotem(uint32_t p_time)
                 SpellCastTargets targets(0);
                 pSpell->GenerateTargets(&targets);
                 if (targets.getTargetMask() & TARGET_FLAG_UNIT)
-                    m_currentTarget = getUnit()->getWorldMapUnit(targets.getUnitTargetGuid());
+                    setCurrentTarget(getUnit()->getWorldMapUnit(targets.getUnitTargetGuid()));
             }
             nextTarget = getCurrentTarget();
             if (nextTarget)
@@ -3914,6 +3935,10 @@ void AIInterface::UpdateAISpells()
             // spell has a min/max range
             if (!getUnit()->isCastingSpell() && (mLastCastedSpell->mMaxPositionRangeToCast > 0.0f || mLastCastedSpell->mMinPositionRangeToCast > 0.0f))
             {
+                // the target of the last cast can be gone by now (logged out, deleted)
+                if (mCurrentSpellTarget != nullptr && getUnit()->getWorldMapUnit(mCurrentSpellTarget.guid) != mCurrentSpellTarget.ptr)
+                    mCurrentSpellTarget = nullptr;
+
                 // if we have a current target and spell is not triggered
                 if (mCurrentSpellTarget != nullptr && !mLastCastedSpell->mIsTriggered)
                 {

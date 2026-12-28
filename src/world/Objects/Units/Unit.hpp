@@ -77,6 +77,7 @@ enum SpellCastResult : uint16_t;
 struct HealthBatchEvent
 {
     Unit* caster = nullptr; // the unit who created this damage or healing event
+    uint64_t casterGuid = 0; // set when the event is queued: the caster can be gone when it is applied
     DamageInfo damageInfo = DamageInfo();
 
     bool isPeriodic = false;

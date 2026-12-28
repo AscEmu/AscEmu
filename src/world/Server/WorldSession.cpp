@@ -444,8 +444,13 @@ void WorldSession::LogoutPlayer(bool Save)
         Player* detachedPlayer = _player;
         _player = nullptr;
 
+        // The player object is destroyed later, by its map. A session without a client is
+        // deleted before that (the same map update): the player must not write to it then.
+        if (detachedPlayer != nullptr && (_socket == nullptr || bDeleted))
+            detachedPlayer->setSession(nullptr);
+
         if (lifecycleMap)
-            lifecycleMap->getObjectFactory().recycleAndDestroy(detachedPlayer, true);        
+            lifecycleMap->getObjectFactory().recycleAndDestroy(detachedPlayer, true);
 
         // A connected client is now back at character select and must be
         // processed by the global world-session thread. Disconnected sessions

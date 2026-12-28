@@ -17,6 +17,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "Map/Management/ObjectFactory.hpp"
 #include "Setup.h"
 #include "EyeOfTheStorm.h"
 
@@ -976,8 +977,17 @@ void EyeOfTheStorm::OnStart()
     // remove the bubbles
     for (uint8_t i = 0; i < 2; ++i)
     {
-        m_bubbles[i]->RemoveFromWorld(false);
-        delete m_bubbles[i];
+        if (m_bubbles[i] == nullptr)
+            continue;
+
+        // Through the map: an object that is only taken out of the world stays in the registry
+        // of the map, and deleting it by hand left a pointer to it there. The next player that
+        // lost sight of the gate crashed the battleground.
+        if (m_bubbles[i]->IsInWorld())
+            m_bubbles[i]->getWorldMap()->getObjectFactory().removeAndDestroy(m_bubbles[i]);
+        else
+            delete m_bubbles[i];
+
         m_bubbles[i] = nullptr;
     }
 
