@@ -363,8 +363,9 @@ public:
         std::string mapIds;             // "mapId:ColumnsxRows,..."
         uint32_t minPopulationForFanout;
         uint32_t tileGrids;             // grids on one side of a tile (one task)
-        uint32_t workerThreads;         // 0 = half of the cores
+        uint32_t workerThreads;         // 0 = three quarters of the cores
         bool testAllGridsActive;        // testing: every grid of a partitioned map stays active
+        bool updatePlayers;             // the players of a partitioned map are updated in the tasks too
     } partitioning;
 
     // world.conf - BattleGround settings

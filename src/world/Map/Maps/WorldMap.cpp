@@ -722,10 +722,15 @@ void WorldMap::updateAll(std::chrono::milliseconds diff)
     if (m_playersAccum >= 50ms)
     {
         registry_->snapshotPlayers(s_players);
-        registry_->forEachPinned(s_players, [&](Player& p)
-            {
-                p.Update(static_cast<uint32_t>(m_playersAccum.count()));
-            });
+
+        // Map Partitioning: on the worker threads, like the creatures
+        if (!m_partitioned || !updatePlayersPartitioned(s_players, static_cast<uint32_t>(m_playersAccum.count())))
+        {
+            registry_->forEachPinned(s_players, [&](Player& p)
+                {
+                    p.Update(static_cast<uint32_t>(m_playersAccum.count()));
+                });
+        }
         m_playersAccum = 0ms;
     }
 
@@ -1017,6 +1022,209 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
         window = {};
         m_partitionWindowStart = finished;
     }
+
+    return true;
+}
+
+bool WorldMap::isPlayerSafeForTask(Player& player, const MapPartitioning::GridRect& tile) const
+{
+    // a session without a client is logged out by the update: that is for the map thread
+    WorldSession* session = player.getSession();
+    if (session == nullptr || session->GetSocket() == nullptr)
+        return false;
+
+    if (player.isTransferPending())
+        return false;
+
+    const auto [gridX, gridY] = worldToGrid(player.GetPosition());
+    if (!tile.contains(gridX, gridY))
+        return false;
+
+    // on something that moves it, or steering something else
+    if (player.GetTransport() != nullptr || player.getVehicle() != nullptr || player.getVehicleKit() != nullptr ||
+        player.getCharmedByGuid() != 0 || player.getCharmGuid() != 0 || player.getFarsightGuid() != 0)
+        return false;
+
+    // the same margin as for creatures: what the player fights has to be on the tile or at
+    // most half a grid outside of it
+    constexpr float margin = Terrain::TileSize * 0.5f;
+    const float minX = Terrain::MinX + static_cast<float>(tile.minX) * Terrain::TileSize - margin;
+    const float minY = Terrain::MinY + static_cast<float>(tile.minY) * Terrain::TileSize - margin;
+    const float maxX = Terrain::MinX + static_cast<float>(tile.maxX + 1) * Terrain::TileSize + margin;
+    const float maxY = Terrain::MinY + static_cast<float>(tile.maxY + 1) * Terrain::TileSize + margin;
+
+    const auto isNear = [&](const Unit* unit)
+    {
+        if (unit == nullptr)
+            return true;
+
+        const float x = unit->GetPositionX();
+        const float y = unit->GetPositionY();
+        return x >= minX && x <= maxX && y >= minY && y <= maxY;
+    };
+
+    if (const uint64_t targetGuid = player.getTargetGuid(); targetGuid != 0)
+    {
+        if (!isNear(player.getWorldMapUnit(targetGuid)))
+            return false;
+    }
+
+    if (!isNear(player.getDuelPlayer()))
+        return false;
+
+    // every creature that has the player on its threat list
+    for (const auto& [guid, reference] : player.getThreatManager().getThreatenedByMeList())
+    {
+        if (reference != nullptr && !isNear(reference->getOwner()))
+            return false;
+    }
+
+    return true;
+}
+
+bool WorldMap::updatePlayersPartitioned(std::vector<Player*>& players, uint32_t diff)
+{
+    using clock = std::chrono::steady_clock;
+    using std::chrono::duration_cast;
+    using std::chrono::microseconds;
+
+    if (!sMapPartitioning.updatesPlayers() || mInstanceScript != nullptr || getPlayerCount() < sMapPartitioning.getMinPopulation())
+        return false;
+
+    struct Task
+    {
+        MapPartitioning::GridRect tile{};
+        MapPartitioning::TaskContext context{};
+        std::vector<Player*> players;
+        std::vector<Player*> leftover;
+        uint64_t micros = 0;
+    };
+
+    constexpr uint32_t NoTask = std::numeric_limits<uint32_t>::max();
+    thread_local std::vector<Task> s_tasks;
+    thread_local std::vector<uint32_t> s_taskOfTile;
+    thread_local std::array<std::vector<uint32_t>, MapPartitioning::PhaseCount> s_phases;
+
+    // 1. every player to the task of the tile it stands on
+    const int tileGrids = sMapPartitioning.getTileGrids();
+    uint32_t taskCount = 0;
+    s_taskOfTile.assign(static_cast<size_t>(MapPartitioning::GridsPerAxis) * MapPartitioning::GridsPerAxis, NoTask);
+    for (auto& phase : s_phases)
+        phase.clear();
+
+    for (Player* player : players)
+    {
+        if (player == nullptr)
+            continue;
+
+        const auto [gridX, gridY] = worldToGrid(player->GetPosition());
+        const MapPartitioning::Tile tile = MapPartitioning::tileOf(gridX, gridY, tileGrids);
+
+        uint32_t& taskOfTile = s_taskOfTile[MapPartitioning::tileKey(tile)];
+        if (taskOfTile == NoTask)
+        {
+            taskOfTile = taskCount;
+
+            if (taskCount == s_tasks.size())
+                s_tasks.emplace_back();
+
+            Task& task = s_tasks[taskCount];
+            task.tile = MapPartitioning::tileRect(tile, tileGrids);
+            task.context.reset(MapPartitioning::allowedRect(tile, tileGrids));
+            task.players.clear();
+            task.leftover.clear();
+            task.micros = 0;
+
+            s_phases[static_cast<size_t>(MapPartitioning::phaseOf(tile))].push_back(taskCount);
+            ++taskCount;
+        }
+
+        s_tasks[taskOfTile].players.push_back(player);
+    }
+
+    // all players on one tile: nothing to spread
+    if (taskCount < 2)
+        return false;
+
+    for (auto& phase : s_phases)
+    {
+        std::sort(phase.begin(), phase.end(), [](uint32_t left, uint32_t right)
+        {
+            return s_tasks[left].players.size() > s_tasks[right].players.size();
+        });
+    }
+
+    // 2. the phases
+    std::vector<Task>& tasks = s_tasks;
+
+    _dynamicTree.balance();
+
+    m_structureGate.active.store(true, std::memory_order_release);
+    try
+    {
+        for (const std::vector<uint32_t>& phase : s_phases)
+        {
+            if (phase.empty())
+                continue;
+
+            const std::function<void(uint32_t)> runTask = [this, &tasks, &phase, diff](uint32_t index)
+            {
+                Task& task = tasks[phase[index]];
+                const auto taskStarted = clock::now();
+
+                const MapPartitioning::TaskScope scope(&task.context);
+
+                for (Player* player : task.players)
+                {
+                    const Player::UpdatePin pin(player);
+
+                    if (!player->IsInWorld() || player->getWorldMap() != this)
+                        continue;
+
+                    if (!isPlayerSafeForTask(*player, task.tile))
+                    {
+                        task.leftover.push_back(player);
+                        continue;
+                    }
+
+                    player->Update(diff);
+                }
+
+                task.micros = static_cast<uint64_t>(duration_cast<microseconds>(clock::now() - taskStarted).count());
+            };
+
+            sPartitionWorkers.run(static_cast<uint32_t>(phase.size()), runTask);
+        }
+    }
+    catch (...)
+    {
+        m_structureGate.active.store(false, std::memory_order_release);
+        throw;
+    }
+    m_structureGate.active.store(false, std::memory_order_release);
+
+    // 3. what the tasks had to leave: first the moves, then the players
+    const auto serialStarted = clock::now();
+
+    for (uint32_t i = 0; i < taskCount; ++i)
+    {
+        for (Object* moved : tasks[i].context.movedObjects)
+            onObjectMoved(moved);
+    }
+
+    for (uint32_t i = 0; i < taskCount; ++i)
+    {
+        for (Player* player : tasks[i].leftover)
+        {
+            const Player::UpdatePin pin(player);
+            player->Update(diff);
+        }
+
+        m_stageUs[STAGE_PLAYER_WORK].fetch_add(tasks[i].micros, std::memory_order_relaxed);
+    }
+
+    m_stageUs[STAGE_PLAYER_LEFT].fetch_add(static_cast<uint64_t>(duration_cast<microseconds>(clock::now() - serialStarted).count()), std::memory_order_relaxed);
+    m_stageUs[STAGE_FAN_GATE].fetch_add(m_structureGate.waitNanos.exchange(0, std::memory_order_relaxed) / 1000, std::memory_order_relaxed);
 
     return true;
 }
@@ -1769,6 +1977,12 @@ void WorldMap::onPlayerLeave(Player* plr)
     if (!plr || plr->getWorldMap() != this)
         return;
 
+    // Map Partitioning: the walk over all creatures below is not for a task. Teleports and
+    // logouts are handed to the map thread before they get here, this only shows a path
+    // that was missed.
+    if (MapPartitioning::currentTask() != nullptr)
+        sLogger.failure("WorldMap::onPlayerLeave: player {} leaves map {} inside a partition task", plr->getName(), getBaseMap()->getMapId());
+
     // Use the same cleanup path for logout and map transfers.
     sLogger.debug("WorldMap::onPlayerLeave: player {} leaves instance {}", plr->getName(), getInstanceId());
 
@@ -1923,12 +2137,14 @@ bool WorldMap::hasDynamicObjectNear(const LocationVector& position) const
 
 bool WorldMap::tryEnterSmallMoveInTask(Object* obj, MapPartitioning::TaskContext& task)
 {
-    // creatures on their own: no model to move, no view of a player that hangs on them
-    if (!obj->isCreature())
+    // Creatures on their own, and players in their own body: no model to move, and no view
+    // of another player that hangs on them. (A player is its own controller. The distance
+    // check of the visibility below also looks at what the player itself sees.)
+    if (!obj->isCreature() && !obj->isPlayer())
         return false;
 
     Unit* unit = obj->ToUnit();
-    if (unit == nullptr || unit->m_playerControler != nullptr)
+    if (unit == nullptr || (unit->m_playerControler != nullptr && static_cast<Object*>(unit->m_playerControler) != obj))
         return false;
 
     const LocationVector now = obj->GetPosition();
@@ -3446,6 +3662,8 @@ void WorldMap::updateObjects()
 
 void WorldMap::pushToProcessed(Player* plr)
 {
+    // Map Partitioning: tasks queue players here at the same time (found with ThreadSanitizer)
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
     _processQueue.insert(plr);
 }
 

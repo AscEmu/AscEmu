@@ -199,6 +199,7 @@ WorldConfig::WorldConfig() : mFloatRates{}, mIntRates{}
     partitioning.tileGrids = 2;
     partitioning.workerThreads = 0;
     partitioning.testAllGridsActive = false;
+    partitioning.updatePlayers = true;
 
     // world.conf - BattleGround settings
     bg.minPlayerCountAlteracValley = 10;
@@ -586,6 +587,8 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     if (partitioning.workerThreads > 32)
         partitioning.workerThreads = 32;
     Config.MainConfig.tryGetBool("Partitioning", "TestAllGridsActive", &partitioning.testAllGridsActive);
+    // added later: a world.conf from before it has no such line, and a missing setting stops the server
+    partitioning.updatePlayers = Config.MainConfig.getBoolDefault("Partitioning", "UpdatePlayers", true);
 
     // world.conf - BattleGround settings
     Config.MainConfig.tryGetInt("Battleground", "AV_MIN", &bg.minPlayerCountAlteracValley);

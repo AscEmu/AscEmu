@@ -1206,6 +1206,13 @@
 #        same colour stay far enough apart. Range 2 - 16.
 #        Default: 2
 #
+#    UpdatePlayers
+#        The players of a partitioned map are updated on the workers as well
+#        (their auras, spells in flight, swings, timers). What a client sends
+#        is still handled by the map thread. 0 leaves the players to the map
+#        thread, as the first version of Map Partitioning did.
+#        Default: 1
+#
 #    TestAllGridsActive
 #        FOR TESTING ONLY. Keeps every grid of the partitioned maps loaded and
 #        active, so all creatures of a continent are updated without a player
@@ -1221,6 +1228,7 @@
               WorkerThreads          = "0"
               MinPopulationForFanout = "50"
               TileGrids              = "2"
+              UpdatePlayers          = "1"
               TestAllGridsActive     = "0">
 
 ################################################################################

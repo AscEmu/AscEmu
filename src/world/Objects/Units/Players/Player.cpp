@@ -3,6 +3,7 @@ Copyright (c) 2014-2026 AscEmu Team <http://www.ascemu.org>
 This file is released under the MIT license. See README-MIT for more information.
 */
 
+#include "Map/Management/MapPartitioning.hpp"
 #include <charconv>
 #include <zlib.h>
 
@@ -567,7 +568,9 @@ void Player::Update(unsigned long time_passed)
     {
         // Lost connection: save like the session's own logout paths do, otherwise the character keeps
         // online = 1 in the database and loses everything since its last save.
-        getSession()->LogoutPlayer(true);
+        // (Map Partitioning: not from a task. The map thread updates this player itself next time.)
+        if (MapPartitioning::currentTask() == nullptr)
+            getSession()->LogoutPlayer(true);
         return;
     }
 
@@ -1935,6 +1938,21 @@ void Player::handleKnockback(Object* object, float horizontal, float vertical)
 
 bool Player::teleport(const LocationVector& vec, WorldMap* map)
 {
+    // Map Partitioning: see safeTeleport()
+    if (map && MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        WorldMap* current = getWorldMap();
+        const WoWGuid guid = GetNewGUID();
+        const uint32_t targetMapId = map->getBaseMap()->getMapId();
+        const uint32_t targetInstanceId = map->getInstanceId();
+        current->queueMapTask([current, guid, vec, targetMapId, targetInstanceId]()
+        {
+            if (Player* player = current->getPlayer(guid))
+                player->safeTeleport(targetMapId, targetInstanceId, vec);
+        });
+        return true;
+    }
+
     if (map)
     {
         resetPossessionBeforeRelocation();
@@ -1969,6 +1987,21 @@ void Player::eventTeleport(uint32_t mapId, LocationVector position, uint32_t ins
 
 bool Player::safeTeleport(uint32_t mapId, uint32_t instanceId, const LocationVector& vec)
 {
+    // Map Partitioning: a teleport takes the player out of the grids of the task that is
+    // updating it (or the creature that casts on it), often out of the map: leaving a map
+    // walks over all its creatures. The map thread does it at the start of its next pass.
+    if (MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        WorldMap* current = getWorldMap();
+        const WoWGuid guid = GetNewGUID();
+        current->queueMapTask([current, guid, mapId, instanceId, vec]()
+        {
+            if (Player* player = current->getPlayer(guid))
+                player->safeTeleport(mapId, instanceId, vec);
+        });
+        return true;
+    }
+
     const bool changesWorld = mapId != m_mapId ||
         (instanceId && static_cast<uint32_t>(m_instanceId) != instanceId);
 
@@ -2086,6 +2119,14 @@ void Player::safeTeleport(WorldMap* mgr, const LocationVector& vec)
 {
     if (!mgr)
         return;
+
+    // Map Partitioning: see safeTeleport() above. The target is named by its ids, the map
+    // itself could be gone by the next pass.
+    if (MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        safeTeleport(mgr->getBaseMap()->getMapId(), mgr->getInstanceId(), vec);
+        return;
+    }
 
     // Use the already resolved map and keep transport data during the transfer.
     const uint32_t mapId = mgr->getBaseMap()->getMapId();

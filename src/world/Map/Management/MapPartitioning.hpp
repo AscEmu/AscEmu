@@ -295,8 +295,13 @@ namespace MapPartitioning
         [[nodiscard]] uint32_t getMinPopulation() const noexcept { return m_minPopulation; }
         [[nodiscard]] int getTileGrids() const noexcept { return m_tileGrids; }
 
+        /// players in the tasks too (world.conf Partitioning.UpdatePlayers), set before configure()
+        void setUpdatePlayers(bool updatePlayers) noexcept { m_updatePlayers = updatePlayers; }
+        [[nodiscard]] bool updatesPlayers() const noexcept { return m_updatePlayers; }
+
     private:
         bool m_enabled = false;
+        bool m_updatePlayers = true;
         uint32_t m_minPopulation = 50;
         int m_tileGrids = static_cast<int>(MinTileGrids);
         std::unordered_set<uint32_t> m_mapIds;

@@ -528,8 +528,9 @@ public:
         STAGE_FAN_LEFTOVER, // ... what the tasks left to the map thread
         STAGE_FAN_CRITICAL, // ... per phase the slowest task, added up
         STAGE_FAN_GATE,     // ... time all threads together waited for the lock of the map structure
-        STAGE_BOT_AI,       // test bots: their decisions, part of STAGE_PLAYERS
         STAGE_MOVES,        // every move entered by the map thread itself (visibility, awareness), part of other stages
+        STAGE_PLAYER_WORK,  // Map Partitioning: run time of all player tasks added up
+        STAGE_PLAYER_LEFT,  // ... players the tasks left to the map thread, and their moves
         STAGE_COUNT
     };
 
@@ -559,6 +560,8 @@ public:
     /// worth it right now (few players, all creatures on one tile, a map script): the caller
     /// then updates them the normal way.
     bool updateCreaturesPartitioned(std::vector<Creature*>& creatures, uint32_t diff);
+    bool updatePlayersPartitioned(std::vector<Player*>& players, uint32_t diff);
+    bool isPlayerSafeForTask(Player& player, const MapPartitioning::GridRect& tile) const;
     /// false for a creature the task of its tile must leave to the map thread
     bool isCreatureSafeForTask(Creature& creature, const MapPartitioning::GridRect& tile) const;
 

@@ -51,7 +51,7 @@ public:
     /// starts the threads of the continents created at server start, once everything they read is loaded
     void startContinentThreads();
 
-    /// load of one running map, for the test bot log
+    /// load of one running map
     struct MapLoad
     {
         uint32_t mapId = 0;
@@ -60,7 +60,7 @@ public:
         uint32_t updates = 0;
         float avgMs = 0.0f;
         float maxMs = 0.0f;
-        std::array<float, 16> stageMs{};    // WorldMap::UpdateStage
+        std::array<float, 17> stageMs{};    // WorldMap::UpdateStage
     };
 
     /// every map with its update times since the last call

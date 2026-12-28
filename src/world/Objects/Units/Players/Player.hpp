@@ -113,6 +113,7 @@ public:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
     void Update(unsigned long time_passed) override;
+
     void onPreAttachToWorld() override;
     void onAttachToWorld() override;
 

@@ -346,8 +346,9 @@ namespace MapPartitioning
 
         sPartitionWorkers.start(workerThreads);
 
-        sLogger.info("Map Partitioning : enabled for {} map(s), tiles of {}x{} grids in {} phases, {} worker thread(s), fan-out from {} players on a map",
-            static_cast<uint32_t>(m_mapIds.size()), m_tileGrids, m_tileGrids, PhaseCount, sPartitionWorkers.getThreadCount(), m_minPopulation);
+        sLogger.info("Map Partitioning : enabled for {} map(s), tiles of {}x{} grids in {} phases, {} worker thread(s), fan-out from {} players on a map, players {}",
+            static_cast<uint32_t>(m_mapIds.size()), m_tileGrids, m_tileGrids, PhaseCount, sPartitionWorkers.getThreadCount(), m_minPopulation,
+            m_updatePlayers ? "in the tasks" : "on the map thread");
         sLogger.warning("Map Partitioning : EXPERIMENTAL. The creatures of these maps are updated on several threads, this has not run on a live realm yet.");
     }
 }
