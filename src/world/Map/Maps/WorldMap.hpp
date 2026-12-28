@@ -475,6 +475,8 @@ public:
     std::mutex m_updateMutex;
     UpdateQueue _updates;
     PUpdateQueue _processQueue;
+    // pushToProcessed is reached from other threads too (a session, another map, a task)
+    std::mutex m_processQueueMutex;
     void updateObjects();
     void flushPendingObjectUpdate(Object* obj);
     void pushToProcessed(Player* plr);

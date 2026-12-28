@@ -1335,7 +1335,10 @@ void WorldMap::drainDeferredDestroy()
             _updates.erase(object);
 
             if (object && object->isPlayer())
+            {
+                const std::scoped_lock<std::mutex> queueGuard(m_processQueueMutex);
                 _processQueue.erase(static_cast<Player*>(object));
+            }
 
             destroying_.insert(object);
             destroyNow.push_back(object);
@@ -3557,7 +3560,13 @@ void WorldMap::updateObjects()
 {
     std::scoped_lock<std::mutex> lock(m_updateMutex);
 
-    if (!_updates.size() && !_processQueue.size())
+    bool isProcessQueueEmpty = false;
+    {
+        const std::scoped_lock<std::mutex> queueGuard(m_processQueueMutex);
+        isProcessQueueEmpty = _processQueue.empty();
+    }
+
+    if (!_updates.size() && isProcessQueueEmpty)
     {
         initialCreateValueUpdateSuppress_.clear();
         return;
@@ -3647,14 +3656,16 @@ void WorldMap::updateObjects()
     initialCreateValueUpdateSuppress_.clear();
 
     // generate pending a9packets and send to clients.
-    for (auto it = _processQueue.begin(); it != _processQueue.end();)
+    // The queue is taken out first: sending can queue a player again, and other threads
+    // queue players at any time.
+    PUpdateQueue pending;
     {
-        Player* player = *it;
+        const std::scoped_lock<std::mutex> queueGuard(m_processQueueMutex);
+        pending.swap(_processQueue);
+    }
 
-        auto it2 = it;
-        ++it;
-
-        _processQueue.erase(it2);
+    for (Player* player : pending)
+    {
         if (player->getWorldMap() == this)
             player->processPendingUpdates();
     }
@@ -3662,8 +3673,7 @@ void WorldMap::updateObjects()
 
 void WorldMap::pushToProcessed(Player* plr)
 {
-    // Map Partitioning: tasks queue players here at the same time (found with ThreadSanitizer)
-    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+    const std::scoped_lock<std::mutex> queueGuard(m_processQueueMutex);
     _processQueue.insert(plr);
 }
 
