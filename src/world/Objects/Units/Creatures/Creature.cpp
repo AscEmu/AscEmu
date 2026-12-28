@@ -841,14 +841,14 @@ void Creature::Update(unsigned long time_passed)
         m_movementFlagUpdateTimer -= static_cast<uint16_t>(time_passed);
     }
 
-    const auto now = Util::getTimeNow();
-
     // Update DeathState
     switch (m_deathState)
     {
         case CORPSE:
             {
-                if (m_corpseRemoveTime <= now)
+                // only a corpse needs the time: asking for it on every update of every
+                // creature was a tenth of the server's CPU time under load
+                if (m_corpseRemoveTime <= Util::getTimeNow())
                     OnRemoveCorpse();
             } break;
         default:
