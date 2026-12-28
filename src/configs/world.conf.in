@@ -108,8 +108,8 @@
 #        1 = 5875 (Vanilla)     2 = 8606 (TBC)      3 = 12340 (WotLK)
 #        4 = 15595 (Cata)       5 = 18414 (Mop)     6 = 21742 (WoD)
 #        7 = 26972 (Legion)     8 = 35662 (BfA)     9 = 45745 (Shadowlands)
-#        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 70783 (Midnight)
-#        100 = 71542 (Forever)
+#        10 = 55664 (Dragonflight)   11 = 65299 (TWW)    12 = 71586 (Midnight)
+#        100 = 71619 (Forever)
 
 <Realm1 Id            = "1"
         Name          = "AscEmu"

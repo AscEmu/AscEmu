@@ -11,7 +11,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <cstdint>
 #include <string_view>
 
-// world connection of Midnight clients (build 71401, 12.1.7)
+// world connection of Midnight clients (builds 71401 and 71586, 12.1.7)
 namespace AscEmu::Version::WorldProfile
 {
     struct Midnight
