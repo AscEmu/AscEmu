@@ -2572,6 +2572,10 @@ void WorldMap::queueVisibilityChange(const WoWGuid& viewer, const WoWGuid& objec
     if (!viewerRaw || !objectRaw)
         return;
 
+    // The tables below are also read and emptied by functions that hold only the structure
+    // gate (a detach inside a partition task among them), so a task takes the gate first.
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     std::scoped_lock lock(pendingVisibilityMutex_);
     auto& pending = pendingVisibilityByViewer_[viewerRaw];
     pending[objectRaw] = {viewer, object, action};
@@ -2586,11 +2590,17 @@ void WorldMap::purgePendingVisibilityForGuid(const WoWGuid& guid)
     if (!raw)
         return;
 
+    const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
     // This function is called during detach. It must only purge state where the
     // removed guid acts as a viewer. Hidden states for this guid as an object
     // must remain queued so recipients can still receive the removal.
-    pendingVisibilityByViewer_.erase(raw);
-    pendingVisibilityQueuedViewers_.erase(raw);
+    {
+        // queueVisibilityChange fills these from other threads under this mutex
+        std::scoped_lock lock(pendingVisibilityMutex_);
+        pendingVisibilityByViewer_.erase(raw);
+        pendingVisibilityQueuedViewers_.erase(raw);
+    }
     initialCreateValueUpdateSuppress_.erase(raw);
 
     // The same detach point is also the lifetime boundary for movement-awareness
