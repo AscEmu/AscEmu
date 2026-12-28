@@ -60,7 +60,7 @@ public:
         uint32_t updates = 0;
         float avgMs = 0.0f;
         float maxMs = 0.0f;
-        std::array<float, 14> stageMs{};    // WorldMap::UpdateStage
+        std::array<float, 16> stageMs{};    // WorldMap::UpdateStage
     };
 
     /// every map with its update times since the last call

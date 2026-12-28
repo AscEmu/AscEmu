@@ -5395,7 +5395,11 @@ void Unit::_addAura(std::unique_ptr<Aura> aur)
         _addAuraEffect(aurEff);
     }
 
-    m_auraList[aur->getAuraSlot()] = std::move(aur);
+    auto& slot = m_auraList[aur->getAuraSlot()];
+    if (slot == nullptr)
+        ++m_auraCount;
+
+    slot = std::move(aur);
 }
 
 void Unit::_addAuraEffect(AuraEffectModifier const* aurEff)
@@ -5411,8 +5415,13 @@ std::unique_ptr<Aura> Unit::_removeAura(Aura const* aur)
     if (aur == nullptr)
         return nullptr;
 
-    auto&& tmp = std::move(m_auraList[aur->getAuraSlot()]);
-    return tmp;
+    auto& slot = m_auraList[aur->getAuraSlot()];
+    if (slot != nullptr && m_auraCount > 0)
+        --m_auraCount;
+
+    std::unique_ptr<Aura> removed = std::move(slot);
+    slot = nullptr;
+    return removed;
 }
 
 void Unit::_removeAuraEffect(AuraEffectModifier const* aurEff)
@@ -5425,6 +5434,12 @@ void Unit::_removeAuraEffect(AuraEffectModifier const* aurEff)
 
 void Unit::_updateAuras(unsigned long diff) const
 {
+    // most creatures have no aura at all, and the list has a slot for every possible one:
+    // walking through it for every unit ten times a second was the largest single cost of
+    // the creature update
+    if (m_auraCount == 0)
+        return;
+
     for (const auto& aur : m_auraList)
     {
         if (aur != nullptr)

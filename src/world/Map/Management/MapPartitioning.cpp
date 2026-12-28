@@ -7,6 +7,9 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "Logging/Logger.hpp"
 
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#include <immintrin.h>
+#endif
 #include <algorithm>
 #include <condition_variable>
 #include <cstdlib>
@@ -51,6 +54,22 @@ namespace MapPartitioning
 
     namespace
     {
+        /// Waiting for a moment without giving up the core. The phases of an update follow
+        /// each other within microseconds: a worker that goes to sleep in between has to be
+        /// woken by the kernel for every phase, and with many workers those wake ups were
+        /// what the threads spent their time on.
+        inline void relaxCpu() noexcept
+        {
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+            _mm_pause();
+#else
+            std::this_thread::yield();
+#endif
+        }
+
+        /// about a tenth of a millisecond of relaxCpu()
+        constexpr uint32_t PollRounds = 4000;
+
         struct Batch
         {
             const std::function<void(uint32_t)>* task = nullptr;
@@ -105,6 +124,9 @@ namespace MapPartitioning
         std::vector<std::thread> threads;
         bool stopping = false;
 
+        /// counts the batches that were queued (changed under the mutex, read without it while polling)
+        std::atomic<uint64_t> queued{ 0 };
+
         void threadMain(uint32_t slot)
         {
             t_querySlot = slot;
@@ -115,6 +137,7 @@ namespace MapPartitioning
                 {
                     std::unique_lock<std::mutex> lock(mutex);
 
+                    bool polled = false;
                     for (;;)
                     {
                         // batches without a free task are done with, as far as this pool is concerned
@@ -124,7 +147,20 @@ namespace MapPartitioning
                         if (!batches.empty() || stopping)
                             break;
 
+                        // the next phase usually comes right away: look for it before sleeping
+                        if (!polled)
+                        {
+                            polled = true;
+                            const uint64_t seen = queued.load(std::memory_order_relaxed);
+                            lock.unlock();
+                            for (uint32_t round = 0; round < PollRounds && queued.load(std::memory_order_relaxed) == seen; ++round)
+                                relaxCpu();
+                            lock.lock();
+                            continue;
+                        }
+
                         wake.wait(lock);
+                        polled = false;
                     }
 
                     if (batches.empty())
@@ -203,24 +239,32 @@ namespace MapPartitioning
         // one task needs no help
         if (count > 1)
         {
-            bool queued = false;
+            uint32_t helpers = 0;
             {
                 std::lock_guard<std::mutex> guard(m_impl->mutex);
                 if (!m_impl->threads.empty())
                 {
                     m_impl->batches.push_back(batch);
-                    queued = true;
+                    m_impl->queued.fetch_add(1, std::memory_order_relaxed);
+
+                    // the calling thread takes tasks too: one worker less than there are tasks
+                    helpers = std::min(count - 1, static_cast<uint32_t>(m_impl->threads.size()));
                 }
             }
 
-            if (queued)
-                m_impl->wake.notify_all();
+            // not all of them: every worker that wakes up for nothing costs a trip into the kernel
+            for (uint32_t i = 0; i < helpers; ++i)
+                m_impl->wake.notify_one();
         }
 
         // the calling thread works too, so nothing waits for a free worker
         while (batch->runOne())
         {
         }
+
+        // the last tasks of the others usually end within a moment
+        for (uint32_t round = 0; round < PollRounds && batch->done.load(std::memory_order_acquire) != batch->count; ++round)
+            relaxCpu();
 
         {
             std::unique_lock<std::mutex> lock(batch->mutex);
@@ -292,9 +336,12 @@ namespace MapPartitioning
 
         if (workerThreads == 0)
         {
-            // half of the cores, the map threads need the rest
+            // Three quarters of the cores. The map thread of a partitioned map waits while its
+            // tasks run (and takes tasks itself), and the many other map threads are nearly
+            // idle: with half of the cores and at most 8 the tasks of two full continents
+            // waited for a free worker most of the time.
             const uint32_t cores = std::max(2u, std::thread::hardware_concurrency());
-            workerThreads = std::clamp(cores / 2, 1u, 8u);
+            workerThreads = std::clamp(cores * 3 / 4, 1u, MaxWorkerThreads);
         }
 
         sPartitionWorkers.start(workerThreads);

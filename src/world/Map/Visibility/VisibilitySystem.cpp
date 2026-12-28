@@ -884,6 +884,37 @@ namespace visibility
             sLogger.warning("vis sanity: handle still in publish bucket after onObjectRemoving guid={} id={} gen={}", s->meta.guid.getRawGuid(), h.id, h.gen);
     }
 
+    bool VisibilitySystem::tryEnterSmallMove(ObjectHandle h, const LocationVector& newPos)
+    {
+        ObjectSlot* s = nullptr;
+        if (!m_spatialIndex.tryGet(h, s))
+            return false;
+
+        // the same cell: nothing of the structure of the map changes
+        if (SpatialIndex::packGridFromPos(s->pos) != SpatialIndex::packGridFromPos(newPos) ||
+            SpatialIndex::packCellFromPos(s->pos) != SpatialIndex::packCellFromPos(newPos))
+            return false;
+
+        // ... and below the distances that make onObjectMoved() look at the visibility again
+        SpatialMoveResult move;
+        move.handle = h;
+        move.valid = true;
+        move.moved = true;
+        move.oldPos = s->pos;
+        move.newPos = newPos;
+
+        if (shouldRefreshMovedObjectInterest(*s, move))
+            return false;
+
+        if (s->sub.active && s->sub.viewer && shouldRefreshViewerInterest(*s, move))
+            return false;
+
+        // what SpatialIndex::moveObject() does for a move inside a cell
+        s->pos = newPos;
+        s->nearCache.invalidate();
+        return true;
+    }
+
     void VisibilitySystem::onObjectMoved(ObjectHandle h, const SpatialMoveResult& move)
     {
     const MapPartitioning::GateGuard structureGuard(*m_structureGate);

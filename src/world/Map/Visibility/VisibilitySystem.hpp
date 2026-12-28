@@ -106,6 +106,11 @@ namespace visibility
         /// Called after SpatialIndex::moveObject() updated position/cell membership.
         void onObjectMoved(ObjectHandle h, const SpatialMoveResult& move);
 
+        /// Map Partitioning: a step inside the cell of the object that is too short for any
+        /// refresh only changes the position in its slot. That is done here, by the task
+        /// itself; false if the move needs the map thread (moveObject + onObjectMoved).
+        bool tryEnterSmallMove(ObjectHandle h, const LocationVector& newPos);
+
         //////////////////////////////////////////////////////////////////////////////////////////
         /// Visibility subscriptions
         //////////////////////////////////////////////////////////////////////////////////////////

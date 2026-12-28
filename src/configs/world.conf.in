@@ -1191,7 +1191,7 @@
 #    WorkerThreads
 #        Threads that update tiles, shared by all partitioned maps. The map
 #        thread works too, so 3 means up to 4 tiles of a map at once.
-#        0 = half of the cores of the machine (at least 1, at most 8).
+#        0 = three quarters of the cores of the machine (at least 1, at most 32).
 #        Range 0 - 32.
 #        Default: 0
 #

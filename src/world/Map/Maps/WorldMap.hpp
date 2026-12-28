@@ -165,6 +165,12 @@ public:
 
     // Queue creature awareness changes and process duplicates together.
     void queueUnitAwareness(Unit* unit, UnitAwarenessSignal reason);
+
+    /// an area of a spell (DynamicObject) that could reach this position
+    bool hasDynamicObjectNear(const LocationVector& position) const;
+
+    /// Map Partitioning: a task enters a short step of a creature itself, see VisibilitySystem::tryEnterSmallMove
+    bool tryEnterSmallMoveInTask(Object* obj, MapPartitioning::TaskContext& task);
     void processPendingUnitAwareness();
 
     // Refresh nearby area spells when units or DynamicObjects change.
@@ -252,13 +258,12 @@ private:
     // generated multiple times before the next processing pass.
     std::unordered_map<uint64_t, uint16_t> pendingUnitAwareness_;
     std::unordered_map<uint64_t, uint16_t> processingUnitAwareness_;
-    std::unordered_map<uint64_t, LocationVector> lastMovementAwarenessPosition_;
     std::mutex unitAwarenessMutex_;
 
     // High-water mark is intentionally not reduced when an area disappears. It
     // keeps unit-event lookup exact for any radius seen on this map without
     // requiring a global DynamicObject scan to recompute the maximum.
-    float maxDynamicObjectTargetRadius_ = 0.0f;
+    std::atomic<float> maxDynamicObjectTargetRadius_ = 0.0f;   // only grows; tasks read it
 
     // Objects created for a viewer in the current visibility flush already include
     // their complete initial value state in the create block. If the object also
@@ -523,8 +528,12 @@ public:
         STAGE_FAN_LEFTOVER, // ... what the tasks left to the map thread
         STAGE_FAN_CRITICAL, // ... per phase the slowest task, added up
         STAGE_FAN_GATE,     // ... time all threads together waited for the lock of the map structure
+        STAGE_BOT_AI,       // test bots: their decisions, part of STAGE_PLAYERS
+        STAGE_MOVES,        // every move entered by the map thread itself (visibility, awareness), part of other stages
         STAGE_COUNT
     };
+
+    void addStageMicros(UpdateStage stage, uint64_t micros) { m_stageUs[stage].fetch_add(micros, std::memory_order_relaxed); }
 
 private:
     std::array<std::atomic<uint64_t>, STAGE_COUNT> m_stageUs{};

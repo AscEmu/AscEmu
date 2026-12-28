@@ -35,6 +35,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/MySQLDataStore.hpp"
 #include "Storage/WDB/WDBStores.hpp"
 
+#include <limits>
 #include <array>
 #include <ctime>
 #include <functional>
@@ -826,7 +827,9 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
 
     // reused every update, the vectors keep their memory
     thread_local std::vector<Task> s_tasks;
-    thread_local std::unordered_map<uint32_t, uint32_t> s_taskOfTile;
+    // task of a tile by MapPartitioning::tileKey, NoTask if the tile has none yet
+    constexpr uint32_t NoTask = std::numeric_limits<uint32_t>::max();
+    thread_local std::vector<uint32_t> s_taskOfTile;
     thread_local std::array<std::vector<uint32_t>, MapPartitioning::PhaseCount> s_phases;
 
     const auto started = clock::now();
@@ -834,7 +837,7 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
 
     // 1. every creature to the task of the tile it stands on
     uint32_t taskCount = 0;
-    s_taskOfTile.clear();
+    s_taskOfTile.assign(static_cast<size_t>(MapPartitioning::GridsPerAxis) * MapPartitioning::GridsPerAxis, NoTask);
     for (auto& phase : s_phases)
         phase.clear();
 
@@ -846,9 +849,11 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
         const auto [gridX, gridY] = worldToGrid(creature->GetPosition());
         const MapPartitioning::Tile tile = MapPartitioning::tileOf(gridX, gridY, tileGrids);
 
-        const auto [taskItr, isNewTask] = s_taskOfTile.try_emplace(MapPartitioning::tileKey(tile), taskCount);
-        if (isNewTask)
+        uint32_t& taskOfTile = s_taskOfTile[MapPartitioning::tileKey(tile)];
+        if (taskOfTile == NoTask)
         {
+            taskOfTile = taskCount;
+
             if (taskCount == s_tasks.size())
                 s_tasks.emplace_back();
 
@@ -864,7 +869,17 @@ bool WorldMap::updateCreaturesPartitioned(std::vector<Creature*>& creatures, uin
             ++taskCount;
         }
 
-        s_tasks[taskItr->second].creatures.push_back(creature);
+        s_tasks[taskOfTile].creatures.push_back(creature);
+    }
+
+    // The largest tiles of a phase first: a phase is as long as its slowest thread, and a
+    // big tile that is handed out last leaves that thread alone at the end.
+    for (auto& phase : s_phases)
+    {
+        std::sort(phase.begin(), phase.end(), [](uint32_t left, uint32_t right)
+        {
+            return s_tasks[left].creatures.size() > s_tasks[right].creatures.size();
+        });
     }
 
     // all creatures on one tile: nothing to spread
@@ -1792,6 +1807,10 @@ void WorldMap::onObjectMoved(Object* obj)
     // so the pointer stays good.
     if (MapPartitioning::TaskContext* task = MapPartitioning::currentTask())
     {
+        // most moves are a short step inside a cell: the task enters those itself
+        if (tryEnterSmallMoveInTask(obj, *task))
+            return;
+
         // several steps of one object in a row are one move for the map thread
         if (task->movedObjects.empty() || task->movedObjects.back() != obj)
         {
@@ -1802,6 +1821,14 @@ void WorldMap::onObjectMoved(Object* obj)
     }
 
     const MapPartitioning::GateGuard structureGuard(m_structureGate);
+
+    // the time of the moves, for the load numbers
+    struct MoveTimer
+    {
+        WorldMap& map;
+        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+        ~MoveTimer() { map.addStageMicros(STAGE_MOVES, static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - started).count())); }
+    } const moveTimer{ *this };
 
     // Fix invalid positions before updating the spatial index.
     if (!std::isfinite(obj->GetPositionX()) || !std::isfinite(obj->GetPositionY()) ||
@@ -1861,7 +1888,9 @@ void WorldMap::onObjectMoved(Object* obj)
     // an unthrottled area-only signal that never triggers nearby AI acquisition.
     if (Unit* movedUnit = obj->ToUnit(); movedUnit && move.valid)
     {
-        if (maxDynamicObjectTargetRadius_ > 0.0f || !movedUnit->getDynamicObjectTargets().empty())
+        // (the largest radius never shrinks: asking for an area that is really there keeps
+        // every unit of the map from being looked at on each of its steps)
+        if (!movedUnit->getDynamicObjectTargets().empty() || hasDynamicObjectNear(now))
             queueUnitAwareness(movedUnit, UnitAwarenessSignal::AreaMovement);
 
         queueUnitAwareness(movedUnit, UnitAwarenessSignal::Movement);
@@ -1880,6 +1909,53 @@ void WorldMap::onObjectMoved(Object* obj)
     }
 }
 
+bool WorldMap::hasDynamicObjectNear(const LocationVector& position) const
+{
+    const float radius = maxDynamicObjectTargetRadius_.load(std::memory_order_relaxed);
+    if (radius <= 0.0f)
+        return false;
+
+    thread_local std::vector<DynamicObject*> s_near;
+    s_near.clear();
+    spatialIndex_->collectObjectsInRange<DynamicObject>(position, radius, s_near);
+    return !s_near.empty();
+}
+
+bool WorldMap::tryEnterSmallMoveInTask(Object* obj, MapPartitioning::TaskContext& task)
+{
+    // creatures on their own: no model to move, no view of a player that hangs on them
+    if (!obj->isCreature())
+        return false;
+
+    Unit* unit = obj->ToUnit();
+    if (unit == nullptr || unit->m_playerControler != nullptr)
+        return false;
+
+    const LocationVector now = obj->GetPosition();
+    if (!std::isfinite(now.x) || !std::isfinite(now.y) ||
+        now.x < Terrain::MinX || now.x > Terrain::MaxX || now.y < Terrain::MinY || now.y > Terrain::MaxY)
+        return false;
+
+    // only this task reads and writes the grids it was given
+    const auto [gridX, gridY] = worldToGrid(now);
+    if (!task.allowed.contains(gridX, gridY))
+        return false;
+
+    const auto handle = spatialIndex_->handleByGuid(obj->GetNewGUID());
+    if (!handle.id)
+        return false;
+
+    if (!visibilitySystem_->tryEnterSmallMove(handle, now))
+        return false;
+
+    // the same as onObjectMoved() below
+    if (!unit->getDynamicObjectTargets().empty() || hasDynamicObjectNear(now))
+        queueUnitAwareness(unit, UnitAwarenessSignal::AreaMovement);
+
+    queueUnitAwareness(unit, UnitAwarenessSignal::Movement);
+    return true;
+}
+
 void WorldMap::queueUnitAwareness(Unit* unit, UnitAwarenessSignal reason)
 {
     if (!unit || !unit->IsInWorld() || unit->getWorldMap() != this || reason == UnitAwarenessSignal::None)
@@ -1891,13 +1967,12 @@ void WorldMap::queueUnitAwareness(Unit* unit, UnitAwarenessSignal reason)
     const bool movementOnly = reason == UnitAwarenessSignal::Movement;
     const bool areaMovementOnly = reason == UnitAwarenessSignal::AreaMovement;
 
-    std::lock_guard<std::mutex> guard(unitAwarenessMutex_);
-
-    auto positionIt = lastMovementAwarenessPosition_.find(rawGuid);
-    if (movementOnly && positionIt != lastMovementAwarenessPosition_.end())
+    // The position of the last signal is kept on the unit: nearly every call ends here, and
+    // it did so behind a lock and a lookup in a table of all units of the map.
+    if (movementOnly && unit->m_awarenessPositionValid)
     {
-        const float dx = currentPosition.x - positionIt->second.x;
-        const float dy = currentPosition.y - positionIt->second.y;
+        const float dx = currentPosition.x - unit->m_awarenessPosition.x;
+        const float dy = currentPosition.y - unit->m_awarenessPosition.y;
         if ((dx * dx + dy * dy) < movementRefreshDistanceSq)
             return;
     }
@@ -1906,7 +1981,12 @@ void WorldMap::queueUnitAwareness(Unit* unit, UnitAwarenessSignal reason)
     // baseline. AreaMovement is deliberately excluded because it exists only to
     // keep DynamicObject area boundaries exact and must not reset the AI threshold.
     if (!areaMovementOnly)
-        lastMovementAwarenessPosition_[rawGuid] = currentPosition;
+    {
+        unit->m_awarenessPosition = currentPosition;
+        unit->m_awarenessPositionValid = true;
+    }
+
+    std::lock_guard<std::mutex> guard(unitAwarenessMutex_);
 
     auto& mask = pendingUnitAwareness_[rawGuid];
     mask |= static_cast<uint16_t>(reason);
@@ -1984,11 +2064,11 @@ void WorldMap::processPendingUnitAwareness()
             // Then discover areas the unit may just have entered. The high-water
             // radius guarantees that every active DynamicObject capable of
             // containing the current position is included in this spatial query.
-            if (maxDynamicObjectTargetRadius_ > 0.0f)
+            if (const float dynamicRadius = maxDynamicObjectTargetRadius_.load(std::memory_order_relaxed); dynamicRadius > 0.0f)
             {
                 nearbyDynamicObjects.clear();
                 spatialIndex_->collectObjectsInRange<DynamicObject>(
-                    source->GetPosition(), maxDynamicObjectTargetRadius_, nearbyDynamicObjects);
+                    source->GetPosition(), dynamicRadius, nearbyDynamicObjects);
                 ++m_awarenessQueriesThisTick;
                 m_awarenessCandidatesThisTick += nearbyDynamicObjects.size();
 
@@ -2099,7 +2179,8 @@ void WorldMap::refreshDynamicObjectTargets(DynamicObject* dynamicObject)
         return;
 
     const float radius = std::max(0.0f, dynamicObject->getRadius());
-    maxDynamicObjectTargetRadius_ = std::max(maxDynamicObjectTargetRadius_, radius);
+    if (radius > maxDynamicObjectTargetRadius_.load(std::memory_order_relaxed))
+        maxDynamicObjectTargetRadius_.store(radius, std::memory_order_relaxed);
 
     // Movement or radius changes must also evict existing targets that are no
     // longer valid, including targets now outside the current search radius.
@@ -2299,7 +2380,6 @@ void WorldMap::purgePendingVisibilityForGuid(const WoWGuid& guid)
     {
         std::lock_guard<std::mutex> guard(unitAwarenessMutex_);
         pendingUnitAwareness_.erase(raw);
-        lastMovementAwarenessPosition_.erase(raw);
     }
 }
 
