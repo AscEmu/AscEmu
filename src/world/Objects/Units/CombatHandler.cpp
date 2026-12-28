@@ -207,15 +207,21 @@ void CombatHandler::updateCombat(uint32_t msTime)
         {
             m_justEnteredInCombat = false;
 
-            if (getOwner()->isPlayer())
-                sHookInterface.OnEnterCombat(dynamic_cast<Player*>(getOwner()), m_enterCombatInfo.enteringCombatWith);
+            // The unit that started the combat can have left the world since the batch was
+            // filled. Then nobody is told: the combat ends by its own timers.
+            Unit* const enteringCombatWith = getOwner()->getWorldMapUnit(m_enterCombatInfo.enteringCombatWithGuid);
+            if (enteringCombatWith != nullptr)
+            {
+                if (getOwner()->isPlayer())
+                    sHookInterface.OnEnterCombat(dynamic_cast<Player*>(getOwner()), enteringCombatWith);
 
-            if (getOwner()->isCreature() && getOwner()->getAIInterface())
-                getOwner()->getAIInterface()->combatStart(m_enterCombatInfo.enteringCombatWith);
+                if (getOwner()->isCreature() && getOwner()->getAIInterface())
+                    getOwner()->getAIInterface()->combatStart(enteringCombatWith);
 
-            // If summons get in combat master will also get in combat
-            // However if master gets in combat summons won't get in combat if kept on passive
-            _notifyOwner(m_enterCombatInfo.isFriendly, m_enterCombatInfo.enteringCombatWith, m_enterCombatInfo.initiatingCombat);
+                // If summons get in combat master will also get in combat
+                // However if master gets in combat summons won't get in combat if kept on passive
+                _notifyOwner(m_enterCombatInfo.isFriendly, enteringCombatWith, m_enterCombatInfo.initiatingCombat);
+            }
         }
 
         if (!isInCombat() || hadCombatAction)
@@ -306,7 +312,7 @@ void CombatHandler::_enterCombat(bool initiatingCombat, Unit* enteringCombatWith
     getOwner()->addUnitFlags(UNIT_FLAG_COMBAT);
     m_inCombat = true;
 
-    m_enterCombatInfo.enteringCombatWith = enteringCombatWith;
+    m_enterCombatInfo.enteringCombatWithGuid = enteringCombatWith != nullptr ? enteringCombatWith->getGuid() : 0;
     m_enterCombatInfo.isFriendly = friendlyTarget;
     m_enterCombatInfo.initiatingCombat = initiatingCombat;
     m_justEnteredInCombat = true;
