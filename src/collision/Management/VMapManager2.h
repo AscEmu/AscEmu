@@ -85,6 +85,8 @@ namespace VMAP
             bool thread_safe_environment;
             // Mutex for iLoadedModelFiles
             std::mutex LoadedModelFilesLock;
+            // One map thread at a time loads or unloads tiles: instances of the same map share a tree
+            std::mutex MapLoadLock;
 
             bool _loadMap(uint32_t mapId, const std::string& basePath, uint32_t tileX, uint32_t tileY);
             /* void _unloadMap(uint32_t pMapId, uint32_t x, uint32_t y); */
