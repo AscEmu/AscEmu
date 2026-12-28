@@ -4784,9 +4784,33 @@ void Unit::removeAllAurasByAuraEffect(AuraEffect effect, uint32_t skipSpell/* = 
     for (uint32_t guard = 0; guard < 1000; ++guard)
     {
         AuraEffectModifier const* found = nullptr;
+        AuraEffectModifier const* stale = nullptr;
         for (const auto aurEff : aurEffList)
         {
-            const auto* const aur = aurEff != nullptr ? aurEff->getAura() : nullptr;
+            // An effect is a part of its aura. Is that aura still one of this unit? Compared by
+            // address only, nothing of the entry is read: entries of destroyed auras were found
+            // here (crash when a vehicle creature despawned under load, cause not known yet).
+            bool live = false;
+            for (const auto& held : m_auraList)
+            {
+                if (held == nullptr)
+                    continue;
+
+                const auto* const first = held->getAuraEffect(0);
+                if (aurEff >= first && aurEff < first + MAX_SPELL_EFFECTS)
+                {
+                    live = true;
+                    break;
+                }
+            }
+
+            if (!live)
+            {
+                stale = aurEff;
+                break;
+            }
+
+            const auto* const aur = aurEff->getAura();
             if (aur == nullptr || skipSpell == aur->getSpellId())
                 continue;
 
@@ -4795,6 +4819,13 @@ void Unit::removeAllAurasByAuraEffect(AuraEffect effect, uint32_t skipSpell/* = 
 
             found = aurEff;
             break;
+        }
+
+        if (stale != nullptr)
+        {
+            sLogger.failure("Unit::removeAllAurasByAuraEffect : unit {} (entry {}) has an effect of a destroyed aura in its list of aura effect {}, dropped", getGuid(), getEntry(), static_cast<uint32_t>(effect));
+            const_cast<Unit*>(this)->m_auraEffectList[effect].remove(stale);
+            continue;
         }
 
         if (found == nullptr)
