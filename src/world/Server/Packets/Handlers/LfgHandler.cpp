@@ -133,7 +133,7 @@ void WorldSession::sendLfgJoinResult(const LfgJoinResultData& joinData)
     sLogger.debugOpcode("SMSG_LFG_JOIN_RESULT {} heckResult: {} checkValue: {}.", _player->getGuid(), joinData.result, joinData.state);
 
     SmsgLfgJoinResult managedPacket(uint32_t(joinData.result), uint32_t(joinData.state), joinData.lockmap, _player->getGuid());
-    if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
+    if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
     {
         const uint64_t requester = lfgTicketRequester(_player);
         managedPacket.guid = requester;
@@ -168,11 +168,11 @@ void WorldSession::sendLfgUpdatePlayer(const LfgUpdateData& updateData)
 
     sLogger.debugOpcode("SMSG_LFG_UPDATE_PLAYER {} updatetype: {}", _player->getGuid(), updateData.updateType);
 
-    if (_socket->getClientProtocol().expansion >= WoW::Expansion::_Cata)
+    if (getClientProtocol().expansion >= WoW::Expansion::_Cata)
     {
         SmsgLfgUpdateStatus managedPacket;
         managedPacket.guid = _player->getGuid();
-        if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
+        if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
             managedPacket.guid = lfgTicketRequester(_player);
         managedPacket.updateType = uint8_t(updateData.updateType);
         managedPacket.isParty = false;
@@ -181,7 +181,7 @@ void WorldSession::sendLfgUpdatePlayer(const LfgUpdateData& updateData)
         managedPacket.roles = sLfgMgr.GetRoles(_player->getGuid());
         managedPacket.dungeons = updateData.dungeons;
         managedPacket.comment = updateData.comment;
-        if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
+        if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
             fillModernLfgStatus(managedPacket, updateData);
         sendManagedPacket(managedPacket);
         return;
@@ -224,7 +224,7 @@ void WorldSession::sendLfgUpdateParty(const LfgUpdateData& updateData)
 
     sLogger.debugOpcode("SMSG_LFG_UPDATE_PARTY {} updatetype: {}", _player->getGuid(), updateData.updateType);
 
-    if (_socket->getClientProtocol().expansion >= WoW::Expansion::_Cata)
+    if (getClientProtocol().expansion >= WoW::Expansion::_Cata)
     {
         const auto group = _player->getGroup();
 
@@ -237,7 +237,7 @@ void WorldSession::sendLfgUpdateParty(const LfgUpdateData& updateData)
         managedPacket.roles = sLfgMgr.GetRoles(_player->getGuid());
         managedPacket.dungeons = updateData.dungeons;
         managedPacket.comment = updateData.comment;
-        if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
+        if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
             fillModernLfgStatus(managedPacket, updateData);
         sendManagedPacket(managedPacket);
         return;
@@ -286,7 +286,7 @@ void WorldSession::sendLfgQueueStatus(uint32_t dungeon, int32_t waitTime, int32_
         _player->getGuid(), dungeon, waitTime, avgWaitTime, waitTimeTanks, waitTimeHealer, waitTimeDps, queuedTime, tanks, healers, dps);
 
     SmsgLfgQueueStatus managedPacket(dungeon, avgWaitTime, waitTime, waitTimeTanks, waitTimeHealer, waitTimeDps, tanks, healers, dps, queuedTime, _player->getGuid());
-    if (_socket->getClientProtocol().expansion >= WoW::Expansion::_WoD)
+    if (getClientProtocol().expansion >= WoW::Expansion::_WoD)
     {
         const uint64_t requester = lfgTicketRequester(_player);
         managedPacket.guid = requester;
