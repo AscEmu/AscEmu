@@ -14,6 +14,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include <vector>
 #include <chrono>
 #include <cstdint>
+#include <atomic>
+#include <shared_mutex>
 #include "VisibilityTypes.hpp"
 #include "GuidSetTable.hpp"
 #include "SpatialIndex.hpp"
@@ -92,7 +94,8 @@ namespace visibility
 
         VisibilityPerformanceCounters takePerformanceCounters() noexcept
         {
-            const auto counters = m_performanceCounters;
+            auto counters = m_performanceCounters;
+            counters.pairChecks += m_taskPairChecks.exchange(0, std::memory_order_relaxed);
             m_performanceCounters = {};
             return counters;
         }
@@ -107,10 +110,28 @@ namespace visibility
         /// Called after SpatialIndex::moveObject() updated position/cell membership.
         void onObjectMoved(ObjectHandle h, const SpatialMoveResult& move);
 
-        /// Map Partitioning: a step inside the cell of the object that is too short for any
-        /// refresh only changes the position in its slot. That is done here, by the task
-        /// itself; false if the move needs the map thread (moveObject + onObjectMoved).
-        bool tryEnterSmallMove(ObjectHandle h, const LocationVector& newPos);
+        /// Map Partitioning: the cells a task may read and write (global cell coordinates,
+        /// both ends included).
+        struct TaskCells
+        {
+            int minX = 0;
+            int minY = 0;
+            int maxX = -1;
+            int maxY = -1;
+
+            [[nodiscard]] bool containsRing(int cellX, int cellY, int radius) const noexcept
+            {
+                return cellX - radius >= minX && cellX + radius <= maxX && cellY - radius >= minY && cellY + radius <= maxY;
+            }
+        };
+
+        /// Map Partitioning: a step inside the cell of the object is entered here, by the task
+        /// itself. Nothing of the structure of the map changes with it. When the step is long
+        /// enough for a look at the visibility (what the object sees, who sees the object),
+        /// the task does that too, if every object it has to look at stands in its cells.
+        /// False if the move needs the map thread (moveObject + onObjectMoved): nothing was
+        /// changed then.
+        bool tryEnterMoveInTask(ObjectHandle h, const LocationVector& newPos, const TaskCells& cells);
 
         //////////////////////////////////////////////////////////////////////////////////////////
         /// Visibility subscriptions
@@ -213,6 +234,11 @@ namespace visibility
         /// Rare non-player publishers are kept in small buckets.
         std::vector<ObjectHandle> m_gridWidePublishers;
         std::vector<ObjectHandle> m_cellRadiusPublishers;
+        /// Held to change the two lists, and by a task that copies them without the gate.
+        mutable std::shared_mutex m_publishBucketMutex;
+
+        /// pair checks of the tasks, added to the counters when they are taken
+        std::atomic<std::uint64_t> m_taskPairChecks{0};
 
         /// Grid unload checks only need to run from time to time.
         std::chrono::steady_clock::time_point m_lastGridUnloadScan{};
@@ -229,7 +255,10 @@ namespace visibility
         void moveAutonomousResidency(ObjectHandle who, int oldGid, int newGid);
 
         /// Publish
-        void emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe);
+        /// `bucketed`: the publishers of the two lists to look at, nullptr for all of them
+        void emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe, const std::vector<ObjectHandle>* bucketed = nullptr);
+        /// proximitySweepViewer() without the structure gate
+        void sweepViewerRing(ObjectHandle viewerH);
         void emitPublishedForPublisherMove(ObjectHandle pubH, int oldGid, int oldLcid, int newGid, int newLcid);
 
         bool isPlayerSpatialPublisher(const ObjectSlot& obj) const;

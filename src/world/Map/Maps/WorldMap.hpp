@@ -169,7 +169,7 @@ public:
     /// an area of a spell (DynamicObject) that could reach this position
     bool hasDynamicObjectNear(const LocationVector& position) const;
 
-    /// Map Partitioning: a task enters a short step of a creature itself, see VisibilitySystem::tryEnterSmallMove
+    /// Map Partitioning: a task enters a step inside a cell itself, see VisibilitySystem::tryEnterMoveInTask
     bool tryEnterSmallMoveInTask(Object* obj, MapPartitioning::TaskContext& task);
     void processPendingUnitAwareness();
 

@@ -2024,7 +2024,7 @@ void WorldMap::onObjectMoved(Object* obj)
     // so the pointer stays good.
     if (MapPartitioning::TaskContext* task = MapPartitioning::currentTask())
     {
-        // most moves are a short step inside a cell: the task enters those itself
+        // most moves are a step inside a cell: the task enters those itself
         if (tryEnterSmallMoveInTask(obj, *task))
             return;
 
@@ -2164,7 +2164,14 @@ bool WorldMap::tryEnterSmallMoveInTask(Object* obj, MapPartitioning::TaskContext
     if (!handle.id)
         return false;
 
-    if (!visibilitySystem_->tryEnterSmallMove(handle, now))
+    // the grids of the task as cells
+    visibility::VisibilitySystem::TaskCells cells;
+    cells.minX = task.allowed.minX * visibility::Cell::CellsPerTile;
+    cells.minY = task.allowed.minY * visibility::Cell::CellsPerTile;
+    cells.maxX = (task.allowed.maxX + 1) * visibility::Cell::CellsPerTile - 1;
+    cells.maxY = (task.allowed.maxY + 1) * visibility::Cell::CellsPerTile - 1;
+
+    if (!visibilitySystem_->tryEnterMoveInTask(handle, now, cells))
         return false;
 
     // the same as onObjectMoved() below
