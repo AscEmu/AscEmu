@@ -15,4 +15,4 @@ Build                          | Version                      | Title           
  45745                         | 9.2.7                        | Shadowlands (Battle.net)      |
  55664                         | 10.2.7                       | Dragonflight (Battle.net)     |
  65299                         | 11.2.7                       | The War Within (Battle.net)   |
- 70391                         | 12.1.5                       | Midnight (Battle.net)         |
+ 71586                         | 12.1.7                       | Midnight (Battle.net)         |

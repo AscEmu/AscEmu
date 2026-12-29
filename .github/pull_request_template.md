@@ -12,7 +12,7 @@
 - [] Log into world.
 
 **Ingame Tests Performed (at least one):**
-- [] Classic
+- [] Vanilla
 - [] TBC
 - [] WotLK
 - [] Cata
@@ -24,3 +24,4 @@
 - [] DF
 - [] TWW
 - [] MN
+- [] Forever

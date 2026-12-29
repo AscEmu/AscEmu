@@ -57,7 +57,7 @@ namespace WDB
         return schema;
     }
 
-    // Column layouts of the 12.1.5 client (build 70391). Field indices are the
+    // Column layouts of the 12.1.7 client (build 71586), the 1.60.1 client shares them. Field indices are the
     // physical columns of the file; the ids of tables with indexField -1 and the
     // parent ids of relation tables are read from the section tables instead.
     namespace Formats::MidnightClient
@@ -69,12 +69,12 @@ namespace WDB
         inline const WDC5TableSchema ChrModel = makeSchemaWithArrays("ChrModel.db2", 0x03FAB755, 2, 17, { { 0, 3 }, { 1, 3 } });
         inline const WDC5TableSchema ChrRaceXChrModel = makeScalarSchema("ChrRaceXChrModel.db2", 0xA203BC29, -1, 4);
         inline const WDC5TableSchema ChrSpecialization = makeSchemaWithArrays("ChrSpecialization.db2", 0xDAB4CA4B, 3, 13, { { 12, 2 } });
-        inline const WDC5TableSchema Faction = makeSchemaWithArrays("Faction.db2", 0xE7553DC7, -1, 20, { { 10, 4 }, { 11, 4 }, { 12, 4 }, { 13, 4 }, { 14, 2 }, { 15, 2 }, { 16, 2 }, { 17, 2 }, { 18, 2 }, { 19, 2 } });
+        inline const WDC5TableSchema Faction = makeSchemaWithArrays("Faction.db2", 0x6D443C38, -1, 21, { { 11, 4 }, { 12, 4 }, { 13, 4 }, { 14, 4 }, { 15, 2 }, { 16, 2 }, { 17, 2 }, { 18, 2 }, { 19, 2 }, { 20, 2 } });
         inline const WDC5TableSchema FactionTemplate = makeSchemaWithArrays("FactionTemplate.db2", 0x22B6DC22, -1, 7, { { 5, 8 }, { 6, 8 } });
         inline const WDC5TableSchema CharTitles = makeScalarSchema("CharTitles.db2", 0x2F5DFF7F, -1, 4);
-        inline const WDC5TableSchema CharacterLoadout = makeSchemaWithArrays("CharacterLoadout.db2", 0xA5B16B13, -1, 4, { { 3, 2 } });
+        inline const WDC5TableSchema CharacterLoadout = makeSchemaWithArrays("CharacterLoadout.db2", 0x713CE8BB, -1, 5, { { 4, 2 } });
         inline const WDC5TableSchema CharacterLoadoutItem = makeScalarSchema("CharacterLoadoutItem.db2", 0x0C7A1862, -1, 2);
-        inline const WDC5TableSchema NameGen = makeScalarSchema("NameGen.db2", 0x3CA45193, -1, 3);
+        inline const WDC5TableSchema NameGen = makeScalarSchema("NameGen.db2", 0x584300FA, -1, 4);
 
         // Creatures
         inline const WDC5TableSchema CreatureDisplayInfo = makeSchemaWithArrays("CreatureDisplayInfo.db2", 0x7275F5F6, 0, 28, { { 27, 4 } });
@@ -86,11 +86,11 @@ namespace WDB
         inline const WDC5TableSchema VehicleSeat = makeSchemaWithArrays("VehicleSeat.db2", 0x973F2793, -1, 61, { { 0, 3 }, { 1, 3 } });
 
         // World
-        inline const WDC5TableSchema Map = makeSchemaWithArrays("Map.db2", 0x75863E23, -1, 25, { { 6, 2 }, { 24, 3 } });
+        inline const WDC5TableSchema Map = makeSchemaWithArrays("Map.db2", 0xD43AFAC3, -1, 26, { { 6, 2 }, { 25, 3 } });
         inline const WDC5TableSchema MapDifficulty = makeScalarSchema("MapDifficulty.db2", 0x24A16AD3, 1, 11);
         inline const WDC5TableSchema UiMapAssignment = makeSchemaWithArrays("UiMapAssignment.db2", 0xC9CC8DFB, 3, 11, { { 0, 2 }, { 1, 2 }, { 2, 6 } });
         inline const WDC5TableSchema WorldMapOverlay = makeSchemaWithArrays("WorldMapOverlay.db2", 0x9A196494, 0, 13, { { 12, 4 } });
-        inline const WDC5TableSchema AreaTable = makeSchemaWithArrays("AreaTable.db2", 0x5DB1A3FF, -1, 23, { { 21, 2 }, { 22, 4 } });
+        inline const WDC5TableSchema AreaTable = makeSchemaWithArrays("AreaTable.db2", 0x9995B797, -1, 24, { { 22, 2 }, { 23, 4 } });
         inline const WDC5TableSchema AreaTrigger = makeSchemaWithArrays("AreaTrigger.db2", 0xB97D2FC5, 1, 15, { { 0, 3 } });
         inline const WDC5TableSchema AreaGroupMember = makeScalarSchema("AreaGroupMember.db2", 0x6746D145, -1, 1);
         inline const WDC5TableSchema LiquidType = makeSchemaWithArrays("LiquidType.db2", 0xD1ECEEC9, -1, 21, { { 1, 6 }, { 16, 6 }, { 17, 3 }, { 18, 38 }, { 19, 4 }, { 20, 4 } });
@@ -120,7 +120,7 @@ namespace WDB
         inline const WDC5TableSchema GemProperties = makeScalarSchema("GemProperties.db2", 0x86487AD2, -1, 2);
         inline const WDC5TableSchema MountCapability = makeScalarSchema("MountCapability.db2", 0xA0297DBC, -1, 10);
         inline const WDC5TableSchema MountTypeXCapability = makeScalarSchema("MountTypeXCapability.db2", 0x218BBE7F, -1, 3);
-        inline const WDC5TableSchema CurrencyTypes = makeSchemaWithArrays("CurrencyTypes.db2", 0xFA3226AB, -1, 22, { { 21, 2 } });
+        inline const WDC5TableSchema CurrencyTypes = makeSchemaWithArrays("CurrencyTypes.db2", 0xEBEAF439, -1, 23, { { 22, 2 } });
         inline const WDC5TableSchema GuildPerkSpells = makeScalarSchema("GuildPerkSpells.db2", 0xC933095D, -1, 1);
         inline const WDC5TableSchema GlyphProperties = makeScalarSchema("GlyphProperties.db2", 0x2601475B, -1, 4);
         inline const WDC5TableSchema Achievement = makeScalarSchema("Achievement.db2", 0x6FC5281B, 3, 19);
@@ -142,7 +142,7 @@ namespace WDB
         inline const WDC5TableSchema BattlePetBreedQuality = makeScalarSchema("BattlePetBreedQuality.db2", 0xF3E3FDFC, -1, 3);
 
         // Items
-        inline const WDC5TableSchema Item = makeScalarSchema("Item.db2", 0x996192AA, -1, 15);
+        inline const WDC5TableSchema Item = makeScalarSchema("Item.db2", 0x9A2A4834, -1, 16);
         inline const WDC5TableSchema ItemAppearance = makeScalarSchema("ItemAppearance.db2", 0x481C4281, -1, 5);
         inline const WDC5TableSchema ItemModifiedAppearance = makeScalarSchema("ItemModifiedAppearance.db2", 0x03A6C979, 0, 7);
         inline const WDC5TableSchema ItemEffect = makeScalarSchema("ItemEffect.db2", 0x4CA77678, -1, 9);
@@ -157,7 +157,7 @@ namespace WDB
 
         // Skills, talents, spells
         inline const WDC5TableSchema SkillLine = makeScalarSchema("SkillLine.db2", 0x6763217C, 5, 15);
-        inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0xF98AA48E, 2, 17, { { 16, 2 } });
+        inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0x224F7EA0, 2, 18, { { 16, 2 }, { 17, 2 } });
         inline const WDC5TableSchema SkillRaceClassInfo = makeSchemaWithArrays("SkillRaceClassInfo.db2", 0x24277B48, -1, 7, { { 6, 2 } });
         inline const WDC5TableSchema Talent = makeSchemaWithArrays("Talent.db2", 0x147B0045, -1, 14, { { 10, 2 }, { 11, 9 }, { 12, 3 }, { 13, 3 } });
         inline const WDC5TableSchema TraitTree = makeScalarSchema("TraitTree.db2", 0xFBCDBA8F, 1, 10);
@@ -167,7 +167,7 @@ namespace WDB
         inline const WDC5TableSchema TraitDefinition = makeScalarSchema("TraitDefinition.db2", 0x060A9F4C, 3, 8);
         inline const WDC5TableSchema TraitCost = makeScalarSchema("TraitCost.db2", 0x70C65F17, 1, 5);
         inline const WDC5TableSchema TraitTreeXTraitCost = makeScalarSchema("TraitTreeXTraitCost.db2", 0x19EEFE95, 0, 3);
-        inline const WDC5TableSchema TraitCurrencySource = makeScalarSchema("TraitCurrencySource.db2", 0x3FE6D68D, 1, 9);
+        inline const WDC5TableSchema TraitCurrencySource = makeScalarSchema("TraitCurrencySource.db2", 0x4C49B6AA, 1, 10);
         inline const WDC5TableSchema SkillLineXTraitTree = makeScalarSchema("SkillLineXTraitTree.db2", 0x853B88D6, -1, 3);
         inline const WDC5TableSchema SpellName = makeScalarSchema("SpellName.db2", 0x782EE721, -1, 1);
         inline const WDC5TableSchema SpellAuraOptions = makeSchemaWithArrays("SpellAuraOptions.db2", 0x95F4D5E1, -1, 7, { { 6, 2 } });
@@ -177,7 +177,7 @@ namespace WDB
         inline const WDC5TableSchema SpellCategories = makeScalarSchema("SpellCategories.db2", 0x679EF94C, -1, 9);
         inline const WDC5TableSchema SpellClassOptions = makeSchemaWithArrays("SpellClassOptions.db2", 0x1F8E4FD7, -1, 4, { { 3, 4 } });
         inline const WDC5TableSchema SpellCooldowns = makeScalarSchema("SpellCooldowns.db2", 0xDC945B8C, -1, 5);
-        inline const WDC5TableSchema SpellDuration = makeScalarSchema("SpellDuration.db2", 0xA931BD2B, -1, 3);
+        inline const WDC5TableSchema SpellDuration = makeScalarSchema("SpellDuration.db2", 0x4FDF0951, -1, 4);
         inline const WDC5TableSchema SpellEffect = makeSchemaWithArrays("SpellEffect.db2", 0x5362E3D4, -1, 29, { { 25, 2 }, { 26, 2 }, { 27, 4 }, { 28, 2 } });
         inline const WDC5TableSchema SpellEquippedItems = makeScalarSchema("SpellEquippedItems.db2", 0xD9177916, -1, 4);
         inline const WDC5TableSchema SpellInterrupts = makeSchemaWithArrays("SpellInterrupts.db2", 0x6FFC0306, -1, 4, { { 2, 2 }, { 3, 2 } });
@@ -194,22 +194,5 @@ namespace WDB
         inline const WDC5TableSchema SpellTotems = makeSchemaWithArrays("SpellTotems.db2", 0x03B23619, -1, 3, { { 1, 2 }, { 2, 2 } });
         inline const WDC5TableSchema SpellItemEnchantment = makeSchemaWithArrays("SpellItemEnchantment.db2", 0x952B72B2, -1, 24, { { 4, 3 }, { 5, 3 }, { 6, 3 }, { 8, 3 } });
         inline const WDC5TableSchema SpellXSpellVisual = makeScalarSchema("SpellXSpellVisual.db2", 0x7994A890, 0, 12);
-    }
-
-    // Column layouts of the 1.60.1 client (build 70959): the 12.1.5 ones, these tables carry one column more.
-    namespace Formats::ForeverClient
-    {
-        inline const WDC5TableSchema Faction = makeSchemaWithArrays("Faction.db2", 0x6D443C38, -1, 21, { { 11, 4 }, { 12, 4 }, { 13, 4 }, { 14, 4 }, { 15, 2 }, { 16, 2 }, { 17, 2 }, { 18, 2 }, { 19, 2 }, { 20, 2 } });
-        inline const WDC5TableSchema CharacterLoadout = makeSchemaWithArrays("CharacterLoadout.db2", 0x713CE8BB, -1, 5, { { 4, 2 } });
-        inline const WDC5TableSchema NameGen = makeScalarSchema("NameGen.db2", 0x584300FA, -1, 4);
-        inline const WDC5TableSchema Map = makeSchemaWithArrays("Map.db2", 0xD43AFAC3, -1, 26, { { 6, 2 }, { 25, 3 } });
-        inline const WDC5TableSchema AreaTable = makeSchemaWithArrays("AreaTable.db2", 0x9995B797, -1, 24, { { 22, 2 }, { 23, 4 } });
-        inline const WDC5TableSchema CurrencyTypes = makeSchemaWithArrays("CurrencyTypes.db2", 0xEBEAF439, -1, 23, { { 22, 2 } });
-        inline const WDC5TableSchema Item = makeScalarSchema("Item.db2", 0x9A2A4834, -1, 16);
-        inline const WDC5TableSchema SkillLineAbility = makeSchemaWithArrays("SkillLineAbility.db2", 0x224F7EA0, 2, 18, { { 16, 2 }, { 17, 2 } });
-        inline const WDC5TableSchema SpellDuration = makeScalarSchema("SpellDuration.db2", 0x4FDF0951, -1, 4);
-        inline const WDC5TableSchema TraitCurrencySource = makeScalarSchema("TraitCurrencySource.db2", 0x4C49B6AA, 1, 10);
-
-        inline const WDC5TableSchema* const Tables[] = { &Faction, &CharacterLoadout, &NameGen, &Map, &AreaTable, &CurrencyTypes, &Item, &SkillLineAbility, &SpellDuration, &TraitCurrencySource };
     }
 }

@@ -1,12 +1,14 @@
 # Midnight protocol profile
 
-Midnight 12.1.5 clients log in through Battle.net with the protobuf services and select the Battle.net server
+Midnight 12.1.7 clients log in through Battle.net with the protobuf services and select the Battle.net server
 topology like The War Within 11.2.7.
 
 Pinned client:
 
-- Version: 12.1.5
-- Build: 70391
+- Version: 12.1.7
+- Build: 71586 (71401 shares the protocol)
+
+The 12.1.5 clients are no longer supported: the opcode table and the client data layouts are the ones of 12.1.7.
 
 `World/WorldProfile.hpp` holds the values of this client for the AES world connection
 (`src/version/Shared/World/WorldSocketAes.*`): line feed terminated V2 initializers, the wide transport of 11.x
@@ -15,15 +17,12 @@ variants.
 
 ## Status
 
-Written against the 12.1.5 reference on 2026-10-15, NOT compiled and NOT tested with a client yet. The target
-starts as the 11.2.7 profile: every 11.x branch (`isTheWarWithinOrLater()`, the `TheWarWithin || Midnight`
-conditions) serves the 12.x client until a 12.1.5 difference is ported on top.
+The target starts as the 11.2.7 profile: every 11.x branch (`isTheWarWithinOrLater()`, the
+`TheWarWithin || Midnight` conditions) serves the 12.x client until a 12.x difference is ported on top.
 
-Live on 2026-10-15 with the Burralis launcher: Battle.net login, realm list, character list and the world
-login handshake work. The client hung on the loading screen until the 12.1.5 object values were ported (see
-below); that port is NOT compiled and NOT tested yet.
+Battle.net login, realm list, character list and the world login work with the 12.1.7 client.
 
-Ported 12.1.5 differences: the Battle.net v2 services with the newer Variant layout, the client instance id in
+Ported 12.x differences: the Battle.net v2 services with the newer Variant layout, the client instance id in
 every header and the realm list JSON (`cfgContentSetID`, `useBleepChance`); SMSG_AUTH_RESPONSE (game time info
 and virtual realms before the time and the availabilities); the character list (visual item order, realm queue,
 the rpe reason, class unlock lists of the race unlocks); SMSG_CONNECT_TO (no RSA signature, connect payloads);
@@ -52,25 +51,23 @@ option, sheathe category and the transmog and illusion bits, ItemData with the m
 before the artifact powers, GameObjectData with the second flag field, AreaTriggerData with the six curves in
 front and the period modifier.
 
-Known 12.1.5 differences still to port (from a diff of every `Write()` body of the reference between 11.2.7 and
-12.1.5; the pattern of 12.x is that nested structures are written at their field position instead of behind the
-bit block):
+Known 12.x differences still to port (the pattern of 12.x is that nested structures are written at their field
+position instead of behind the bit block):
 
 - loot, quest giver, vendor and player choice packets: our writers have no 7.x+ branch at all, the 12.x layouts
   (items and texts before the bits, the quest objectives before the strings, the race mask as three words,
-  `RewardFavor`) are documented in the reference `LootPackets.cpp`, `QuestPackets.cpp`, `NPCPackets.cpp`
+  `RewardFavor`) are open
 - SMSG_PHASE_SHIFT_CHANGE (8 bit phase flags), SMSG_RAID_INSTANCE_MESSAGE and the instance locks (16 bit
   difficulty, map before the instance id), SMSG_UPDATE_ACCOUNT_DATA, SMSG_DISPLAY_TOAST (32 bit method), the
   channel, calendar, guild, inspect, lfg, mail, party, auction, black market, battle pet, scenario, talent and
   trait packets
 - SMSG_NEW_WORLD carries a 64 bit instance id (the packet has no 6.x+ branch at all)
 - the vendor entity fragment (18, `FVendor_C`) of vendors
-- the opcodes of 12.1.5 that have no 11.2.7 name (1021 names, see the opcode report of the tooling)
+- the opcodes of 12.x that have no 11.2.7 name
 
 ## Client
 
-The Burralis Game Launcher starts the original 70391 executable with `SET portal "<host>"` in `WTF\Config.wtf`.
-It expects a certificate of the Battle.net server that is valid for that host name, so the Battle.net server has
-to run with a certificate the client machine trusts (an own CA in the trust store of the machine or a public
-certificate for a real host name). The launcher's own readme lists 12.0.5 as the newest supported mainline
-version.
+The AscEmu launcher (`dep/launcher`) starts the original executable with `SET portal "<host>"` in
+`WTF\Config.wtf`. The client expects a certificate of the Battle.net server that is valid for that host name, so
+the Battle.net server has to run with a certificate the client machine trusts (an own CA in the trust store of the
+machine or a public certificate for a real host name).
