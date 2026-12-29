@@ -146,8 +146,15 @@ bool ChaseMovementGenerator::update(Unit* owner, uint32_t diff)
         doMovementInform(owner, target);
     }
 
+    _repathWait = _repathWait > diff ? _repathWait - diff : 0;
+
+    // A running owner already heads for the target. A new path and a new move packet on each
+    // update make the client correct its position again and again, so it keeps its path for
+    // a moment. The target position is not stored then, the next update looks at it again.
+    const bool keepsPath = _repathWait > 0 && _path != nullptr && owner->hasUnitStateFlag(UNIT_STATE_CHASE_MOVE) && mutualChase == _mutualChase;
+
     // if the target moved, we have to consider whether to adjust
-    if (!_lastTargetPosition || target->GetPosition() != _lastTargetPosition.value() || mutualChase != _mutualChase)
+    if (!keepsPath && (!_lastTargetPosition || target->GetPosition() != _lastTargetPosition.value() || mutualChase != _mutualChase))
     {
         _lastTargetPosition = target->GetPosition();
         _mutualChase = mutualChase;
@@ -224,6 +231,7 @@ bool ChaseMovementGenerator::update(Unit* owner, uint32_t diff)
 
             owner->addUnitStateFlag(UNIT_STATE_CHASE_MOVE);
             addFlag(MOVEMENTGENERATOR_FLAG_INFORM_ENABLED);
+            _repathWait = REPATH_INTERVAL;
 
             MovementMgr::MoveSplineInit init(owner);
             init.MovebyPath(_path->getPath());
