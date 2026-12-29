@@ -60,12 +60,23 @@ MailError MailSystem::DeliverMessage(uint64_t recipent, MailMessage* message)
 
 void Mailbox::AddMessage(MailMessage* Message)
 {
+    std::lock_guard<std::mutex> guard(m_messagesLock);
     Messages[Message->message_id] = *Message;
+}
+
+MessageMap Mailbox::copyMessages()
+{
+    std::lock_guard<std::mutex> guard(m_messagesLock);
+    return Messages;
 }
 
 void Mailbox::DeleteMessage(uint32_t MessageId, bool sql)
 {
-    Messages.erase(MessageId);
+    {
+        std::lock_guard<std::mutex> guard(m_messagesLock);
+        Messages.erase(MessageId);
+    }
+
     if (sql)
         CharacterDatabase.waitExecute("DELETE FROM mailbox WHERE message_id = %u", MessageId);
 }
@@ -74,6 +85,8 @@ void Mailbox::CleanupExpiredMessages()
 {
     MessageMap::iterator itr, it2;
     uint32_t curtime = (uint32_t)UNIXTIME;
+
+    std::lock_guard<std::mutex> guard(m_messagesLock);
 
     for (itr = Messages.begin(); itr != Messages.end();)
     {

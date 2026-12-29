@@ -20,6 +20,7 @@
 #define MAILMGR_H
 
 #include "Server/EventableObject.h"
+#include <mutex>
 #include <vector>
 
 #define MAIL_MAX_ITEM_SLOT 12
@@ -130,6 +131,12 @@ class Mailbox
 protected:
     uint64_t owner;
 
+    // A mail is delivered by the thread of its sender (another map, the world thread for
+    // the auction house) while the map of the owner reads the list. The lock guards the
+    // list itself. A message in it is only changed and removed by the map of the owner,
+    // so a pointer to one stays valid there after the lock is released.
+    std::mutex m_messagesLock;
+
 public:
     MessageMap Messages;
 
@@ -139,14 +146,23 @@ public:
     void DeleteMessage(uint32_t MessageId, bool sql);
     MailMessage* GetMessageById(uint32_t message_id)
     {
+        std::lock_guard<std::mutex> guard(m_messagesLock);
+
         MessageMap::iterator iter = Messages.find(message_id);
         if (iter == Messages.end())
             return NULL;
         return &(iter->second);
     }
 
+    /// the messages as they are now, for who walks through all of them
+    MessageMap copyMessages();
+
     void CleanupExpiredMessages();
-    inline size_t MessageCount() { return Messages.size(); }
+    inline size_t MessageCount()
+    {
+        std::lock_guard<std::mutex> guard(m_messagesLock);
+        return Messages.size();
+    }
     inline uint64_t GetOwner() { return owner; }
     void Load(QueryResult* result);
 };
