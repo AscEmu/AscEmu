@@ -1038,7 +1038,9 @@ void GameObject::_internalUpdateOnState(unsigned long /*timeDiff*/)
 
 void GameObject::Update(unsigned long time_passed)
 {
-    if (m_event_Instanceid != m_instanceId)
+    // (the id of the event holder of the map, not the instance id: a continent has instance
+    // id 0 and a holder id of its own)
+    if (m_event_Instanceid != event_GetInstanceID())
     {
         event_Relocate();
         return;
