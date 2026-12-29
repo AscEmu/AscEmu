@@ -59,7 +59,7 @@ namespace AscEmu::Packets
                 packet << itemProperties->BuyPrice;
                 packet << itemProperties->SellPrice;
                 packet << itemProperties->InventoryType;
-                packet << itemProperties->AllowableClass;
+                packet << int32_t(itemProperties->AllowableClass);  // 4 bytes in the packet, the member is wider
                 packet << itemProperties->AllowableRace;
                 packet << itemProperties->ItemLevel;
                 packet << itemProperties->RequiredLevel;
@@ -167,7 +167,7 @@ namespace AscEmu::Packets
                 packet << itemProperties->BuyPrice;
                 packet << itemProperties->SellPrice;
                 packet << itemProperties->InventoryType;
-                packet << itemProperties->AllowableClass;
+                packet << int32_t(itemProperties->AllowableClass);  // 4 bytes in the packet, the member is wider
                 packet << itemProperties->AllowableRace;
                 packet << itemProperties->ItemLevel;
                 packet << itemProperties->RequiredLevel;
@@ -296,7 +296,7 @@ namespace AscEmu::Packets
                 packet << itemProperties->BuyPrice;
                 packet << itemProperties->SellPrice;
                 packet << itemProperties->InventoryType;
-                packet << itemProperties->AllowableClass;
+                packet << int32_t(itemProperties->AllowableClass);  // 4 bytes in the packet, the member is wider
                 packet << itemProperties->AllowableRace;
                 packet << itemProperties->ItemLevel;
                 packet << itemProperties->RequiredLevel;
