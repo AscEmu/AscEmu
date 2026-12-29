@@ -2583,8 +2583,11 @@ void WorldMap::logVisibilityMemoryDiagnostics(const char* reason)
     const auto reg = registry_->counts();
 
     std::size_t pendingPairs = 0;
-    for (const auto& [viewerRaw, objects] : pendingVisibilityByViewer_)
-        pendingPairs += objects.size();
+    {
+        std::scoped_lock lock(pendingVisibilityMutex_);
+        for (const auto& [viewerRaw, objects] : pendingVisibilityByViewer_)
+            pendingPairs += objects.size();
+    }
 
     std::size_t suppressPairs = 0;
     for (const auto& [viewerRaw, objects] : initialCreateValueUpdateSuppress_)
@@ -2636,10 +2639,7 @@ void WorldMap::queueVisibilityChange(const WoWGuid& viewer, const WoWGuid& objec
     if (!viewerRaw || !objectRaw)
         return;
 
-    // The tables below are also read and emptied by functions that hold only the structure
-    // gate (a detach inside a partition task among them), so a task takes the gate first.
-    const MapPartitioning::GateGuard structureGuard(m_structureGate);
-
+    // every reader and writer of the three tables holds this mutex, on any thread
     std::scoped_lock lock(pendingVisibilityMutex_);
     auto& pending = pendingVisibilityByViewer_[viewerRaw];
     pending[objectRaw] = {viewer, object, action};
@@ -2751,8 +2751,9 @@ Player* WorldMap::getVisibilityRecipientPlayer(const WoWGuid& viewerGuid)
 
 void WorldMap::collectVisibilityRecipientsForObject(const WoWGuid& objectGuid, std::vector<Player*>& out)
 {
-    const MapPartitioning::GateGuard structureGuard(m_structureGate);
-
+    // Called for every packet an object sends to the players around it, from every partition
+    // task. What it reads has its own lock (who sees the object, the registry, the set of
+    // what a player sees), so it does not take the lock of the map structure.
     out.clear();
 
     if (!visibilitySystem_)
@@ -2762,16 +2763,13 @@ void WorldMap::collectVisibilityRecipientsForObject(const WoWGuid& objectGuid, s
     s_viewers.clear();
     visibilitySystem_->collectViewersOf(objectGuid, s_viewers);
 
-    std::unordered_set<uint64_t> seenRecipients;
-    seenRecipients.reserve(s_viewers.size() + 1);
-
     auto addRecipient = [&](Player* player)
     {
         if (!player || !player->IsInWorld() || player->getWorldMap() != this)
             return;
 
-        const uint64_t raw = player->GetNewGUID().getRawGuid();
-        if (!raw || !seenRecipients.insert(raw).second)
+        // a player can be the recipient of more than one viewer
+        if (std::find(out.begin(), out.end(), player) != out.end())
             return;
 
         // Only forward ordinary world updates to clients for which the object has
@@ -2782,7 +2780,18 @@ void WorldMap::collectVisibilityRecipientsForObject(const WoWGuid& objectGuid, s
     };
 
     for (const WoWGuid& viewerGuid : s_viewers)
+    {
+        // a player looks for itself
+        if (Player* player = getPlayer(viewerGuid))
+        {
+            addRecipient(player);
+            continue;
+        }
+
+        // a possessed unit or a far sight: the tables of the map tell whose eyes it is
+        const MapPartitioning::GateGuard structureGuard(m_structureGate);
         addRecipient(getVisibilityRecipientPlayer(viewerGuid));
+    }
 
     // A controlled unit must always be able to send controller-specific movement/
     // state packets to its player. Normally it is already present through the
@@ -3123,44 +3132,52 @@ void WorldMap::processPendingVisibilityChangesForViewer(const WoWGuid& viewer, s
 
     while (true)
     {
-        auto viewerIt = pendingVisibilityByViewer_.find(viewerRaw);
-        if (viewerIt == pendingVisibilityByViewer_.end())
-            break;
+        PendingVisibilityEvent event;
 
-        auto& pending = viewerIt->second;
-        auto eventIt = pending.end();
-
-        if (auto selfIt = pending.find(viewerRaw); selfIt != pending.end())
+        // The mutex is only held while the tables are read and changed, not while the event
+        // is applied: that can queue the next change.
         {
-            const bool isCreate = selfIt->second.action == PendingVisibilityAction::Visible;
-            if ((!isCreate || creates < maxCreates) && (isCreate || destroys < maxDestroys))
-                eventIt = selfIt;
-        }
+            std::scoped_lock lock(pendingVisibilityMutex_);
 
-        if (eventIt == pending.end())
-        {
-            for (auto it = pending.begin(); it != pending.end(); ++it)
-            {
-                const bool isCreate = it->second.action == PendingVisibilityAction::Visible;
-                if ((isCreate && creates >= maxCreates) || (!isCreate && destroys >= maxDestroys))
-                    continue;
-
-                eventIt = it;
+            auto viewerIt = pendingVisibilityByViewer_.find(viewerRaw);
+            if (viewerIt == pendingVisibilityByViewer_.end())
                 break;
+
+            auto& pending = viewerIt->second;
+            auto eventIt = pending.end();
+
+            if (auto selfIt = pending.find(viewerRaw); selfIt != pending.end())
+            {
+                const bool isCreate = selfIt->second.action == PendingVisibilityAction::Visible;
+                if ((!isCreate || creates < maxCreates) && (isCreate || destroys < maxDestroys))
+                    eventIt = selfIt;
             }
+
+            if (eventIt == pending.end())
+            {
+                for (auto it = pending.begin(); it != pending.end(); ++it)
+                {
+                    const bool isCreate = it->second.action == PendingVisibilityAction::Visible;
+                    if ((isCreate && creates >= maxCreates) || (!isCreate && destroys >= maxDestroys))
+                        continue;
+
+                    eventIt = it;
+                    break;
+                }
+            }
+
+            if (eventIt == pending.end())
+                break;
+
+            // applyQueuedVisibilityVisible/Hidden may synchronously trigger gameplay
+            // callbacks which mutate visibility again. Remove the current state before
+            // entering those callbacks and reacquire the viewer map on every iteration.
+            event = eventIt->second;
+            pending.erase(eventIt);
+
+            if (pending.empty())
+                pendingVisibilityByViewer_.erase(viewerIt);
         }
-
-        if (eventIt == pending.end())
-            break;
-
-        // applyQueuedVisibilityVisible/Hidden may synchronously trigger gameplay
-        // callbacks which mutate visibility again. Remove the current state before
-        // entering those callbacks and reacquire the viewer map on every iteration.
-        const PendingVisibilityEvent event = eventIt->second;
-        pending.erase(eventIt);
-
-        if (pending.empty())
-            pendingVisibilityByViewer_.erase(viewerIt);
 
         const bool isCreate = event.action == PendingVisibilityAction::Visible;
         if (isCreate)
@@ -3174,6 +3191,8 @@ void WorldMap::processPendingVisibilityChangesForViewer(const WoWGuid& viewer, s
                 ++destroys;
         }
     }
+
+    std::scoped_lock lock(pendingVisibilityMutex_);
 
     auto viewerIt = pendingVisibilityByViewer_.find(viewerRaw);
     if (viewerIt != pendingVisibilityByViewer_.end() && !viewerIt->second.empty())
@@ -3196,21 +3215,25 @@ void WorldMap::flushVisibilityRemovalForObject(const WoWGuid& objectGuid)
     // First detach the matching Hidden events from the pending containers.
     // Applying them can re-enter visibility and must not happen while iterating
     // pendingVisibilityByViewer_.
-    for (auto viewerIt = pendingVisibilityByViewer_.begin(); viewerIt != pendingVisibilityByViewer_.end();)
     {
-        auto& pending = viewerIt->second;
-        auto objectIt = pending.find(wantedObjectRaw);
+        std::scoped_lock lock(pendingVisibilityMutex_);
 
-        if (objectIt != pending.end() && objectIt->second.action == PendingVisibilityAction::Hidden)
+        for (auto viewerIt = pendingVisibilityByViewer_.begin(); viewerIt != pendingVisibilityByViewer_.end();)
         {
-            removals.push_back(objectIt->second);
-            pending.erase(objectIt);
-        }
+            auto& pending = viewerIt->second;
+            auto objectIt = pending.find(wantedObjectRaw);
 
-        if (pending.empty())
-            viewerIt = pendingVisibilityByViewer_.erase(viewerIt);
-        else
-            ++viewerIt;
+            if (objectIt != pending.end() && objectIt->second.action == PendingVisibilityAction::Hidden)
+            {
+                removals.push_back(objectIt->second);
+                pending.erase(objectIt);
+            }
+
+            if (pending.empty())
+                viewerIt = pendingVisibilityByViewer_.erase(viewerIt);
+            else
+                ++viewerIt;
+        }
     }
 
     for (const PendingVisibilityEvent& event : removals)

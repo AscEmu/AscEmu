@@ -545,8 +545,11 @@ void Player::collectVisibleObjectGuidsForRelocation(std::vector<WoWGuid>& out) c
 {
     std::set<uint64_t> unique;
 
-    for (uint64_t raw : visible_.any)
-        unique.insert(raw);
+    {
+        const std::shared_lock lock(m_visibleMutex);
+        for (uint64_t raw : visible_.any)
+            unique.insert(raw);
+    }
 
 
     out.reserve(out.size() + unique.size());
@@ -822,7 +825,7 @@ void Player::onPreAttachToWorld()
     }
 
     _visReset();
-    visible().reserve(256);
+    _visReserve(256);
 
     Object::onPreAttachToWorld();
 }
