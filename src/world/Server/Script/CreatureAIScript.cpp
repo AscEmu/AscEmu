@@ -1833,7 +1833,7 @@ bool CreatureAIScript::isValidUnitTarget(Object* pObject, TargetFilter pFilter, 
             return false;
 
         // targets not in melee range if requested
-        if ((pFilter & TargetFilter_InMeleeRange) && !getCreature()->isWithinCombatRange(UnitTarget, getCreature()->getMeleeRange(UnitTarget)))
+        if ((pFilter & TargetFilter_InMeleeRange) && !getCreature()->isWithinMeleeRange(UnitTarget))
             return false;
 
         // targets not in strict range if requested
