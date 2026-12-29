@@ -43,4 +43,8 @@ private:
     LocationVector _reference;
     float _maxWanderDistance;
     uint8_t _wanderSteps;
+    // attempts in a row that found no point to walk to, see retryInterval()
+    uint8_t _failedAttempts = 0;
+
+    uint32_t retryInterval(uint32_t baseInterval);
 };
