@@ -15,6 +15,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <chrono>
 #include <cstdint>
 #include "VisibilityTypes.hpp"
+#include "GuidSetTable.hpp"
 #include "SpatialIndex.hpp"
 #include "Map/Management/MapPartitioning.hpp"
 
@@ -213,9 +214,6 @@ namespace visibility
         std::vector<ObjectHandle> m_gridWidePublishers;
         std::vector<ObjectHandle> m_cellRadiusPublishers;
 
-        /// Scratch stamp used to dedupe candidates without allocations.
-        mutable std::uint64_t m_candidateQueryStamp{0};
-
         /// Grid unload checks only need to run from time to time.
         std::chrono::steady_clock::time_point m_lastGridUnloadScan{};
 
@@ -282,8 +280,11 @@ namespace visibility
         void refreshMovedObjectInterest(ObjectHandle objectH, ObjectSlot& object);
 
         /// "visibleNow" tracking (viewer GUID -> set of object GUIDs)
-        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> m_visibleNow;
+        GuidSetTable m_visibleNow;
         /// reverse index (object GUID -> set of viewer GUIDs)
-        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> m_seenBy;
+        GuidSetTable m_seenBy;
+
+        /// takes a viewer out of both tables
+        void forgetVisibleObjectsOf(std::uint64_t viewerRaw, std::vector<std::uint64_t>& objects);
     };
 } /// namespace visibility

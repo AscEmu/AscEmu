@@ -95,9 +95,6 @@ namespace visibility
         bool lastObjectInterestRefreshValid{false};
         LocationVector lastObjectInterestRefreshPos{};
 
-        /// Scratch stamp used to dedupe visibility candidates.
-        mutable std::uint64_t visibilityQueryStamp{0};
-
         /// Indices used for O(1) removal from spatial buckets.
         inline static constexpr std::uint32_t InvalidSpatialBucketIndex = std::numeric_limits<std::uint32_t>::max();
         std::uint32_t cellBucketIndex{InvalidSpatialBucketIndex};
@@ -124,7 +121,6 @@ namespace visibility
             interest = other.interest;
             lastObjectInterestRefreshValid = other.lastObjectInterestRefreshValid;
             lastObjectInterestRefreshPos = other.lastObjectInterestRefreshPos;
-            visibilityQueryStamp = 0;
             cellBucketIndex = other.cellBucketIndex;
             gridOwnerBucketIndex = other.gridOwnerBucketIndex;
             /// nearCache intentionally not moved to avoid stale references
@@ -145,7 +141,6 @@ namespace visibility
                 interest = other.interest;
                 lastObjectInterestRefreshValid = other.lastObjectInterestRefreshValid;
                 lastObjectInterestRefreshPos = other.lastObjectInterestRefreshPos;
-                visibilityQueryStamp = 0;
                 cellBucketIndex = other.cellBucketIndex;
                 gridOwnerBucketIndex = other.gridOwnerBucketIndex;
                 /// nearCache intentionally not moved to avoid stale references
@@ -371,7 +366,6 @@ namespace visibility
             slot->interest = {};
             slot->lastObjectInterestRefreshValid = false;
             slot->lastObjectInterestRefreshPos = {};
-            slot->visibilityQueryStamp = 0;
             slot->cellBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot->gridOwnerBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot->nearCache = {};
@@ -504,7 +498,6 @@ namespace visibility
             slot.interest = {};
             slot.lastObjectInterestRefreshValid = false;
             slot.lastObjectInterestRefreshPos = {};
-            slot.visibilityQueryStamp = 0;
             slot.cellBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot.gridOwnerBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot.nearCache.clearAndRelease();

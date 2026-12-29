@@ -106,13 +106,18 @@ namespace visibility
         m_config.defaultActivatorRadius = radius;
     }
 
+    namespace
+    {
+        // The marks of "this candidate was looked at in this query" belong to the thread that
+        // asks: a mark on the object itself would be written by every thread that meets it.
+        // One counter and one list per thread serve all maps, a stamp is never given twice.
+        thread_local std::uint64_t t_candidateQueryStamp = 0;
+        thread_local std::vector<std::uint64_t> t_candidateMarks;
+    }
+
     std::uint64_t VisibilitySystem::nextCandidateQueryStamp() const
     {
-        ++m_candidateQueryStamp;
-        if (m_candidateQueryStamp == 0)
-            m_candidateQueryStamp = 1;
-
-        return m_candidateQueryStamp;
+        return ++t_candidateQueryStamp;
     }
 
     bool VisibilitySystem::markCandidateOnce(ObjectHandle h, std::uint64_t stamp) const
@@ -121,11 +126,24 @@ namespace visibility
         if (!m_spatialIndex.tryGet(h, slot))
             return false;
 
-        if (slot->visibilityQueryStamp == stamp)
+        if (h.id >= t_candidateMarks.size())
+            t_candidateMarks.resize(std::max<std::size_t>(static_cast<std::size_t>(h.id) + 1, t_candidateMarks.size() * 2), 0);
+
+        std::uint64_t& mark = t_candidateMarks[h.id];
+        if (mark == stamp)
             return false;
 
-        slot->visibilityQueryStamp = stamp;
+        mark = stamp;
         return true;
+    }
+
+    void VisibilitySystem::forgetVisibleObjectsOf(std::uint64_t viewerRaw, std::vector<std::uint64_t>& objects)
+    {
+        if (!m_visibleNow.take(viewerRaw, objects))
+            return;
+
+        for (const std::uint64_t objectRaw : objects)
+            m_seenBy.erase(objectRaw, viewerRaw);
     }
 
     void VisibilitySystem::hideObjectFromKnownViewers(const WoWGuid& objectGuid)
@@ -134,19 +152,11 @@ namespace visibility
         if (!objectRaw)
             return;
 
-        std::vector<WoWGuid> viewers;
-        {
-            auto it = m_seenBy.find(objectRaw);
-            if (it != m_seenBy.end())
-            {
-                viewers.reserve(it->second.size());
-                for (uint64_t viewerRaw : it->second)
-                    viewers.emplace_back(viewerRaw);
-            }
-        }
+        std::vector<std::uint64_t> viewers;
+        m_seenBy.copyTo(objectRaw, viewers);
 
-        for (const WoWGuid& viewerGuid : viewers)
-            emitHiddenOnce(viewerGuid, objectGuid);
+        for (const std::uint64_t viewerRaw : viewers)
+            emitHiddenOnce(WoWGuid(viewerRaw), objectGuid);
     }
 
     bool VisibilitySystem::isWithinInterestReach(const ObjectSlot& viewer, const ObjectSlot& obj, int objGid, int objLcid) const
@@ -620,30 +630,27 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Visible tracking helpers
     //////////////////////////////////////////////////////////////////////////////////////////
+    // The two tables below have locks of their own (GuidSetTable), so reading them needs no
+    // structure gate: every packet that goes to the players around an object asks here.
     void VisibilitySystem::collectViewersOf(const WoWGuid& object, std::vector<WoWGuid>& out) const
     {
-        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+        thread_local std::vector<std::uint64_t> s_raws;
+        s_raws.clear();
+        m_seenBy.copyTo(object.getRawGuid(), s_raws);
 
-        const uint64_t oraw = object.getRawGuid();
-        auto it = m_seenBy.find(oraw);
-        if (it == m_seenBy.end())
-            return;
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t vraw : it->second)
+        out.reserve(out.size() + s_raws.size());
+        for (const std::uint64_t vraw : s_raws)
             out.emplace_back(WoWGuid(vraw));
     }
 
     void VisibilitySystem::collectVisibleObjectsForViewer(const WoWGuid& viewer, std::vector<WoWGuid>& out) const
     {
-    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+        thread_local std::vector<std::uint64_t> s_raws;
+        s_raws.clear();
+        m_visibleNow.copyTo(viewer.getRawGuid(), s_raws);
 
-        const uint64_t vraw = viewer.getRawGuid();
-        auto it = m_visibleNow.find(vraw);
-        if (it == m_visibleNow.end())
-            return;
-
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t oraw : it->second)
+        out.reserve(out.size() + s_raws.size());
+        for (const std::uint64_t oraw : s_raws)
             out.emplace_back(WoWGuid(oraw));
     }
 
@@ -651,25 +658,12 @@ namespace visibility
     {
     const MapPartitioning::GateGuard structureGuard(*m_structureGate);
 
-        const uint64_t vraw = viewer.getRawGuid();
-        auto it = m_visibleNow.find(vraw);
-        if (it == m_visibleNow.end())
-            return;
+        std::vector<std::uint64_t> objects;
+        forgetVisibleObjectsOf(viewer.getRawGuid(), objects);
 
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t raw : it->second)
-        {
+        out.reserve(out.size() + objects.size());
+        for (const std::uint64_t raw : objects)
             out.emplace_back(WoWGuid(raw));
-
-            if (auto jt = m_seenBy.find(raw); jt != m_seenBy.end())
-            {
-                jt->second.erase(vraw);
-                if (jt->second.empty())
-                    m_seenBy.erase(jt);
-            }
-        }
-
-        m_visibleNow.erase(it);
     }
 
     void VisibilitySystem::resetViewerForRelocation(ObjectHandle who, std::vector<WoWGuid>& out)
@@ -763,13 +757,8 @@ namespace visibility
         }
 
         {
-            s.visibleViewers = m_visibleNow.size();
-            for (auto const& [viewer, objects] : m_visibleNow)
-                s.visiblePairs += objects.size();
-
-            s.seenObjects = m_seenBy.size();
-            for (auto const& [object, viewers] : m_seenBy)
-                s.seenPairs += viewers.size();
+            m_visibleNow.count(s.visibleViewers, s.visiblePairs);
+            m_seenBy.count(s.seenObjects, s.seenPairs);
         }
 
         return s;
@@ -852,20 +841,8 @@ namespace visibility
                 emitPublishedForViewer(h, /*isSubscribe*/false);
                 unsubscribeRing(h, s->sub.gid, s->sub.lcx, s->sub.lcy, s->sub.radius, /*asPlayer*/true);
 
-                const uint64_t vraw = s->meta.guid.getRawGuid();
-                if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                {
-                    for (uint64_t oraw : it->second)
-                    {
-                        if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                        {
-                            jt->second.erase(vraw);
-                            if (jt->second.empty())
-                                m_seenBy.erase(jt);
-                        }
-                    }
-                    m_visibleNow.erase(it);
-                }
+                std::vector<std::uint64_t> objects;
+                forgetVisibleObjectsOf(s->meta.guid.getRawGuid(), objects);
             }
 
             if (s->sub.activator)
@@ -1803,20 +1780,8 @@ namespace visibility
             const ObjectSlot* s = nullptr;
             if (m_spatialIndex.tryGet(who, s) && s)
             {
-                const uint64_t vraw = s->meta.guid.getRawGuid();
-                if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                {
-                    for (uint64_t oraw : it->second)
-                    {
-                        if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                        {
-                            jt->second.erase(vraw);
-                            if (jt->second.empty())
-                                m_seenBy.erase(jt);
-                        }
-                    }
-                    m_visibleNow.erase(it);
-                }
+                std::vector<std::uint64_t> objects;
+                forgetVisibleObjectsOf(s->meta.guid.getRawGuid(), objects);
             }
         }
     }
@@ -2210,17 +2175,13 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::emitVisibleOnce(const WoWGuid& viewer, const WoWGuid& object)
     {
-        bool shouldEmit = false;
-        {
-            const uint64_t vraw = viewer.getRawGuid();
-            const uint64_t oraw = object.getRawGuid();
-            auto& set = m_visibleNow[vraw];
-            if (set.insert(oraw).second)
-            {
-                m_seenBy[oraw].insert(vraw);
-                shouldEmit = true;
-            }
-        }
+        const uint64_t vraw = viewer.getRawGuid();
+        const uint64_t oraw = object.getRawGuid();
+
+        // the table of the viewer decides, the reverse table follows it
+        const bool shouldEmit = m_visibleNow.insert(vraw, oraw);
+        if (shouldEmit)
+            m_seenBy.insert(oraw, vraw);
 
         if (shouldEmit)
         {
@@ -2231,23 +2192,12 @@ namespace visibility
 
     void VisibilitySystem::emitHiddenOnce(const WoWGuid& viewer, const WoWGuid& object)
     {
-        bool shouldEmit = false;
-        {
-            const uint64_t vraw = viewer.getRawGuid();
-            const uint64_t oraw = object.getRawGuid();
-            if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                shouldEmit = it->second.erase(oraw) > 0;
+        const uint64_t vraw = viewer.getRawGuid();
+        const uint64_t oraw = object.getRawGuid();
 
-            if (shouldEmit)
-            {
-                if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                {
-                    jt->second.erase(vraw);
-                    if (jt->second.empty())
-                        m_seenBy.erase(jt);
-                }
-            }
-        }
+        const bool shouldEmit = m_visibleNow.erase(vraw, oraw);
+        if (shouldEmit)
+            m_seenBy.erase(oraw, vraw);
 
         if (shouldEmit)
         {
