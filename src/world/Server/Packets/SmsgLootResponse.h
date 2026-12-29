@@ -44,9 +44,8 @@ namespace AscEmu::Packets
         std::vector<LootSlotEntry> slots;
         std::vector<LootCurrencyEntry> currencies;
 
-        // The item-count byte the client sees can be higher than slots.size(): quest/FFA candidates
-        // that fail the isAllowedForPlayer/is_looted check still bump the original counter even
-        // though nothing gets written for them. Defaults to slots.size() when that quirk doesn't apply.
+        // The item-count byte of the packet up to 4.x. It has to be the number of slots that are
+        // written: the client reads that many slots, past the end of the packet if it is higher.
         uint32_t reportedItemCount = 0;
 
         // 6.x and later: the object that holds the loot, the client releases the loot with this guid

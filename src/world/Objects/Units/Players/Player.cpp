@@ -11310,8 +11310,11 @@ void Player::sendLoot(uint64_t guid, uint8_t loot_type, uint32_t mapId)
 
                 entry.slotType = slottype;   // "still being rolled for" flag
                 lootSlots.push_back(entry);
+
+                // only a slot that is written is counted: the client reads as many slots as
+                // the count says
+                maxItemsCount++;
             }
-            maxItemsCount++;
         }
     }
 
@@ -11348,8 +11351,11 @@ void Player::sendLoot(uint64_t guid, uint8_t loot_type, uint32_t mapId)
 
                 entry.slotType = slottype;   // "still being rolled for" flag
                 lootSlots.push_back(entry);
+
+                // only a slot that is written is counted: the client reads as many slots as
+                // the count says
+                maxItemsCount++;
             }
-            maxItemsCount++;
         }
     }
 
