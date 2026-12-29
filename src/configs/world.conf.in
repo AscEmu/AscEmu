@@ -1082,6 +1082,15 @@
 ################################################################################
 # World Layering
 #
+#    WORK IN PROGRESS. Layering is not finished, do not enable it on a live
+#    realm. Open points:
+#        - Every layer is a full copy of the continent with its own map thread.
+#          Several layers need more CPU and memory than one map with the same
+#          players, so for now it does not make a busy realm faster.
+#        - A group invite moves the new member to the layer of the leader
+#          without ChangeCooldown. That can be used to hop between layers.
+#    The work on a busy continent goes into Map Partitioning (below) first.
+#
 #    How a busy continent is handled. With both Layering and Partitioning
 #    disabled (the default) the server works exactly as it always did: one map
 #    and one map thread per continent.

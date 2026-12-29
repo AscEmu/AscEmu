@@ -73,6 +73,7 @@ void LayerMgr::configure(bool enabled, uint32_t maxPlayers, uint32_t minPlayers,
         sLogger.info("LayerMgr : World Layering enabled - max {} / min {} players per layer, cooldown {}s, merge interval {}s, {}",
             m_maxPlayersPerLayer, m_minPlayersPerLayer, m_changeCooldownSecs, m_mergeIntervalSecs,
             m_mapIds.empty() ? std::string("every continent") : std::to_string(m_mapIds.size()) + " map(s)");
+        sLogger.warning("LayerMgr : WORK IN PROGRESS. Layering is not finished: layers need more CPU and memory than one map, and a group invite moves a player to another layer without the cooldown. Do not use it on a live realm.");
     }
 }
 
