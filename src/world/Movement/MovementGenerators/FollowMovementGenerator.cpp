@@ -69,6 +69,11 @@ bool FollowMovementGenerator::update(Unit* owner, uint32_t diff)
     if (!target || !target->IsInWorld())
         return false;
 
+    // the target went to another map (teleport, instance): its position means nothing here
+    // and its map is updated by another thread
+    if (target->getWorldMap() != owner->getWorldMap() || owner->getWorldMap() == nullptr)
+        return false;
+
     if (owner->hasUnitStateFlag(UNIT_STATE_NOT_MOVE) || owner->isCastingSpell())
     {
         _path = nullptr;
