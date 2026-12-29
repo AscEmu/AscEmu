@@ -139,24 +139,14 @@ namespace mpqlib
         { { 0xD85414D1, kGameObjectDisplayInfoFileDataId, nullptr }, 1, 0 },
     };
 
-    // 12.1.5
+    // 12.1.7 and 1.60.1
     inline constexpr ClientDb2Layouts kMidnightDb2Layouts =
     {
-        { { 0x75863E23, kMapFileDataId, nullptr }, 0, 1, 21 },
+        { { 0xD43AFAC3, kMapFileDataId, nullptr }, 0, 1, 21 },
         { { 0xD1ECEEC9, kLiquidTypeFileDataId, nullptr }, 3, 14 },
         { { 0x98E5D7AA, kLiquidMaterialFileDataId, nullptr }, 1, 0 },
         { { 0xCB0D39E8, kLiquidObjectFileDataId, nullptr }, 2 },
         { { 0x16D1DD61, kGameObjectDisplayInfoFileDataId, nullptr }, 1, 0 },
-    };
-
-    // 1.60.1: the 12.1.5 tables, the map table with one more column behind the WDT file data id
-    inline constexpr ClientDb2Layouts kForeverDb2Layouts =
-    {
-        { { 0xD43AFAC3, kMapFileDataId, nullptr }, 0, 1, 21 },
-        kMidnightDb2Layouts.liquidType,
-        kMidnightDb2Layouts.liquidMaterial,
-        kMidnightDb2Layouts.liquidObject,
-        kMidnightDb2Layouts.gameObjectDisplayInfo,
     };
 
     inline std::optional<ClientDb2Layouts> clientDb2LayoutsFor(ClientVersion version)
@@ -169,8 +159,8 @@ namespace mpqlib
             case ClientVersion::Shadowlands:        return kShadowlandsDb2Layouts;
             case ClientVersion::Dragonflight:       return kDragonflightDb2Layouts;
             case ClientVersion::TheWarWithin:       return kTheWarWithinDb2Layouts;
-            case ClientVersion::Midnight:           return kMidnightDb2Layouts;
-            case ClientVersion::Forever:            return kForeverDb2Layouts;
+            case ClientVersion::Midnight:
+            case ClientVersion::Forever:            return kMidnightDb2Layouts;
             default:                                return std::nullopt;
         }
     }

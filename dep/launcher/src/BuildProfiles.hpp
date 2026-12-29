@@ -16,8 +16,8 @@ namespace AscEmu::Launcher
     inline constexpr uint32_t ForeverMinBuild = 69893;
     inline constexpr uint32_t ForeverMaxBuild = 72000;
 
-    // Midnight 12.x
-    inline constexpr uint32_t MidnightMinBuild = 70000;
+    // Midnight 12.1.7
+    inline constexpr uint32_t MidnightMinBuild = 71401;
     inline constexpr uint32_t MidnightMaxBuild = 72000;
 
     bool isSupportedBuild(ClientFlavor flavor, uint32_t build);

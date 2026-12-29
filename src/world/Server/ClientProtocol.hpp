@@ -32,7 +32,7 @@ namespace WoW::Build {
     inline constexpr uint32_t SHADOWLANDS_BUILD = 45745; // 9.2.7
     inline constexpr uint32_t DRAGONFLIGHT_BUILD = 55664; // 10.2.7
     inline constexpr uint32_t TWW_BUILD = 65299; // 11.2.7
-    inline constexpr uint32_t MIDNIGHT_BUILD = 70783; // 12.1.5, the build of the world data rows; the client builds 70391, 70529, 70575, 70688 and 70961 share the protocol
+    inline constexpr uint32_t MIDNIGHT_BUILD = 70783; // the build of the world data rows, the client builds are 71401 and 71586 (12.1.7)
     inline constexpr uint32_t MIDNIGHT_FIRST_BUILD = 70391; // the first 12.x client build, the character layouts of 12.x begin with it
 
     // TODO: Check versions and builds for the following expansions, they are not final and may change in the future
