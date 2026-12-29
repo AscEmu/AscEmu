@@ -113,6 +113,52 @@ namespace visibility
         // One counter and one list per thread serve all maps, a stamp is never given twice.
         thread_local std::uint64_t t_candidateQueryStamp = 0;
         thread_local std::vector<std::uint64_t> t_candidateMarks;
+
+        CellRef cellRefOf(int globalX, int globalY)
+        {
+            return { packGridId(globalX / Cell::CellsPerTile, globalY / Cell::CellsPerTile),
+                     packCellId(globalX % Cell::CellsPerTile, globalY % Cell::CellsPerTile) };
+        }
+
+        void addUniqueCell(std::vector<CellRef>& cells, CellRef ref)
+        {
+            if (std::find(cells.begin(), cells.end(), ref) == cells.end())
+                cells.push_back(ref);
+        }
+
+        // The cells a ring leaves and the cells it enters when its centre goes one cell
+        // further (global cell coordinates, the ring away from the edge of the map).
+        void collectStepStrips(int oldX, int oldY, int newX, int newY, int radius, std::vector<CellRef>& left, std::vector<CellRef>& entered)
+        {
+            const std::size_t stripReserve = static_cast<std::size_t>(4 * radius + 2);
+            left.reserve(stripReserve);
+            entered.reserve(stripReserve);
+
+            const int dx = newX - oldX;
+            const int dy = newY - oldY;
+
+            if (dx != 0)
+            {
+                const int oldStripX = dx > 0 ? oldX - radius : oldX + radius;
+                const int newStripX = dx > 0 ? newX + radius : newX - radius;
+
+                for (int y = oldY - radius; y <= oldY + radius; ++y)
+                    addUniqueCell(left, cellRefOf(oldStripX, y));
+                for (int y = newY - radius; y <= newY + radius; ++y)
+                    addUniqueCell(entered, cellRefOf(newStripX, y));
+            }
+
+            if (dy != 0)
+            {
+                const int oldStripY = dy > 0 ? oldY - radius : oldY + radius;
+                const int newStripY = dy > 0 ? newY + radius : newY - radius;
+
+                for (int x = oldX - radius; x <= oldX + radius; ++x)
+                    addUniqueCell(left, cellRefOf(x, oldStripY));
+                for (int x = newX - radius; x <= newX + radius; ++x)
+                    addUniqueCell(entered, cellRefOf(x, newStripY));
+            }
+        }
     }
 
     std::uint64_t VisibilitySystem::nextCandidateQueryStamp() const
@@ -874,11 +920,15 @@ namespace visibility
         if (!m_spatialIndex.tryGet(h, s))
             return false;
 
-        // the same cell: nothing of the structure of the map changes
+        // the same cell: nothing of the structure of the map changes. The next cell of the
+        // same grid: see tryEnterCellStepInTask().
         const int gid = SpatialIndex::packGridFromPos(newPos);
         const int lcid = SpatialIndex::packCellFromPos(newPos);
-        if (SpatialIndex::packGridFromPos(s->pos) != gid || SpatialIndex::packCellFromPos(s->pos) != lcid)
+        if (SpatialIndex::packGridFromPos(s->pos) != gid)
             return false;
+
+        if (SpatialIndex::packCellFromPos(s->pos) != lcid)
+            return tryEnterCellStepInTask(h, *s, newPos, cells);
 
         SpatialMoveResult move;
         move.handle = h;
@@ -1017,6 +1067,242 @@ namespace visibility
         return true;
     }
 
+    bool VisibilitySystem::tryEnterCellStepInTask(ObjectHandle h, ObjectSlot& s, const LocationVector& newPos, const TaskCells& cells)
+    {
+        constexpr int cellsPerGrid = Cell::CellsPerTile;
+        constexpr int totalCellsPerAxis = Terrain::TilesCount * cellsPerGrid;
+
+        const int gid = SpatialIndex::packGridFromPos(newPos);
+        const int oldLcid = SpatialIndex::packCellFromPos(s.pos);
+        const int newLcid = SpatialIndex::packCellFromPos(newPos);
+        const auto [gridX, gridY] = unpackGridId(gid);
+        const auto [oldLocalX, oldLocalY] = unpackCellId2(oldLcid);
+        const auto [newLocalX, newLocalY] = unpackCellId2(newLcid);
+        const int oldX = gridX * cellsPerGrid + oldLocalX;
+        const int oldY = gridY * cellsPerGrid + oldLocalY;
+        const int newX = gridX * cellsPerGrid + newLocalX;
+        const int newY = gridY * cellsPerGrid + newLocalY;
+
+        // one cell further, not a jump
+        if (std::abs(newX - oldX) > 1 || std::abs(newY - oldY) > 1)
+            return false;
+
+        const auto globalCell = [](int cellGid, int localX, int localY)
+        {
+            const auto [cellGridX, cellGridY] = unpackGridId(cellGid);
+            return std::pair{ cellGridX * Cell::CellsPerTile + localX, cellGridY * Cell::CellsPerTile + localY };
+        };
+
+        // a viewer the task may look at: it stands in the cells of the task, with its own eyes
+        const auto isOwnViewerInCells = [&](const ObjectSlot& viewer)
+        {
+            const auto [viewerX, viewerY] = globalCell(viewer.sub.gid, viewer.sub.lcx, viewer.sub.lcy);
+            if (!cells.containsRing(viewerX, viewerY, 0))
+                return false;
+
+            auto* viewpoint = static_cast<Object*>(viewer.native);
+            Unit* ownUnit = viewpoint != nullptr ? viewpoint->ToUnit() : nullptr;
+            return ownUnit != nullptr && resolveVisibilityRuleUnit(&viewer) == ownUnit;
+        };
+
+        thread_local std::vector<CellRef> s_left;
+        thread_local std::vector<CellRef> s_entered;
+        thread_local std::vector<ObjectHandle> s_viewers;
+        thread_local std::vector<ObjectHandle> s_publishers;
+        s_left.clear();
+        s_entered.clear();
+        s_viewers.clear();
+        s_publishers.clear();
+
+        // First everything is checked, without a change (as in tryEnterMoveInTask()).
+
+        // 1. The ring of cells the object itself is entered in, as viewer or as activator.
+        if (s.sub.active)
+        {
+            if (s.sub.gid != gid || s.sub.lcx != oldLocalX || s.sub.lcy != oldLocalY)
+                return false;
+
+            const int radius = s.sub.radius;
+            int reach = radius;
+
+            if (s.sub.viewer)
+            {
+                if (!isOwnViewerInCells(s))
+                    return false;
+
+                if (static_cast<Object*>(s.native)->isPlayer())
+                    reach = std::max(reach, m_config.playerPublishCells);
+            }
+
+            if (!cells.containsRing(oldX, oldY, reach) || !cells.containsRing(newX, newY, reach))
+                return false;
+
+            if (oldX - radius < 0 || oldX + radius >= totalCellsPerAxis || oldY - radius < 0 || oldY + radius >= totalCellsPerAxis ||
+                newX - radius < 0 || newX + radius >= totalCellsPerAxis || newY - radius < 0 || newY + radius >= totalCellsPerAxis)
+                return false;
+
+            collectStepStrips(oldX, oldY, newX, newY, radius, s_left, s_entered);
+
+            // A grid that is not there yet, or one that wakes up with this step, loads
+            // terrain and spawns: that is for the map thread.
+            for (const auto& [cellGid, cellLcid] : s_entered)
+            {
+                const GridChunk* grid = m_spatialIndex.tryGetGrid(cellGid);
+                if (grid == nullptr || (s.sub.activator && grid->activeCells <= 0))
+                    return false;
+            }
+
+            if (s.sub.viewer)
+            {
+                // The publishers of the two lists stand anywhere on the map. One that is out
+                // of reach before and after the step is left out, one in reach has to stand in
+                // the cells of this task.
+                {
+                    std::shared_lock<std::shared_mutex> bucketGuard(m_publishBucketMutex);
+                    s_publishers.insert(s_publishers.end(), m_gridWidePublishers.begin(), m_gridWidePublishers.end());
+                    s_publishers.insert(s_publishers.end(), m_cellRadiusPublishers.begin(), m_cellRadiusPublishers.end());
+                }
+
+                std::size_t kept = 0;
+                for (const ObjectHandle publisherH : s_publishers)
+                {
+                    const ObjectSlot* publisher = nullptr;
+                    if (!m_spatialIndex.tryGet(publisherH, publisher))
+                        continue;
+
+                    int publisherReach = radius;
+                    if (publisher->pub.mode == PublishMode::GridWide)
+                        publisherReach = std::max(publisherReach, m_config.gridWidePublishCells);
+                    else if (publisher->pub.mode == PublishMode::CellRadius)
+                        publisherReach = std::max(publisherReach, publisher->pub.extraCells);
+
+                    const int publisherGid = SpatialIndex::packGridFromPos(publisher->pos);
+                    const auto [publisherLocalX, publisherLocalY] = unpackCellId2(SpatialIndex::packCellFromPos(publisher->pos));
+                    const auto [publisherX, publisherY] = globalCell(publisherGid, publisherLocalX, publisherLocalY);
+
+                    const int oldDistance = std::max(std::abs(publisherX - oldX), std::abs(publisherY - oldY));
+                    const int newDistance = std::max(std::abs(publisherX - newX), std::abs(publisherY - newY));
+                    if (std::min(oldDistance, newDistance) > publisherReach)
+                        continue;
+
+                    if (!cells.containsRing(publisherX, publisherY, 0))
+                        return false;
+
+                    s_publishers[kept++] = publisherH;
+                }
+                s_publishers.resize(kept);
+            }
+        }
+
+        // 2. Who looks at the object: the viewers of the cell it leaves, and the viewers of
+        // the cells it is announced in from its new cell.
+        int announceCells = 0;
+        if (isPublishActive(s.pub))
+        {
+            if (s.pub.mode == PublishMode::GridWide)
+                announceCells = m_config.gridWidePublishCells;
+            else if (s.pub.mode == PublishMode::CellRadius)
+                announceCells = std::max(0, s.pub.extraCells);
+
+            // the players of the grids around are asked when a publisher changes its cell
+            const int gridsAround = (announceCells + cellsPerGrid - 1) / cellsPerGrid;
+            if (!cells.containsRing(gridX * cellsPerGrid, gridY * cellsPerGrid, gridsAround * cellsPerGrid) ||
+                !cells.containsRing(gridX * cellsPerGrid + cellsPerGrid - 1, gridY * cellsPerGrid + cellsPerGrid - 1, gridsAround * cellsPerGrid))
+                return false;
+        }
+
+        if (!cells.containsRing(oldX, oldY, 0) || !cells.containsRing(newX, newY, announceCells))
+            return false;
+
+        {
+            const auto stamp = nextCandidateQueryStamp();
+            bool allInCells = true;
+
+            const auto checkCellViewers = [&](int cellGid, int cellLcid)
+            {
+                if (!allInCells)
+                    return;
+
+                const GridChunk* grid = m_spatialIndex.tryGetGrid(cellGid);
+                if (grid == nullptr)
+                    return;
+
+                const CellChunk* cell = m_spatialIndex.tryGetCell(*grid, cellLcid);
+                if (cell == nullptr)
+                    return;
+
+                for (const ObjectHandle viewerH : cell->viewers)
+                {
+                    if (viewerH == h || !markCandidateOnce(viewerH, stamp))
+                        continue;
+
+                    const ObjectSlot* viewer = nullptr;
+                    if (!m_spatialIndex.tryGet(viewerH, viewer))
+                        continue;
+
+                    if (!isOwnViewerInCells(*viewer))
+                    {
+                        allInCells = false;
+                        return;
+                    }
+                }
+            };
+
+            checkCellViewers(gid, oldLcid);
+            m_spatialIndex.forEachRingCell(gid, newLocalX, newLocalY, announceCells, checkCellViewers);
+
+            if (!allInCells)
+                return false;
+        }
+
+        // Now the move, in the order of SpatialIndex::moveObject() and onObjectMoved().
+        m_spatialIndex.moveToCellOfGridInTask(h, s, newPos, gid, oldLcid, newLcid);
+
+        if (s.sub.active)
+        {
+            // new cells first, then the old ones (see onObjectMoved())
+            for (const auto& [cellGid, cellLcid] : s_entered)
+            {
+                if (s.sub.activator)
+                    cellSubscribe(h, cellGid, cellLcid, false);
+                if (s.sub.viewer)
+                    cellSubscribe(h, cellGid, cellLcid, true);
+            }
+
+            for (const auto& [cellGid, cellLcid] : s_left)
+            {
+                if (s.sub.viewer)
+                    cellUnsubscribe(h, cellGid, cellLcid, true);
+                if (s.sub.activator)
+                    cellUnsubscribe(h, cellGid, cellLcid, false);
+            }
+
+            s.sub.lcx = newLocalX;
+            s.sub.lcy = newLocalY;
+
+            if (s.sub.viewer)
+            {
+                hideObjectsInCellsForViewer(h, s_left);
+
+                sweepViewerRing(h);
+                emitPublishedForViewer(h, /*isSubscribe*/true, &s_publishers);
+                markViewerInterestRefreshed(s, s.pos);
+
+                reconcilePublishedForViewerMove(h, gid, oldLcid, gid, newLcid, &s_publishers);
+            }
+        }
+
+        notifyCrossCellMove(h, gid, oldLcid, gid, newLcid);
+        emitPublishedForPublisherMove(h, gid, oldLcid, gid, newLcid);
+
+        collectCandidateViewersForObject(h, s_viewers);
+        for (const ObjectHandle viewerH : s_viewers)
+            updateVisibilityPair(viewerH, h);
+
+        markMovedObjectInterestRefreshed(s, s.pos);
+        return true;
+    }
+
     void VisibilitySystem::onObjectMoved(ObjectHandle h, const SpatialMoveResult& move)
     {
     const MapPartitioning::GateGuard structureGuard(*m_structureGate);
@@ -1063,46 +1349,7 @@ namespace visibility
 
                 if (singleCellStep && awayFromMapEdge)
                 {
-                    const std::size_t stripReserve = static_cast<std::size_t>(4 * radius + 2);
-                    toUnsub.reserve(stripReserve);
-                    toSub.reserve(stripReserve);
-
-                    auto makeCellRef = [](int globalX, int globalY) -> CellRef
-                    {
-                        const int gx = globalX / Cell::CellsPerTile;
-                        const int gy = globalY / Cell::CellsPerTile;
-                        const int cx = globalX % Cell::CellsPerTile;
-                        const int cy = globalY % Cell::CellsPerTile;
-                        return { packGridId(gx, gy), packCellId(cx, cy) };
-                    };
-
-                    auto addUniqueCell = [](std::vector<CellRef>& cells, CellRef ref)
-                    {
-                        if (std::find(cells.begin(), cells.end(), ref) == cells.end())
-                            cells.push_back(ref);
-                    };
-
-                    if (dx != 0)
-                    {
-                        const int oldStripX = dx > 0 ? oldCenterX - radius : oldCenterX + radius;
-                        const int newStripX = dx > 0 ? newCenterX + radius : newCenterX - radius;
-
-                        for (int y = oldCenterY - radius; y <= oldCenterY + radius; ++y)
-                            addUniqueCell(toUnsub, makeCellRef(oldStripX, y));
-                        for (int y = newCenterY - radius; y <= newCenterY + radius; ++y)
-                            addUniqueCell(toSub, makeCellRef(newStripX, y));
-                    }
-
-                    if (dy != 0)
-                    {
-                        const int oldStripY = dy > 0 ? oldCenterY - radius : oldCenterY + radius;
-                        const int newStripY = dy > 0 ? newCenterY + radius : newCenterY - radius;
-
-                        for (int x = oldCenterX - radius; x <= oldCenterX + radius; ++x)
-                            addUniqueCell(toUnsub, makeCellRef(x, oldStripY));
-                        for (int x = newCenterX - radius; x <= newCenterX + radius; ++x)
-                            addUniqueCell(toSub, makeCellRef(x, newStripY));
-                    }
+                    collectStepStrips(oldCenterX, oldCenterY, newCenterX, newCenterY, radius, toUnsub, toSub);
                 }
                 else
                 {
@@ -1932,7 +2179,7 @@ namespace visibility
             activatorAdded = !asPlayer && added;
         }
 
-        if (added)
+        if (added && MapPartitioning::currentTask() == nullptr)
             ++m_performanceCounters.ringSubscribes;
 
         if (activatorAdded && activatorsWasEmpty)
@@ -1981,7 +2228,7 @@ namespace visibility
                 activatorsNowEmpty = cb.activators.empty();
         }
 
-        if (removed)
+        if (removed && MapPartitioning::currentTask() == nullptr)
             ++m_performanceCounters.ringUnsubscribes;
 
         if (!asPlayer && removed && activatorsWasNonEmpty && activatorsNowEmpty)
@@ -2264,7 +2511,7 @@ namespace visibility
     }
 
     void VisibilitySystem::reconcilePublishedForViewerMove(ObjectHandle viewerH,
-        int oldGid, int oldLcid, int newGid, int newLcid)
+        int oldGid, int oldLcid, int newGid, int newLcid, const std::vector<ObjectHandle>* bucketed)
     {
         const ObjectSlot* viewer = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, viewer) || !viewer->sub.active || !viewer->sub.viewer)
@@ -2293,6 +2540,13 @@ namespace visibility
 
             for (auto objH : players)
                 reconcilePublishedCandidateForViewerMove(viewerH, *viewer, objH, oldGid, oldLcid, newGid, newLcid);
+        }
+
+        if (bucketed != nullptr)
+        {
+            for (auto objH : *bucketed)
+                processOnce(objH);
+            return;
         }
 
         for (auto objH : m_gridWidePublishers)

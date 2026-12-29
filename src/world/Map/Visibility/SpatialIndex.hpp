@@ -163,6 +163,15 @@ namespace visibility
             return result;
         }
 
+        /// Map Partitioning: moveObject() for a task, for a step into another cell of the same
+        /// grid. Both cells belong to the task.
+        void moveToCellOfGridInTask(ObjectHandle h, ObjectSlot& slot, const LocationVector& newPos, int gid, int oldLcid, int newLcid)
+        {
+            slot.pos = newPos;
+            slot.nearCache.invalidate();
+            reindexWithinGrid(h, gid, oldLcid, newLcid);
+        }
+
         ObjectHandle handleByGuid(const WoWGuid& guid) const noexcept
         {
             /// Only the GUID lookup needs a lock during startup/map handoffs.

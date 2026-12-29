@@ -125,8 +125,8 @@ namespace visibility
             }
         };
 
-        /// Map Partitioning: a step inside the cell of the object is entered here, by the task
-        /// itself. Nothing of the structure of the map changes with it. When the step is long
+        /// Map Partitioning: a step inside the cell of the object, or into the next cell of the
+        /// same grid, is entered here, by the task itself. When the step is long
         /// enough for a look at the visibility (what the object sees, who sees the object),
         /// the task does that too, if every object it has to look at stands in its cells.
         /// False if the move needs the map thread (moveObject + onObjectMoved): nothing was
@@ -280,7 +280,14 @@ namespace visibility
         void notifyPublished(ObjectHandle objH, bool isSpawn);
         void notifyCrossCellMove(ObjectHandle objH, int oldGid, int oldLcid, int newGid, int newLcid);
 
-        void reconcilePublishedForViewerMove(ObjectHandle viewerH, int oldGid, int oldLcid, int newGid, int newLcid);
+        /// `bucketed`: as for emitPublishedForViewer()
+        void reconcilePublishedForViewerMove(ObjectHandle viewerH, int oldGid, int oldLcid, int newGid, int newLcid,
+                                             const std::vector<ObjectHandle>* bucketed = nullptr);
+
+        /// Map Partitioning: the step of tryEnterMoveInTask() into the next cell of the same
+        /// grid. The lists of the cells change with it, so every cell and every viewer the
+        /// step touches has to be in the cells of the task, and no grid may wake up.
+        bool tryEnterCellStepInTask(ObjectHandle h, ObjectSlot& s, const LocationVector& newPos, const TaskCells& cells);
 
         /// Central visibility rule / candidate helpers
         bool isWithinInterestReach(const ObjectSlot& viewer, const ObjectSlot& obj, int objGid, int objLcid) const;
