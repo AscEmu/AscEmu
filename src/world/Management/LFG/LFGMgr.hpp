@@ -10,6 +10,11 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/EventableObject.h"
 
 #include <list>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <set>
+#include <string>
 
 class LfgGroupData;
 class LfgPlayerData;
@@ -287,9 +292,9 @@ public:
     void _SaveToDB(uint64_t guid, uint32_t db_guid);
 
     void SetComment(uint64_t guid, const std::string& comment);
-    const LfgLockMap& GetLockedDungeons(uint64_t guid);
+    LfgLockMap GetLockedDungeons(uint64_t guid);
     LfgState GetState(uint64_t guid);
-    const LfgDungeonSet& GetSelectedDungeons(uint64_t guid);
+    LfgDungeonSet GetSelectedDungeons(uint64_t guid);
     uint8_t GetPartyMembersAtJoin(uint64_t guid);
     void SetDungeon(uint64_t guid, uint32_t dungeon);
     uint32_t GetDungeon(uint64_t guid, bool asId = true);
@@ -305,7 +310,7 @@ public:
     void SetSelectedDungeons(uint64_t guid, const LfgDungeonSet& dungeons);
     void SetPartyMembersAtJoin(uint64_t guid, uint8_t members);
     uint32_t GetLFGDungeon(uint32_t id);
-    const std::string& GetComment(uint64_t gguid);
+    std::string GetComment(uint64_t gguid);
     time_t getQueueJoinTime(uint64_t guid) const;
 
 private:
@@ -363,7 +368,12 @@ private:
     LfgGroupDataMap m_Groups;                          ///< Group data
 
 protected:
-    std::mutex m_lock;
+    // The handlers of the players run on the threads of their maps, Update() runs on the
+    // world thread.
+    /// the queue, the role checks, the proposals and the votes. Taken before m_dataLock.
+    mutable std::recursive_mutex m_lock;
+    /// the data of the players and of the groups. Nothing else is locked while it is held.
+    std::mutex m_dataLock;
 };
 
 #define sLfgMgr LfgMgr::getInstance()
