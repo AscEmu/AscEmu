@@ -2237,6 +2237,26 @@ void WorldMap::processPendingUnitAwareness()
     const float awarenessSearchRange = std::min<float>(
         getVisibilityDistance(), AIConstants::AutomaticAwarenessSearchRange);
 
+    // What a slow pass worked on, for the log line at the end
+    const auto passStarted = std::chrono::steady_clock::now();
+    size_t passSources = 0;
+    size_t passNeighbours = 0;
+    size_t largestNeighbourhood = 0;
+    uint64_t largestSourceGuid = 0;
+    uint32_t largestSourceEntry = 0;
+    LocationVector largestSourcePosition;
+    const auto noteNeighbourhood = [&](const Unit* unit, size_t neighbours)
+    {
+        passNeighbours += neighbours;
+        if (neighbours <= largestNeighbourhood)
+            return;
+
+        largestNeighbourhood = neighbours;
+        largestSourceGuid = unit->getGuid();
+        largestSourceEntry = unit->getEntry();
+        largestSourcePosition = unit->GetPosition();
+    };
+
     for (const auto& [rawGuid, rawMask] : processingUnitAwareness_)
     {
         Unit* source = getUnit(WoWGuid(rawGuid));
@@ -2341,6 +2361,8 @@ void WorldMap::processPendingUnitAwareness()
             spatialIndex_->collectUnitsInRange(source->GetPosition(), awarenessSearchRange, nearbyUnits);
             ++m_awarenessQueriesThisTick;
             m_awarenessCandidatesThisTick += nearbyUnits.size();
+            ++passSources;
+            noteNeighbourhood(source, nearbyUnits.size());
 
             for (Unit* nearby : nearbyUnits)
             {
@@ -2374,6 +2396,8 @@ void WorldMap::processPendingUnitAwareness()
             spatialIndex_->collectObjectsInRange<Creature>(source->GetPosition(), awarenessSearchRange, observerCreatures);
             ++m_awarenessQueriesThisTick;
             m_awarenessCandidatesThisTick += observerCreatures.size();
+            ++passSources;
+            noteNeighbourhood(source, observerCreatures.size());
 
             for (Creature* observer : observerCreatures)
             {
@@ -2385,6 +2409,39 @@ void WorldMap::processPendingUnitAwareness()
                     ai->considerObservedUnit(source, reason);
             }
         }
+    }
+
+    const auto passMs = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - passStarted).count();
+    if (passMs >= 250)
+    {
+        sLogger.info("WorldMap : awareness pass of map {} instance {} took {} ms: {} units queued, {} searched, {} neighbours in all, largest search {} around {} {} (entry {}) at {:.0f} {:.0f} {:.0f}",
+            getBaseMap()->getMapId(), getInstanceId(), passMs, processingUnitAwareness_.size(), passSources, passNeighbours, largestNeighbourhood,
+            WoWGuid(largestSourceGuid).isPlayer() ? "player" : "creature", WoWGuid(largestSourceGuid).getCounter(), largestSourceEntry,
+            largestSourcePosition.x, largestSourcePosition.y, largestSourcePosition.z);
+
+        // who stands there: the five most frequent entries, players count as entry 0
+        nearbyUnits.clear();
+        spatialIndex_->collectUnitsInRange(largestSourcePosition, awarenessSearchRange, nearbyUnits);
+        std::map<uint32_t, uint32_t> perEntry;
+        std::map<uint32_t, uint32_t> summonedPerEntry;
+        for (const Unit* nearby : nearbyUnits)
+        {
+            if (nearby == nullptr)
+                continue;
+
+            const uint32_t entry = nearby->isPlayer() ? 0 : nearby->getEntry();
+            ++perEntry[entry];
+            if (nearby->getSummonedByGuid() != 0 || nearby->getCreatedByGuid() != 0)
+                ++summonedPerEntry[entry];
+        }
+
+        std::vector<std::pair<uint32_t, uint32_t>> ranked(perEntry.begin(), perEntry.end());
+        std::sort(ranked.begin(), ranked.end(), [](const auto& left, const auto& right) { return left.second > right.second; });
+        std::string crowd;
+        for (size_t i = 0; i < ranked.size() && i < 5; ++i)
+            crowd += " entry " + std::to_string(ranked[i].first) + " x " + std::to_string(ranked[i].second) + " (summoned " + std::to_string(summonedPerEntry[ranked[i].first]) + ")";
+
+        sLogger.info("WorldMap : awareness crowd of map {}:{}", getBaseMap()->getMapId(), crowd);
     }
 
     processingUnitAwareness_.clear();
