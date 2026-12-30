@@ -61,7 +61,9 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            return true;
+            // no layout for later protocols: send nothing, like SmsgSplineMoveRoot (an empty packet crashed the Forever client
+            // reading the guid); they get the unroot from Unit::setMoveRoot's movement packet
+            return false;
         }
 
         bool internalDeserialise(WorldPacket& /*packet*/) override { return false; }

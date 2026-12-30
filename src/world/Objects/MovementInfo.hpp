@@ -174,8 +174,9 @@ struct MovementInfo
     void readMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expansion expansion);
     void read(WorldPacket& packet, WoW::ClientProtocol const& protocol);
 
-    void writeMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expansion expansion, bool withGuid = true) const;
-    void write(WorldPacket& packet, WoW::ClientProtocol const& protocol, bool withGuid = true) const;
+    // false when the client version has no layout for the opcode: nothing is written then
+    bool writeMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expansion expansion, bool withGuid = true) const;
+    bool write(WorldPacket& packet, WoW::ClientProtocol const& protocol, bool withGuid = true) const;
 };
 
 inline void normalizeMapCoord(float &c)

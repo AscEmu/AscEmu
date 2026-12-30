@@ -168,21 +168,22 @@ void MovementInfo::read(WorldPacket& packet, WoW::ClientProtocol const& protocol
     readMovementInfo(packet, packet.getOpcode(), protocol.expansion);
 }
 
-void MovementInfo::writeMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expansion expansion, bool withGuid/* = true*/) const
+bool MovementInfo::writeMovementInfo(ByteBuffer& data, uint32_t opcode, WoW::Expansion expansion, bool withGuid/* = true*/) const
 {
     if (MovementCodecDispatch::hasDescriptor(expansion, opcode, false))
     {
         MovementCodecDispatch::write(expansion, data, *this, opcode, withGuid);
-        return;
+        return true;
     }
 
     WoW::Expansion const effectiveExpansion = WoW::isValidExpansion(expansion) ? expansion : WoW::getServerExpansion();
 
     sLogger.failure("Unsupported MovementInfo::Write for 0x{:X} ({}) on {}!",
                     Version::opcodeHexFor(static_cast<uint32_t>(opcode), effectiveExpansion), opcode, WoW::getExpansionName(effectiveExpansion));
+    return false;
 }
 
-void MovementInfo::write(WorldPacket& packet, WoW::ClientProtocol const& protocol, bool withGuid /* = true*/) const
+bool MovementInfo::write(WorldPacket& packet, WoW::ClientProtocol const& protocol, bool withGuid /* = true*/) const
 {
-    writeMovementInfo(packet, packet.getOpcode(), protocol.expansion, withGuid);
+    return writeMovementInfo(packet, packet.getOpcode(), protocol.expansion, withGuid);
 }
