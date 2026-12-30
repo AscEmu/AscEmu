@@ -1717,6 +1717,11 @@ CreatureAISpells* AIInterface::addAISpell(uint32_t spellId, float castChance, ui
 
 void AIInterface::removeAISpell(uint32_t spellId)
 {
+    // the spell that is being cast is still looked at when the cast ends:
+    // it must not be the one that is deleted here
+    if (mLastCastedSpell != nullptr && mLastCastedSpell->mSpellInfo->getId() == spellId)
+        mLastCastedSpell = nullptr;
+
     std::erase_if(mCreatureAISpells, [spellId](const auto& spell) {
         return spell->mSpellInfo->getId() == spellId;
     });
