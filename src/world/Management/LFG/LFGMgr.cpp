@@ -2194,8 +2194,11 @@ std::string LfgMgr::ConcatenateGuids(LfgGuidList check)
 LfgState LfgMgr::GetState(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    WoWGuid wowGuid;
+    wowGuid.init(guid);
+
     std::lock_guard<std::mutex> dataGuard(m_dataLock);
-    if (HIGHGUID_TYPE_GROUP == guid)
+    if (wowGuid.isGroup())
         return m_Groups[guid].GetState();
     else
         return m_Players[guid].GetState();
