@@ -38,7 +38,8 @@ void TileMap::load(char* filename)
 
     if (f == NULL)
     {
-        sLogger.failure("{} does not exist", filename);
+        // a tile without terrain has no file: the inside of a dungeon, the sea around a continent
+        sLogger.debug("{} does not exist", filename);
         return;
     }
 
