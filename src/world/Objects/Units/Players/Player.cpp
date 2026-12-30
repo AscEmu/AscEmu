@@ -11177,14 +11177,17 @@ void Player::sendLoot(uint64_t guid, uint8_t loot_type, uint32_t mapId)
     PartyLootMethod loot_method;
 
     // Send Roll packets
-    if (getGroup())
+    // what is inside an item in the bags belongs to its owner, the group does not roll for it
+    if (getGroup() && !wowGuid.isItem())
     {
         loot_method = PartyLootMethod(getGroup()->GetMethod());
 
         switch (loot_method)
         {
         case PARTY_LOOT_GROUP:
-            getGroup()->sendGroupLoot(pLoot, getWorldMapObject(m_currentLoot), this, mapId);
+            // a roll needs the looted object for its guid and its map
+            if (Object* lootSource = getWorldMapObject(m_currentLoot))
+                getGroup()->sendGroupLoot(pLoot, lootSource, this, mapId);
             break;
         case PARTY_LOOT_NEED_BEFORE_GREED:
         case PARTY_LOOT_MASTER_LOOTER:
