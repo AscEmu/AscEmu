@@ -822,6 +822,10 @@ void Creature::Update(unsigned long time_passed)
 {
     Unit::Update(time_passed);
 
+    // the update above can despawn the creature, nothing below is for one without a map
+    if (!IsInWorld())
+        return;
+
     // Update Movement
     if (time_passed >= m_movementFlagUpdateTimer)
     {

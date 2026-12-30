@@ -297,6 +297,11 @@ void Unit::Update(unsigned long time_passed)
             m_lastAiInterfaceUpdateTime = msTime;
     }
 
+    // an aura, a spell or the AI above can take the unit out of the world;
+    // it has no map then, and movement needs one
+    if (!IsInWorld())
+        return;
+
     updateSplineMovement(time_passed);
     getMovementManager()->update(time_passed);
 }
