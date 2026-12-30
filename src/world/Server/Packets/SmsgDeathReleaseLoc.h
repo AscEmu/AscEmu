@@ -35,6 +35,13 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
+            if (m_protocol.isMop())
+            {
+                // 5.x has y in front of x
+                packet << mapId << location.y << location.x << location.z;
+                return true;
+            }
+
             packet << mapId << location;
             return true;
         }
