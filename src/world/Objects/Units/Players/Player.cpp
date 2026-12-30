@@ -1081,7 +1081,8 @@ void Player::setGuildId(uint32_t guildId)
     }
     else
     {
-        setField<uint64_t>(ObjectField::Data, WoWGuid(guildId, 0, HIGHGUID_TYPE_GUILD).getRawGuid());
+        // no guild is an empty field: a guild guid without an id would still tell the client that the player is in a guild
+        setField<uint64_t>(ObjectField::Data, guildId != 0 ? WoWGuid(guildId, 0, HIGHGUID_TYPE_GUILD).getRawGuid() : uint64_t(0));
 
         if (guildId)
             addPlayerFlags(PLAYER_FLAG_GUILD_LVL_ENABLED);
