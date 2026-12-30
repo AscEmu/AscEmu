@@ -13299,7 +13299,9 @@ void Player::saveInstanceTimeRestrictions()
 
     for (InstanceTimeMap::const_iterator itr = m_instanceResetTimes.begin(); itr != m_instanceResetTimes.end(); ++itr)
     {
-        CharacterDatabase.execute("INSERT INTO account_instance_times (accountId, instanceId, releaseTime) VALUES (%u, %u, %u)", getSession()->GetAccountId(), itr->first, itr->second);
+        // the statements run on several database threads, so the DELETE above may come after a row of this loop,
+        // or of the save of another character of the account
+        CharacterDatabase.execute("REPLACE INTO account_instance_times (accountId, instanceId, releaseTime) VALUES (%u, %u, %llu)", getSession()->GetAccountId(), itr->first, static_cast<unsigned long long>(itr->second));
     }
 }
 
