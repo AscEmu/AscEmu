@@ -12161,6 +12161,8 @@ static std::span<MovementStep const> getGuid128MovementDescriptor(uint32_t opcod
         case SMSG_SPLINE_MOVE_UNROOT:
         case SMSG_SPLINE_MOVE_GRAVITY_DISABLE:
         case SMSG_SPLINE_MOVE_GRAVITY_ENABLE:
+        case SMSG_SPLINE_MOVE_START_SWIM:
+        case SMSG_SPLINE_MOVE_STOP_SWIM:
         case SMSG_SPLINE_MOVE_SET_RUN_MODE:
         case SMSG_SPLINE_MOVE_SET_WALK_MODE:
             return LegionSplineSetFlagDescriptor;
@@ -12510,6 +12512,8 @@ static std::span<MovementStep const> getShadowlandsGuid128MovementDescriptor(uin
         case SMSG_SPLINE_MOVE_UNROOT:
         case SMSG_SPLINE_MOVE_GRAVITY_DISABLE:
         case SMSG_SPLINE_MOVE_GRAVITY_ENABLE:
+        case SMSG_SPLINE_MOVE_START_SWIM:
+        case SMSG_SPLINE_MOVE_STOP_SWIM:
         case SMSG_SPLINE_MOVE_SET_RUN_MODE:
         case SMSG_SPLINE_MOVE_SET_WALK_MODE:
             return LegionSplineSetFlagDescriptor;
@@ -12865,6 +12869,8 @@ static std::span<MovementStep const> getDragonflightGuid128MovementDescriptor(ui
         case SMSG_SPLINE_MOVE_UNROOT:
         case SMSG_SPLINE_MOVE_GRAVITY_DISABLE:
         case SMSG_SPLINE_MOVE_GRAVITY_ENABLE:
+        case SMSG_SPLINE_MOVE_START_SWIM:
+        case SMSG_SPLINE_MOVE_STOP_SWIM:
         case SMSG_SPLINE_MOVE_SET_RUN_MODE:
         case SMSG_SPLINE_MOVE_SET_WALK_MODE:
             return LegionSplineSetFlagDescriptor;
@@ -13228,6 +13234,8 @@ static std::span<MovementStep const> getTheWarWithinGuid128MovementDescriptor(ui
         case SMSG_SPLINE_MOVE_UNROOT:
         case SMSG_SPLINE_MOVE_GRAVITY_DISABLE:
         case SMSG_SPLINE_MOVE_GRAVITY_ENABLE:
+        case SMSG_SPLINE_MOVE_START_SWIM:
+        case SMSG_SPLINE_MOVE_STOP_SWIM:
         case SMSG_SPLINE_MOVE_SET_RUN_MODE:
         case SMSG_SPLINE_MOVE_SET_WALK_MODE:
             return LegionSplineSetFlagDescriptor;
@@ -13587,6 +13595,8 @@ static std::span<MovementStep const> getMidnightGuid128MovementDescriptor(uint32
         case SMSG_SPLINE_MOVE_UNROOT:
         case SMSG_SPLINE_MOVE_GRAVITY_DISABLE:
         case SMSG_SPLINE_MOVE_GRAVITY_ENABLE:
+        case SMSG_SPLINE_MOVE_START_SWIM:
+        case SMSG_SPLINE_MOVE_STOP_SWIM:
         case SMSG_SPLINE_MOVE_SET_RUN_MODE:
         case SMSG_SPLINE_MOVE_SET_WALK_MODE:
             return LegionSplineSetFlagDescriptor;

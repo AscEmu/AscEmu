@@ -32,7 +32,10 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            mi.write(packet, m_protocol, withGuid);
+            // a 6.x and later client crashes on a movement opcode without its body: send nothing instead
+            if (!mi.write(packet, m_protocol, withGuid))
+                return !m_protocol.isMainlineAtLeast(WoW::Expansion::_WoD);
+
             return true;
         }
 
