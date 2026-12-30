@@ -343,10 +343,7 @@ void InstanceScript::updateEncounterState(EncounterCreditType type, uint32_t cre
                 if (const auto group = player->getGroup())
                 {
                     if (group->isLFGGroup())
-                    {
                         sLfgMgr.RewardDungeonDoneFor(dungeonId, player);
-                        return;
-                    }
                 }
             }
         }
