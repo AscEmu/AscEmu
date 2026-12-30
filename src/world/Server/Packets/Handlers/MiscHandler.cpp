@@ -899,7 +899,8 @@ void WorldSession::handleResurrectResponse(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-    if (!_player->isAlive())
+    // only somebody who is dead has an offer to answer
+    if (_player->isAlive())
         return;
 
     auto player = _player->getWorldMapPlayer(srlPacket.guid.getRawGuid());
@@ -909,7 +910,7 @@ void WorldSession::handleResurrectResponse(WorldPacket& recvPacket)
     if (player == nullptr)
         return;
 
-    if (srlPacket.status != 1 || _player->m_resurrecter || _player->m_resurrecter != srlPacket.guid.getRawGuid())
+    if (srlPacket.status != 1 || _player->m_resurrecter == 0 || _player->m_resurrecter != srlPacket.guid.getRawGuid())
     {
         _player->m_resurrectHealth = 0;
         _player->m_resurrectMana = 0;
