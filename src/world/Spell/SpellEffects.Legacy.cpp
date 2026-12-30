@@ -101,7 +101,23 @@
 #include "Management/Achievements/AchievementEvents.hpp"
 #include "Server/Packets/SmsgBattlePetError.h"
 
+#include <mutex>
+#include <unordered_set>
+
 using namespace AscEmu::Packets;
+
+namespace
+{
+    // A spell without handler is cast again and again: its message is written once
+    bool isFirstReport(uint64_t key)
+    {
+        static std::mutex reportedLock;
+        static std::unordered_set<uint64_t> reported;
+
+        std::lock_guard lock(reportedLock);
+        return reported.insert(key).second;
+    }
+}
 
 pSpellEffect SpellEffectsHandler[TOTAL_SPELL_EFFECTS] =
 {
@@ -678,7 +694,8 @@ void Spell::spellEffectScriptEffect(uint8_t effectIndex)
     if (sScriptMgr.HandleScriptedSpellEffect(m_spellInfo->getId(), effectIndex, this))
         return;
 
-    sLogger.failure("Spell::spellEffectScriptEffect : Spell {} ({}) has a scripted effect index ({}), but no handler for it.", m_spellInfo->getId(), m_spellInfo->getName(), effectIndex);
+    if (isFirstReport((static_cast<uint64_t>(m_spellInfo->getId()) << 8) | effectIndex))
+        sLogger.failure("Spell::spellEffectScriptEffect : Spell {} ({}) has a scripted effect index ({}), but no handler for it. Reported once.", m_spellInfo->getId(), m_spellInfo->getName(), effectIndex);
 }
 
 void Spell::spellEffectSkill(uint8_t effectIndex)

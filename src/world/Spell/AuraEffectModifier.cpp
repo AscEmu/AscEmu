@@ -13,6 +13,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "SpellAura.hpp"
 #include "SpellScriptDefines.hpp"
 
+#include <mutex>
+#include <unordered_set>
+
 extern pSpellAura SpellAuraHandler[TOTAL_SPELL_AURAS];
 
 AuraEffectModifier::AuraEffectModifier(Aura& parent) : mAura(parent)
@@ -143,6 +146,19 @@ void AuraEffectModifier::calculateEffectAmplitude()
     }
 
     mAmplitude = static_cast<int32_t>(amplitude * mAura.getHaste());
+}
+
+namespace
+{
+    // A spell without handler is cast again and again: its message is written once
+    bool isFirstReport(uint64_t key)
+    {
+        static std::mutex reportedLock;
+        static std::unordered_set<uint64_t> reported;
+
+        std::lock_guard lock(reportedLock);
+        return reported.insert(key).second;
+    }
 }
 
 void AuraEffectModifier::updateAreaAuraEffectTargets(bool periodicTickForAreaAuraTargets)
@@ -452,7 +468,8 @@ void AuraEffectModifier::_periodicTick()
             const auto triggerInfo = sSpellMgr.getSpellInfo(triggerId);
             if (triggerInfo == nullptr)
             {
-                sLogger.failure("Aura::periodicTick : Periodic trigger aura effect has invalid spell id ({}) in aura id {}", triggerId, aurSpellId);
+                if (isFirstReport((static_cast<uint64_t>(aurSpellId) << 32) | triggerId))
+                    sLogger.failure("Aura::periodicTick : Periodic trigger aura effect has invalid spell id ({}) in aura id {}. Reported once.", triggerId, aurSpellId);
                 return;
             }
 
@@ -490,7 +507,8 @@ void AuraEffectModifier::_periodicTick()
 
                 if (spellTargets.isEmpty())
                 {
-                    sLogger.failure("SpellAura::periodicTick : Periodic effect has no channel target or not handled in aura id {}", aurSpellId);
+                    if (isFirstReport(aurSpellId))
+                        sLogger.failure("SpellAura::periodicTick : Periodic effect has no channel target or not handled in aura id {}. Reported once.", aurSpellId);
                     return;
                 }
             }
