@@ -632,6 +632,10 @@ TerrainTile* TerrainHolder::getTile(float x, float y)
 
 TerrainTile* TerrainHolder::getTile(int32_t tx, int32_t ty)
 {
+    // a position outside the map has no tile
+    if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(visibility::Terrain::TilesCount) || ty >= static_cast<int32_t>(visibility::Terrain::TilesCount))
+        return nullptr;
+
     std::lock_guard lock(m_lock[tx][ty]);
     return m_tiles[tx][ty].get();
 }
