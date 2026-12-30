@@ -490,7 +490,13 @@ void Creature::setDeathState(DeathState s)
         // Schedule Respawn
         if (canRespawn)
         {
-            m_respawnTime = now + m_respawnDelay + m_corpseDelay;
+            // Without a time in the database a creature comes back after 5 minutes. Inside a dungeon or
+            // raid that would refill the way behind a group: there it is 2 hours.
+            time_t respawnDelay = m_respawnDelay;
+            if (creature_properties->RespawnTime == 0 && m_respawnDelay == 300 && (map->getBaseMap()->isDungeon() || map->getBaseMap()->isRaid()))
+                respawnDelay = 2 * 60 * 60;
+
+            m_respawnTime = now + respawnDelay + m_corpseDelay;
             map->getSpawnManager().addRespawnForCreature(this);
         }
 
