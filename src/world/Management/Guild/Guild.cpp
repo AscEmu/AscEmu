@@ -1262,12 +1262,12 @@ void Guild::broadcastToGuild(WorldSession* session, bool officerOnly, std::strin
     {
         for (auto itr = _guildMembersStore.begin(); itr != _guildMembersStore.end(); ++itr)
         {
-            if (Player* player = itr->second->getPlayerByGuid(session->GetPlayer()->getGuid()))
+            if (Player* player = itr->second->getPlayerByGuid(itr->second->getGUID()))
             {
                 if (player->getSession() && _hasRankRight(player->getGuid(), officerOnly ? GR_RIGHT_OFFCHATLISTEN : GR_RIGHT_GCHATLISTEN) &&
                     !player->isIgnored(session->GetPlayer()->getGuidLow()))
                 {
-                    SmsgMessageChat messagePacket(officerOnly ? CHAT_MSG_OFFICER : CHAT_MSG_GUILD, language, 0, msg, 0, "", 0, "", 0, 0, getGUID());
+                    SmsgMessageChat messagePacket(officerOnly ? CHAT_MSG_OFFICER : CHAT_MSG_GUILD, language, 0, msg, session->GetPlayer()->getGuid(), "", 0, "", 0, 0, getGUID());
                     player->getSession()->sendManagedPacket(messagePacket);
                 }
             }
@@ -1281,12 +1281,12 @@ void Guild::broadcastAddonToGuild(WorldSession* session, bool officerOnly, std::
     {
         for (auto itr = _guildMembersStore.begin(); itr != _guildMembersStore.end(); ++itr)
         {
-            if (Player* player = itr->second->getPlayerByGuid(session->GetPlayer()->getGuid()))
+            if (Player* player = itr->second->getPlayerByGuid(itr->second->getGUID()))
             {
                 if (player->getSession() && _hasRankRight(player->getGuid(), officerOnly ? GR_RIGHT_OFFCHATLISTEN : GR_RIGHT_GCHATLISTEN) &&
                     !player->isIgnored(session->GetPlayer()->getGuidLow()))
                 {
-                    SmsgMessageChat messagePacket(officerOnly ? CHAT_MSG_OFFICER : CHAT_MSG_GUILD, CHAT_MSG_ADDON, 0, msg, 0, "", 0, "", 0, 0, getGUID());
+                    SmsgMessageChat messagePacket(officerOnly ? CHAT_MSG_OFFICER : CHAT_MSG_GUILD, CHAT_MSG_ADDON, 0, msg, session->GetPlayer()->getGuid(), "", 0, "", 0, 0, getGUID());
                     player->getSession()->sendManagedPacket(messagePacket);
                 }
             }
