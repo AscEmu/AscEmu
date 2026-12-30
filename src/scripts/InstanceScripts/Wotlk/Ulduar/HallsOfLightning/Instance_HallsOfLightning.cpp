@@ -257,7 +257,8 @@ public:
 
         if (_getHealthPercent() <= (100 - (20 * mPhase)))
         {
-            setWaypointToMove(1, 1);
+            // the anvil is the only node of the path, so it is node 0
+            setWaypointToMove(1, 0);
             sendAnnouncement("Volkhan runs to his anvil!");
             ++mPhase;
         } 
