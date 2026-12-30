@@ -16625,6 +16625,9 @@ void Player::_Relocate(uint32_t mapid, const LocationVector& v, bool sendpending
 
     if (sameWorld && !force_new_world)
     {
+        // the move that still runs ends here, see resetMovementStateForTeleport()
+        disableSpline();
+
         // Same-map teleports have no worldport ACK, so clear the transfer state here.
         sendTeleportAckPacket(v);
         m_sentTeleportPosition = v;
@@ -17522,4 +17525,7 @@ void Player::resetMovementStateForTeleport()
     obj_movement_info.jump_info = {};
     obj_movement_info.getMovementStatusInfo() = {};
     m_zAxisPosition = 0.0f;
+
+    // a move the server still runs belongs to the old place: its next update would put the player back on it
+    disableSpline();
 }
