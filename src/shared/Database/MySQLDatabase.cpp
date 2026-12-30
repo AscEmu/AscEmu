@@ -197,7 +197,8 @@ bool MySQLDatabase::_sendQuery(DatabaseConnection* con, const char* sql, bool se
     auto* dbConnection = static_cast<MySQLDatabaseConnection*>(con);
     int result = mysql_query(dbConnection->MySql, sql);
 
-    if (result > 0)
+    // an error the server answers with is 1, a connection that is gone is -1 with some client libraries
+    if (result != 0)
     {
         if (!self && _handleError(dbConnection, mysql_errno(dbConnection->MySql)))
             result = _sendQuery(con, sql, true);
