@@ -668,6 +668,15 @@ void Creature::searchFormation()
         sFormationMgr->addCreatureToGroup(formationInfo->LeaderSpawnId, this);
 }
 
+void Creature::leaveFormation()
+{
+    // the group keeps plain pointers to its members, so nobody may stay in it
+    // who is taken out of the world and can be deleted afterwards. The group itself
+    // stays on the map, also when it is empty, for the members that come back
+    if (m_formation != nullptr)
+        m_formation->removeMember(this);
+}
+
 bool Creature::isFormationLeader() const
 {
     if (!m_formation)
