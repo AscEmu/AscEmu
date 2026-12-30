@@ -179,7 +179,15 @@ void AccountMgr::reloadAccounts(bool silent)
 
     std::set<std::string> account_list;
 
-    auto result = sLogonSQL->query("SELECT id, acc_name, encrypted_password, flags, banned, forceLanguage, muted FROM accounts");
+    bool success = false;
+    auto result = sLogonSQL->query(&success, "SELECT id, acc_name, encrypted_password, flags, banned, forceLanguage, muted FROM accounts");
+    if (!success)
+    {
+        // no answer is not the same as no accounts: the loaded ones stay
+        sLogger.failure("AccountMgr : the accounts could not be read, {} loaded accounts are kept.", static_cast<uint32_t>(_accountMap.size()));
+        return;
+    }
+
     if (result)
     {
         do

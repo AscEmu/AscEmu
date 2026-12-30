@@ -30,9 +30,17 @@ void IpBanMgr::initialize()
 void IpBanMgr::reload()
 {
     std::lock_guard lock(ipBanMutex);
-    _ipBanList.clear();
 
-    auto result = sLogonSQL->query("SELECT ip, expire FROM ipbans");
+    bool success = false;
+    auto result = sLogonSQL->query(&success, "SELECT ip, expire FROM ipbans");
+    if (!success)
+    {
+        // no answer is not the same as no bans: the loaded ones stay
+        sLogger.failure("IpBanMgr : the IP bans could not be read, {} loaded bans are kept.", static_cast<uint32_t>(_ipBanList.size()));
+        return;
+    }
+
+    _ipBanList.clear();
     if (result)
     {
         do
