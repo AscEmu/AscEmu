@@ -1567,15 +1567,16 @@ std::vector<QuestObjectiveEntry> QuestMgr::buildQuestObjectiveList(QuestProperti
         objective.amount = static_cast<int32_t>(qst->required_mob_or_go_count[i]);
         objective.description = lq != nullptr ? lq->objectiveText[i] : qst->objectivetexts[i];
 
-        if (qst->required_mob_or_go[i] > 0)
+        // loading turns the negative id of a gameobject around and keeps its kind in required_mobtype
+        if (qst->required_mob_or_go[i] > 0 && qst->required_mobtype[i] != QUEST_MOB_TYPE_GAMEOBJECT)
         {
             objective.type = 0;
             objective.objectId = qst->required_mob_or_go[i];
         }
-        else if (qst->required_mob_or_go[i] < 0)
+        else if (qst->required_mob_or_go[i] != 0)
         {
             objective.type = 2;
-            objective.objectId = -qst->required_mob_or_go[i];
+            objective.objectId = std::abs(qst->required_mob_or_go[i]);
         }
         else if (qst->required_spell[i] != 0)
         {
