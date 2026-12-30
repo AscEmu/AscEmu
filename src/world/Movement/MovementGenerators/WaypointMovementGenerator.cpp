@@ -310,6 +310,11 @@ void WaypointMovementGenerator<Creature>::startMove(Creature* owner, bool relaun
             AI->waypointStarted(_path->nodes[_currentNode].id, _path->id);
     }
 
+    // what the AI does when it hears of a waypoint can despawn the creature,
+    // and a path cannot be built for one that has no map
+    if (!owner->IsInWorld())
+        return;
+
     ASSERT(_currentNode < _path->nodes.size() && "WaypointMovementGenerator::startMove: tried to reference a node id which is not included in path");
     WaypointNode const &waypoint = _path->nodes[_currentNode];
 
