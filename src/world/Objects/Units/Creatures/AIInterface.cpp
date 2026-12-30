@@ -2492,7 +2492,9 @@ float AIInterface::calcAggroRange(Unit* target)
     else if (aggroRadius < minRadius)
         aggroRadius = minRadius;
 
-    return aggroRadius;
+    // world.conf - Rates.CreatureAggro: 1 is the range of the game, 0 means no creature
+    // attacks because somebody comes near
+    return aggroRadius * worldConfig.getFloatRate(RATE_CREATURE_AGGRO);
 }
 
 
