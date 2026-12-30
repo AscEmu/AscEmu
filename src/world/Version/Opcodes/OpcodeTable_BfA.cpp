@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // BfA: 1538 opcodes with a hex value in this client version
+    // BfA: 1551 opcodes with a hex value in this client version
     static const OpcodeEntry bfaOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x26AA },
@@ -458,7 +458,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x353C },
         { SMSG_INIT_WORLD_STATES, 0x278E },
         { SMSG_UPDATE_WORLD_STATE, 0x278F },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x25B3 },
         { SMSG_PET_ACTION_FEEDBACK, 0x2790 },
         { CMSG_MOVE_SPLINE_DONE, 0x3A16 },
         { CMSG_MOVE_FALL_RESET, 0x3A17 },
