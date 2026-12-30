@@ -178,6 +178,7 @@ void SpellMgr::loadSpellDataFromDatabase()
     loadSpellCustomOverride();
     loadSpellCoefficientOverride();
     loadSpellAIThreat();
+    mapRenumberedSpellEffects();
     loadSpellEffectOverride();
     loadSpellAreas();
     loadSpellRequired();
@@ -1555,6 +1556,16 @@ void SpellMgr::loadSpellAIThreat()
     sLogger.info("SpellMgr : Loaded {} spell ai threat from `ai_threattospellid` table", threatCount);
 }
 
+void SpellMgr::mapRenumberedSpellEffects()
+{
+    // Newer clients teleport units with effect 252 in place of 5 (the hearthstone, mage teleports)
+    constexpr uint32_t spellEffectTeleportUnitsNew = 252;
+    for (auto& [spellId, spellInfo] : mSpellInfoMapStore)
+        for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+            if (spellInfo->getEffect(i) == spellEffectTeleportUnitsNew)
+                spellInfo->setEffect(SPELL_EFFECT_TELEPORT_UNITS, i);
+}
+
 void SpellMgr::loadSpellEffectOverride()
 {
     const auto result = WorldDatabase.query("SELECT * FROM spell_effects_override");
@@ -1615,8 +1626,8 @@ void SpellMgr::loadSpellEffectOverride()
         if (seo_ImplicitTargetB > 0)
             spellInfo->setEffectImplicitTargetB(seo_ImplicitTargetB, seo_EffectId);
 
-        if (seo_EffectCustomFlag != 0)
-            spellInfo->EffectCustomFlag[seo_Effect] = seo_EffectCustomFlag;
+        if (seo_EffectCustomFlag != 0 && seo_EffectId < MAX_SPELL_EFFECTS)
+            spellInfo->EffectCustomFlag[seo_EffectId] = seo_EffectCustomFlag;
 
         ++overridenEffects;
     } while (result->nextRow());
