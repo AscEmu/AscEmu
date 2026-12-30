@@ -1467,6 +1467,15 @@ void Item::removeFromWorld()
     if (!IsInWorld())
         return;
 
+    // An item queued for a values update must leave the map's queue before it can be deleted: a sold item pushed
+    // out of the full buyback slots was read by WorldMap::updateObjects after it was freed.
+    if (m_objectUpdated)
+    {
+        if (WorldMap* map = getWorldMap())
+            map->removeObjectUpdate(this);
+        m_objectUpdated = false;
+    }
+
     unregisterFromWorld();
 }
 

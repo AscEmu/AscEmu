@@ -19,6 +19,7 @@
 
 #include "Map/Management/ObjectFactory.hpp"
 #include "Setup.h"
+#include "collision/Management/IVMapManager.h"
 #include "EyeOfTheStorm.h"
 
 #include "Chat/ChatDefines.hpp"
@@ -42,6 +43,28 @@
 #include "Utilities/Random.hpp"
 #include "Utilities/Util.hpp"
 #include "Utilities/MathConstants.hpp"
+
+static LocationVector getEOTSPositionOnSurface(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
+{
+    LocationVector position(x, y, z, orientation);
+    if (map == nullptr)
+        return position;
+
+    const float groundHeight = map->getHeight(position, true, 100.0f);
+    if (groundHeight > VMAP_INVALID_HEIGHT_VALUE)
+        position.z = groundHeight;
+
+    return position;
+}
+
+static LocationVector getEOTSPositionOnGround(WorldMap* map, float x, float y, float z, float orientation = 0.0f)
+{
+    LocationVector position = getEOTSPositionOnSurface(map, x, y, z, orientation);
+    if (position.z > VMAP_INVALID_HEIGHT_VALUE)
+        position.z += 0.5f;
+
+    return position;
+}
 
 static float EOTSBuffCoordinates[4][4] =
 {
@@ -102,30 +125,17 @@ const float EOTSTCLocations[EOTS_TOWER_COUNT][3] =
 };
 
 const float EOTSFlagLocation[3] = {2174.718750f, 1568.766113f, 1159.958740f};
-const float EOTSStartLocations[2][4] =
+// Z values are height-search hints; the map's terrain height is resolved at runtime.
+constexpr float EOTSStartLocations[2][4] =
 {
     {2523.686035f, 1596.597290f, 1269.347656f, 3.191859f},
     {1807.735962f, 1539.415649f, 1267.627319f, 0.0f},
 };
 
-constexpr float EOTSBubbleLocationsLegacy[2][5] = {
+constexpr float EOTSBubbleLocations[2][5] = {
     {184719, 1803.21f, 1539.49f, 1261.09f, AscEmu::Math::PiF},
     {184720, 2527.6f, 1596.91f, 1262.13f, -3.12414f}
 };
-
-// The force fields sit lower on the 5.x terrain
-constexpr float EOTSBubbleLocationsMoP[2][5] = {
-    {184719, 1803.21f, 1539.49f, 1242.19f, AscEmu::Math::PiF},
-    {184720, 2527.6f, 1596.91f, 1240.7f, -3.12414f}
-};
-
-inline const auto& getEOTSBubbleLocations()
-{
-    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
-        return EOTSBubbleLocationsMoP;
-
-    return EOTSBubbleLocationsLegacy;
-}
 
 const float EOTSBubbleRotations[2][4] =
 {
@@ -280,7 +290,8 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
     float distcur;
     LocationVector dest;
 
-    dest.changeCoords({ EOTSStartLocations[t][0], EOTSStartLocations[t][1], EOTSStartLocations[t][2] });
+    const auto& startLocations = EOTSStartLocations;
+    dest = getEOTSPositionOnGround(m_mapMgr, startLocations[t][0], startLocations[t][1], startLocations[t][2]);
 
     for (uint8_t i = 0; i < EOTS_TOWER_COUNT; ++i)
     {
@@ -292,7 +303,7 @@ bool EyeOfTheStorm::HookHandleRepop(Player* plr)
             if (distcur < dist)
             {
                 dist = distcur;
-                dest.changeCoords({ EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2] });
+                dest = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
             }
         }
     }
@@ -617,15 +628,17 @@ void EyeOfTheStorm::OnCreate()
         m_CPBanner3[i]->PushToWorld(m_mapMgr);
     }
 
-    const auto& bubbleLocations = getEOTSBubbleLocations();
+    const auto& bubbleLocations = EOTSBubbleLocations;
 
     // BUBBLES
     for (uint8_t i = 0; i < 2; ++i)
     {
+        const LocationVector bubblePosition = getEOTSPositionOnSurface(
+            m_mapMgr, bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3], bubbleLocations[i][4]);
         m_bubbles[i] = m_mapMgr->getSpawnManager().createGameObject(
             static_cast<uint32_t>(bubbleLocations[i][0]),
-            LocationVector(bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3], bubbleLocations[i][4]),
-            QuaternionData(bubbleLocations[i][0], bubbleLocations[i][1], bubbleLocations[i][2], bubbleLocations[i][3]));
+            bubblePosition,
+            QuaternionData(EOTSBubbleRotations[i][0], EOTSBubbleRotations[i][1], EOTSBubbleRotations[i][2], EOTSBubbleRotations[i][3]));
         if (m_bubbles[i] == nullptr)
         {
             DLLLogDetail("EOTS is being created and you are missing gameobjects. Terminating.");
@@ -736,7 +749,8 @@ void EyeOfTheStorm::UpdateCPs()
                         removeSpiritGuide(m_spiritGuides[i]);
                         m_spiritGuides[i] = nullptr;
                     }
-                    m_spiritGuides[i] = spawnSpiritGuide(EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2], 0, 1);
+                    const LocationVector graveyard = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
+                    m_spiritGuides[i] = spawnSpiritGuide(graveyard.x, graveyard.y, graveyard.z, 0, 1);
                     addSpiritGuide(m_spiritGuides[i]);
 
                     setWorldState(m_iconsStates[i][0], 0);
@@ -759,7 +773,8 @@ void EyeOfTheStorm::UpdateCPs()
                         m_spiritGuides[i] = nullptr;
                     }
 
-                    m_spiritGuides[i] = spawnSpiritGuide(EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2], 0, 0);
+                    const LocationVector graveyard = getEOTSPositionOnGround(m_mapMgr, EOTSGraveyardLocations[i][0], EOTSGraveyardLocations[i][1], EOTSGraveyardLocations[i][2]);
+                    m_spiritGuides[i] = spawnSpiritGuide(graveyard.x, graveyard.y, graveyard.z, 0, 0);
                     addSpiritGuide(m_spiritGuides[i]);
 
                     setWorldState(m_iconsStates[i][0], 0);
@@ -950,10 +965,12 @@ void EyeOfTheStorm::SpawnBuff(uint32_t x)
 
 LocationVector EyeOfTheStorm::GetStartingCoords(uint32_t Team)
 {
-    return LocationVector(EOTSStartLocations[Team][0],
-                          EOTSStartLocations[Team][1],
-                          EOTSStartLocations[Team][2],
-                          EOTSStartLocations[Team][3]);
+    const auto& startLocations = EOTSStartLocations;
+    return getEOTSPositionOnGround(m_mapMgr,
+                                   startLocations[Team][0],
+                                   startLocations[Team][1],
+                                   startLocations[Team][2],
+                                   startLocations[Team][3]);
 }
 
 void EyeOfTheStorm::OnStart()
@@ -971,10 +988,13 @@ void EyeOfTheStorm::OnStart()
     sEventMgr.AddEvent(this, &EyeOfTheStorm::UpdateCPs, EVENT_EOTS_CHECK_CAPTURE_POINT_STATUS, 5000, 0, EVENT_FLAG_DO_NOT_EXECUTE_IN_WORLD_CONTEXT);
 
     // spirit guides
-    addSpiritGuide(spawnSpiritGuide(EOTSStartLocations[0][0], EOTSStartLocations[0][1], EOTSStartLocations[0][2], 0, 0));
-    addSpiritGuide(spawnSpiritGuide(EOTSStartLocations[1][0], EOTSStartLocations[1][1], EOTSStartLocations[1][2], 0, 1));
+    const auto& startLocations = EOTSStartLocations;
+    const LocationVector allianceStart = getEOTSPositionOnGround(m_mapMgr, startLocations[0][0], startLocations[0][1], startLocations[0][2]);
+    const LocationVector hordeStart = getEOTSPositionOnGround(m_mapMgr, startLocations[1][0], startLocations[1][1], startLocations[1][2]);
+    addSpiritGuide(spawnSpiritGuide(allianceStart.x, allianceStart.y, allianceStart.z, 0, 0));
+    addSpiritGuide(spawnSpiritGuide(hordeStart.x, hordeStart.y, hordeStart.z, 0, 1));
 
-    // remove the bubbles
+    // Remove the client-side no-despawn flag before destroying the barriers.
     for (uint8_t i = 0; i < 2; ++i)
     {
         if (m_bubbles[i] == nullptr)
