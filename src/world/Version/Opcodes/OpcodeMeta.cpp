@@ -2610,5 +2610,8 @@ namespace Version::Tables
         { "CMSG_SELECT_FOREVER_EXPERIENCE_PRESET", OpcodeDevelopmentState::Unchecked },
         { "CMSG_TRAITS_COMMIT_CONFIG", OpcodeDevelopmentState::Unchecked },
         { "SMSG_TRAIT_CONFIG_COMMIT_FAILED", OpcodeDevelopmentState::Unchecked },
+        { "SMSG_IGNORE_LIST", OpcodeDevelopmentState::Unchecked },
+        { "SMSG_ATTACKSWING_NOTSTANDING", OpcodeDevelopmentState::Unchecked },
+        { "SMSG_GAMEOBJECT_SPAWN_ANIM", OpcodeDevelopmentState::Unchecked },
     };
 }

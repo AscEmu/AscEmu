@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // TBC: 1059 opcodes with a hex value in this client version
+    // TBC: 1057 opcodes with a hex value in this client version
     static const OpcodeEntry tbcOpcodeEntries[] =
     {
         { CMSG_BOOTME, 0x0001 },
@@ -233,6 +233,7 @@ namespace Version::Tables
         { MSG_MOVE_SET_PITCH, 0x00DB },
         { MSG_MOVE_WORLDPORT_ACK, 0x00DC },
         { SMSG_MONSTER_MOVE, 0x00DD },
+        { SMSG_MOVE_WATER_WALK, 0x00DE },
         { SMSG_MOVE_LAND_WALK, 0x00DF },
         { MSG_MOVE_SET_RAW_POSITION_ACK, 0x00E0 },
         { CMSG_MOVE_SET_RAW_POSITION, 0x00E1 },
@@ -328,7 +329,6 @@ namespace Version::Tables
         { SMSG_AI_REACTION, 0x013C },
         { CMSG_SET_SELECTION, 0x013D },
         { CMSG_SET_TARGET_OBSOLETE, 0x013E },
-        { CMSG_INSTANCE_LOCK_RESPONSE, 0x013F },
         { CMSG_UNUSED2, 0x0140 },
         { CMSG_ATTACKSWING, 0x0141 },
         { CMSG_ATTACK_STOP, 0x0142 },
@@ -336,7 +336,7 @@ namespace Version::Tables
         { SMSG_ATTACK_STOP, 0x0144 },
         { SMSG_ATTACKSWING_NOTINRANGE, 0x0145 },
         { SMSG_ATTACKSWING_BADFACING, 0x0146 },
-        { SMSG_INSTANCE_LOCK_WARNING_QUERY, 0x0147 },
+        { SMSG_ATTACKSWING_NOTSTANDING, 0x0147 },
         { SMSG_ATTACKSWING_DEADTARGET, 0x0148 },
         { SMSG_ATTACKSWING_CANT_ATTACK, 0x0149 },
         { SMSG_ATTACKERSTATEUPDATE, 0x014A },
@@ -441,7 +441,6 @@ namespace Version::Tables
         { CMSG_ACTIVATE_TAXI, 0x01AD },
         { SMSG_ACTIVATE_TAXI_REPLY, 0x01AE },
         { SMSG_NEW_TAXI_PATH, 0x01AF },
-        { CMSG_TRANSMOGRIFY_ITEMS, 0x01AF },
         { CMSG_TRAINER_LIST, 0x01B0 },
         { SMSG_TRAINER_LIST, 0x01B1 },
         { CMSG_TRAINER_BUY_SPELL, 0x01B2 },
@@ -542,7 +541,6 @@ namespace Version::Tables
         { CMSG_GMTICKET_GETTICKET, 0x0211 },
         { SMSG_GMTICKET_GETTICKET, 0x0212 },
         { CMSG_UNLEARN_TALENTS, 0x0213 },
-        { SMSG_UPDATE_INSTANCE_ENCOUNTER_UNIT, 0x0214 },
         { SMSG_GAMEOBJECT_DESPAWN_ANIM, 0x0215 },
         { MSG_CORPSE_QUERY, 0x0216 },
         { CMSG_GMTICKET_DELETETICKET, 0x0217 },
