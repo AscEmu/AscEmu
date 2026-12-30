@@ -195,15 +195,15 @@ std::string MySQLDatabase::escapeString(const char* esc, DatabaseConnection* con
 bool MySQLDatabase::_sendQuery(DatabaseConnection* con, const char* sql, bool self)
 {
     auto* dbConnection = static_cast<MySQLDatabaseConnection*>(con);
-    int result = mysql_query(dbConnection->MySql, sql);
+    const int result = mysql_query(dbConnection->MySql, sql);
 
     // an error the server answers with is 1, a connection that is gone is -1 with some client libraries
     if (result != 0)
     {
         if (!self && _handleError(dbConnection, mysql_errno(dbConnection->MySql)))
-            result = _sendQuery(con, sql, true);
-        else
-            sLogger.failure("Sql query failed due to [{}], Query: [{}]", mysql_error(dbConnection->MySql), sql);
+            return _sendQuery(con, sql, true);
+
+        sLogger.failure("Sql query failed due to [{}], Query: [{}]", mysql_error(dbConnection->MySql), sql);
     }
 
     return result == 0;
