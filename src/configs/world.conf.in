@@ -794,6 +794,15 @@
 #        is multiplied by this value.
 #        Default: 1
 #
+#    CreatureAggro
+#        The distance from which a creature attacks somebody who comes near is
+#        multiplied by this value. With 1 a creature of the level of the
+#        player notices it at 20 yards, one yard more or less per level of
+#        difference, between 5 and 45 yards. 0.5 halves these distances, 0
+#        means no creature attacks on its own. It does not change who helps
+#        a creature that is already fighting.
+#        Range 0 - 3. Default: 1
+#
 #    Honor
 #        Multiplier used to calculate honor per-kill.
 #        Default: 1
@@ -847,6 +856,7 @@
        KillReputation    = "1"
        SkillChance       = "1"
        SkillRate         = "1"
+       CreatureAggro     = "1"
 
        Honor             = "1"
        PvPTimer          = "300000"

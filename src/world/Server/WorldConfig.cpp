@@ -468,6 +468,11 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetFloat("Rates", "SkillChance", &mFloatRates[RATE_SKILLCHANCE]);
     Config.MainConfig.tryGetFloat("Rates", "SkillRate", &mFloatRates[RATE_SKILLRATE]);
 
+    // a world.conf from before this setting has no value for it: the range of the game
+    mFloatRates[RATE_CREATURE_AGGRO] = 1.0f;
+    Config.MainConfig.tryGetFloat("Rates", "CreatureAggro", &mFloatRates[RATE_CREATURE_AGGRO]);
+    mFloatRates[RATE_CREATURE_AGGRO] = std::clamp(mFloatRates[RATE_CREATURE_AGGRO], 0.0f, 3.0f);
+
     Config.MainConfig.tryGetFloat("Rates", "Honor", &mFloatRates[RATE_HONOR]);
     Config.MainConfig.tryGetInt("Rates", "PvPTimer", &mIntRates[INTRATE_PVPTIMER]);
     Config.MainConfig.tryGetInt("Rates", "ArenaQueueDiff", &rate.arenaQueueDiff);
