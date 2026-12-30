@@ -774,6 +774,14 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemFromSlot(int16_t C
     return pItem;
 }
 
+// Bags have a high guid of their own here (HIGHGUID_TYPE_CONTAINER), but newer clients name every item with the item guid type.
+// Both draw their low guid from one counter (ObjectMgr::generateLowGuid), so the low part alone tells items apart.
+static bool isSameItemGuid(uint64_t itemGuid, uint64_t asked)
+{
+    const auto isItem = [](uint64_t guid) { const auto high = static_cast<uint32_t>(guid >> 32); return high == HIGHGUID_TYPE_ITEM || high == HIGHGUID_TYPE_CONTAINER; };
+    return itemGuid == asked || (isItem(itemGuid) && isItem(asked) && static_cast<uint32_t>(itemGuid) == static_cast<uint32_t>(asked));
+}
+
 /// Removes the item safely by guid and returns it back for usage, supports full inventory
 std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t guid, bool destroy)
 {
@@ -782,7 +790,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = EQUIPMENT_SLOT_START; i < EQUIPMENT_SLOT_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -791,7 +799,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = INVENTORY_SLOT_ITEM_START; i < INVENTORY_SLOT_ITEM_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -800,7 +808,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = ItemSlotUtils::KEYRING_START; i < ItemSlotUtils::KEYRING_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -809,7 +817,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = ItemSlotUtils::CURRENCY_START; i < ItemSlotUtils::CURRENCY_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -818,7 +826,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = INVENTORY_SLOT_BAG_START; i < INVENTORY_SLOT_BAG_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -829,7 +837,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
                 for (uint32_t j = 0; j < item->getItemProperties()->ContainerSlots; ++j)
                 {
                     Item* item2 = static_cast<Container*>(item)->getItem(static_cast<int16_t>(j));
-                    if (item2 && item2->getGuid() == guid)
+                    if (item2 && isSameItemGuid(item2->getGuid(), guid))
                     {
                         return static_cast<Container*>(item)->safeRemoveAndRetreiveItemFromSlot(static_cast<int16_t>(j), destroy);
                     }
@@ -841,7 +849,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = BANK_SLOT_ITEM_START; i < BANK_SLOT_ITEM_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -850,7 +858,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
     for (i = BANK_SLOT_BAG_START; i < BANK_SLOT_BAG_END; ++i)
     {
         Item* item = GetInventoryItem(i);
-        if (item && item->getGuid() == guid)
+        if (item && isSameItemGuid(item->getGuid(), guid))
         {
             return this->SafeRemoveAndRetreiveItemFromSlot(INVENTORY_SLOT_NOT_SET, i, destroy);
         }
@@ -861,7 +869,7 @@ std::unique_ptr<Item> ItemInterface::SafeRemoveAndRetreiveItemByGuid(uint64_t gu
                 for (uint32_t j = 0; j < item->getItemProperties()->ContainerSlots; ++j)
                 {
                     Item* item2 = static_cast<Container*>(item)->getItem(static_cast<int16_t>(j));
-                    if (item2 && item2->getGuid() == guid)
+                    if (item2 && isSameItemGuid(item2->getGuid(), guid))
                     {
                         return static_cast<Container*>(item)->safeRemoveAndRetreiveItemFromSlot(static_cast<int16_t>(j), destroy);
                     }
@@ -2888,7 +2896,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
     {
         if (m_pItems[i] != nullptr)
         {
-            if (m_pItems[i]->getGuid() == Guid)
+            if (isSameItemGuid(m_pItems[i]->getGuid(), Guid))
             {
                 m_result.ContainerSlot = static_cast<int8_t>(INVALID_BACKPACK_SLOT);//not a containerslot. In 1.8 client marked wrong slot like this
                 m_result.Slot = static_cast<int8_t>(i);
@@ -2902,7 +2910,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
     {
         if (m_pItems[i] != nullptr && m_pItems[i]->isContainer())
         {
-            if (m_pItems[i]->getGuid() == Guid)
+            if (isSameItemGuid(m_pItems[i]->getGuid(), Guid))
             {
                 m_result.ContainerSlot = static_cast<int8_t>(INVALID_BACKPACK_SLOT);
                 m_result.Slot = static_cast<int8_t>(i);
@@ -2914,7 +2922,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
                 Item* item2 = (static_cast<Container*>(m_pItems[i].get()))->getItem(static_cast<int16_t>(j));
                 if (item2)
                 {
-                    if (item2->getGuid() == Guid)
+                    if (isSameItemGuid(item2->getGuid(), Guid))
                     {
                         m_result.ContainerSlot = static_cast<int8_t>(i);
                         m_result.Slot = static_cast<int8_t>(j);
@@ -2930,7 +2938,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
     {
         if (m_pItems[i] != nullptr)
         {
-            if (m_pItems[i]->getGuid() == Guid)
+            if (isSameItemGuid(m_pItems[i]->getGuid(), Guid))
             {
                 m_result.ContainerSlot = static_cast<int8_t>(INVALID_BACKPACK_SLOT);
                 m_result.Slot = static_cast<int8_t>(i);
@@ -2944,7 +2952,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
     {
         if (m_pItems[i] != nullptr)
         {
-            if (m_pItems[i]->getGuid() == Guid)
+            if (isSameItemGuid(m_pItems[i]->getGuid(), Guid))
             {
                 m_result.ContainerSlot = static_cast<int8_t>(INVALID_BACKPACK_SLOT);
                 m_result.Slot = static_cast<int8_t>(i);
@@ -2958,7 +2966,7 @@ Item* ItemInterface::GetItemByGUID(uint64_t Guid)
     {
         if (m_pItems[i] != nullptr)
         {
-            if (m_pItems[i]->getGuid() == Guid)
+            if (isSameItemGuid(m_pItems[i]->getGuid(), Guid))
             {
                 m_result.ContainerSlot = static_cast<int8_t>(INVALID_BACKPACK_SLOT);
                 m_result.Slot = static_cast<int8_t>(i);
