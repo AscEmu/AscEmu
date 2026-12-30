@@ -452,15 +452,15 @@ namespace
             objective.amount = static_cast<int32_t>(qst->required_mob_or_go_count[i]);
             objective.description = lci != nullptr ? lci->objectiveText[i] : qst->objectivetexts[i];
 
-            if (qst->required_mob_or_go[i] > 0)
+            if (qst->required_mob_or_go[i] > 0 && qst->required_mobtype[i] != QUEST_MOB_TYPE_GAMEOBJECT)
             {
                 objective.type = QUEST_QUERY_OBJECTIVE_NPC;
                 objective.objectId = static_cast<uint32_t>(qst->required_mob_or_go[i]);
             }
-            else if (qst->required_mob_or_go[i] < 0)
+            else if (qst->required_mob_or_go[i] != 0)
             {
                 objective.type = QUEST_QUERY_OBJECTIVE_GAMEOBJECT;
-                objective.objectId = static_cast<uint32_t>(-qst->required_mob_or_go[i]);
+                objective.objectId = static_cast<uint32_t>(std::abs(qst->required_mob_or_go[i]));
             }
             else if (qst->required_spell[i] != 0)
             {
