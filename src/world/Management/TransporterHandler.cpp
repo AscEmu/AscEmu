@@ -524,7 +524,19 @@ Transporter* TransportHandler::getTransporter(const WoWGuid& guid) const
     std::lock_guard lock(_TransportLock);
 
     const auto itr = _Transporters.find(guid);
-    return itr != _Transporters.end() ? itr->second : nullptr;
+    if (itr != _Transporters.end())
+        return itr->second;
+
+    // A 6.x or later client knows a transporter only by its counter (WoWGuid::toGuid128), so the guid it sends back
+    // (WoWGuid::fromGuid128) lacks the entry the server's guid carries: match high type and counter then.
+    if (guid.isTransporter() && guid.getEntry() == 0)
+    {
+        for (const auto& [key, transport] : _Transporters)
+            if (key.isTransporter() && key.getCounter() == guid.getCounter())
+                return transport;
+    }
+
+    return nullptr;
 }
 
 Transporter* TransportHandler::getTransporterByEntry(uint32_t entry) const
