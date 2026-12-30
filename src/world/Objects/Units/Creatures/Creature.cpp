@@ -2540,7 +2540,7 @@ void Creature::die(Unit* pAttacker, uint32_t /*damage*/, [[maybe_unused]] uint32
         return;
 
     setDeathState(JUST_DIED);
-    getAIInterface()->enterEvadeMode();
+    getAIInterface()->enterEvadeMode(pAttacker);
 
     if (getChannelObjectGuid() != 0)
     {

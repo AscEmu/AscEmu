@@ -400,7 +400,7 @@ public:
     bool isEngaged() const;
     void setEngagedByAssist();
 
-    void enterEvadeMode();
+    void enterEvadeMode(Unit* killer = nullptr);
 
     bool canReachTarget() const;
     void setCannotReachTarget(bool cannotReach);

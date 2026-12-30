@@ -1085,7 +1085,7 @@ bool AIInterface::isAlreadyAssisting(Unit const* helper) const
 bool AIInterface::isEngaged() const { return m_isEngaged; }
 void AIInterface::setEngagedByAssist() { m_isEngagedByAssist = true; }
 
-void AIInterface::enterEvadeMode()
+void AIInterface::enterEvadeMode(Unit* killer/* = nullptr*/)
 {
     if (m_Unit->isInEvadeMode())
         return;
@@ -1104,7 +1104,7 @@ void AIInterface::enterEvadeMode()
 
     if (!m_Unit->isAlive())
     {
-        handleEvent(EVENT_UNITDIED, m_Unit, 0);
+        handleEvent(EVENT_UNITDIED, killer != nullptr ? killer : m_Unit, 0);
         return;
     }
 
@@ -2964,7 +2964,8 @@ void AIInterface::eventUnitDied(Unit* pUnit, uint32_t /*misc1*/)
     if (pUnit == nullptr)
         return;
 
-     pUnit->removeAllNegativeAuras();
+    // pUnit is the killer, the auras to drop are those of the dead unit
+    m_Unit->removeAllNegativeAuras();
 
     if (m_Unit->IsInWorld() && m_Unit->isCreature() && dynamic_cast<Creature*>(m_Unit)->GetScript())
     {
