@@ -2478,11 +2478,8 @@ float AIInterface::calcAggroRange(Unit* target)
         aggroRadius += aggroRadius * static_cast<float_t>((levelDifference - 8) * 5 / 100);
     }
 
-    // Multiply by elite value
-    if (m_Unit->isCreature() && dynamic_cast<Creature*>(m_Unit)->GetCreatureProperties()->Rank > 0)
-    {
-        aggroRadius *= static_cast<float_t>(dynamic_cast<Creature*>(m_Unit)->GetCreatureProperties()->Rank) * 1.50f;
-    }
+    // the rank of a creature does not change how far it sees: an elite, a rare and a boss
+    // notice a player of their level at the same 20 yards as any other creature
 
     // The aggro range of creatures with higher levels than the total player level for the expansion should get the maxlevel treatment
     // This makes sure that creatures such as bosses wont have a bigger aggro range than the rest of the npc's
