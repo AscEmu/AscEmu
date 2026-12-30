@@ -9146,7 +9146,7 @@ void Player::acceptQuest(uint64_t guid, uint32_t quest_id)
     }
 
     const uint8_t log_slot = getFreeQuestSlot();
-    if (log_slot > MAX_QUEST_SLOT)
+    if (log_slot >= getMaxQuestSlots())
     {
         sQuestMgr.SendQuestLogFull(this);
         return;
