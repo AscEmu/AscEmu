@@ -100,6 +100,7 @@
 #include "Management/BattlePets/BattlePetMgr.hpp"
 #include "Management/Achievements/AchievementEvents.hpp"
 #include "Server/Packets/SmsgBattlePetError.h"
+#include "Spell/Definitions/SpellEffectTarget.hpp"
 
 #include <mutex>
 #include <unordered_set>
@@ -1832,6 +1833,26 @@ void Spell::SpellEffectTeleportUnits(uint8_t effectIndex) // Teleport Units
 
         /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+        return;
+    }
+
+    // A creature that warps or blinks behind its target: the place lies behind the unit the spell was
+    // cast at, as far as the radius of the effect says
+    if (m_spellInfo->getEffectImplicitTargetB(effectIndex) == EFF_TARGET_BEHIND_TARGET_LOCATION)
+    {
+        Unit* const around = m_caster->getWorldMapUnit(m_targets.getUnitTargetGuid());
+        if (around == nullptr || around == m_unitTarget || around->GetMapId() != m_unitTarget->GetMapId())
+            return;
+
+        const float distance = std::max(getEffectRadius(effectIndex), around->getCombatReach());
+        const float angle = around->GetOrientation() + AscEmu::Math::PiF;
+
+        // not through a wall: the way from the target to the place is followed up to the first obstacle
+        LocationVector place = around->GetPosition();
+        around->movePositionToFirstCollision(place, distance, angle - around->GetOrientation());
+        place.o = around->GetOrientation();
+
+        HandleTeleport(place, m_unitTarget->GetMapId(), m_unitTarget);
         return;
     }
 
