@@ -122,7 +122,19 @@ namespace MMAP
         constexpr float MAX_NORMAL_SLOPE_ANGLE = 55.0f;
 
         // The highest step a creature walks up, in yards.
-        constexpr float MAX_STEP_HEIGHT = 1.6f;
+        constexpr float MAX_STEP_HEIGHT = 1.07f;
+
+        // Something that can not be walked on, but is not higher than this above walkable ground,
+        // does not block (in yards).
+        constexpr float MAX_IGNORED_HEIGHT = 0.53f;
+
+        // Something that stands this much above the ground on both sides within the distance is an
+        // obstacle, a fence for example (in yards).
+        constexpr float MIN_OBSTACLE_HEIGHT = 0.8f;
+        constexpr float MAX_OBSTACLE_DISTANCE = 1.07f;
+
+        // A small patch of one kind of ground that is higher than this keeps its kind (in yards).
+        constexpr float MAX_PATCH_RISE = 1.6f;
 
         void markSteepTriangles(const float* verts, const int* tris, int triCount, unsigned char* areas)
         {
@@ -187,6 +199,48 @@ namespace MMAP
 
             for (const int span : steepSpans)
                 field.areas[span] = NAV_AREA_GROUND_STEEP;
+        }
+
+        // Blocks everything thin that stands above the ground on both sides, a fence for example.
+        // Its top is close enough to the ground to step on it, so the mesh would run through it.
+        // A stair, a curb or a platform is higher than the ground on one side only.
+        void blockThinObstacles(rcCompactHeightfield& field, int maxDistance, int minHeight)
+        {
+            std::vector<int> obstacles;
+
+            for (int y = 0; y < field.height; ++y)
+            {
+                for (int x = 0; x < field.width; ++x)
+                {
+                    const rcCompactCell& cell = field.cells[x + y * field.width];
+                    for (int span = static_cast<int>(cell.index); span < static_cast<int>(cell.index + cell.count); ++span)
+                    {
+                        if (field.areas[span] == RC_NULL_AREA)
+                            continue;
+
+                        const auto standsAbove = [&](int direction)
+                        {
+                            for (int distance = 1; distance <= maxDistance; ++distance)
+                            {
+                                const int other = getSpanInDirection(field, x, y, span, direction, distance);
+                                if (other < 0)
+                                    return false;
+
+                                if (field.spans[span].y - field.spans[other].y >= minHeight)
+                                    return true;
+                            }
+
+                            return false;
+                        };
+
+                        if ((standsAbove(0) && standsAbove(2)) || (standsAbove(1) && standsAbove(3)))
+                            obstacles.push_back(span);
+                    }
+                }
+            }
+
+            for (const int span : obstacles)
+                field.areas[span] = RC_NULL_AREA;
         }
 
         // Finds the steep ground the single triangles do not show (many small ones, ground that
@@ -916,6 +970,7 @@ namespace MMAP
         // climb strictly below height.
         config.walkableHeight = toHeightCells(BASE_UNIT_DIM * (m_bigBaseUnit ? m_smallWalkableHeight : 8));
         config.walkableClimb = toHeightCells(MAX_STEP_HEIGHT);
+        const int ignoredHeight = toHeightCells(MAX_IGNORED_HEIGHT);
         config.minRegionArea = rcSqr(60);
         config.mergeRegionArea = rcSqr(50);
         config.maxSimplificationError = 1.8f;
@@ -987,10 +1042,10 @@ namespace MMAP
             memset(triFlags, NAV_AREA_GROUND, tTriCount*sizeof(unsigned char));
             markSteepTriangles(tVerts, tTris, tTriCount, triFlags);
             rcClearUnwalkableTriangles(m_rcContext, tileCfg.walkableSlopeAngle, tVerts, tVertCount, tTris, tTriCount, triFlags);
-            rcRasterizeTriangles(m_rcContext, tVerts, tVertCount, tTris, triFlags, tTriCount, *tile.solid, config.walkableClimb);
+            rcRasterizeTriangles(m_rcContext, tVerts, tVertCount, tTris, triFlags, tTriCount, *tile.solid, ignoredHeight);
             delete[] triFlags;
 
-            rcFilterLowHangingWalkableObstacles(m_rcContext, config.walkableClimb, *tile.solid);
+            rcFilterLowHangingWalkableObstacles(m_rcContext, ignoredHeight, *tile.solid);
             rcFilterLedgeSpans(m_rcContext, tileCfg.walkableHeight, tileCfg.walkableClimb, *tile.solid);
             rcFilterWalkableLowHeightSpans(m_rcContext, tileCfg.walkableHeight, *tile.solid);
 
@@ -1004,6 +1059,9 @@ namespace MMAP
                 return;
             }
 
+            // before the erosion, so a creature keeps its distance to an obstacle
+            blockThinObstacles(*tile.chf, static_cast<int>(MAX_OBSTACLE_DISTANCE / config.cs + 0.5f), toHeightCells(MIN_OBSTACLE_HEIGHT));
+
             // build polymesh intermediates
             if (!rcErodeWalkableArea(m_rcContext, config.walkableRadius, *tile.chf))
             {
@@ -1014,8 +1072,8 @@ namespace MMAP
             // after the erosion, so the patches have the size the regions are built from
             markSteepSpans(*tile.chf, config.walkableRadius);
             growSteepGround(*tile.chf, config.walkableRadius);
-            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND_STEEP, NAV_AREA_GROUND, tileCfg.minRegionArea, tileCfg.walkableClimb);
-            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND, NAV_AREA_GROUND_STEEP, tileCfg.minRegionArea, tileCfg.walkableClimb);
+            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND_STEEP, NAV_AREA_GROUND, tileCfg.minRegionArea, toHeightCells(MAX_PATCH_RISE));
+            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND, NAV_AREA_GROUND_STEEP, tileCfg.minRegionArea, toHeightCells(MAX_PATCH_RISE));
 
             if (!rcBuildDistanceField(m_rcContext, *tile.chf))
             {
