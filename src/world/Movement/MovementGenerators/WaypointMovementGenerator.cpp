@@ -330,7 +330,8 @@ void WaypointMovementGenerator<Creature>::startMove(Creature* owner, bool relaun
 
     //! Do not use formationDest here, MoveTo requires transport offsets due to DisableTransportPathTransformations() call
     //! but formationDest contains global coordinates
-    init.MoveTo(waypoint.x, waypoint.y, waypoint.z);
+    //! A route is made by hand: where the mesh has no complete way to the waypoint, the creature goes straight to it
+    init.MoveTo(waypoint.x, waypoint.y, waypoint.z, true, true);
 
     //! Accepts angles such as 0.00001 and -0.00001, 0 must be ignored, default value in waypoint table
     if (waypoint.orientation && waypoint.delay)
