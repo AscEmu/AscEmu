@@ -27,6 +27,7 @@
 
 #include <cfloat>
 #include <cstdio>
+#include <filesystem>
 
 namespace MMAP
 {
@@ -56,6 +57,30 @@ namespace MMAP
             itr = loadedMMaps.cend();
 
         return itr;
+    }
+
+    MMapFileCount MMapManager::countMapFiles(const std::string& directory)
+    {
+        MMapFileCount files;
+
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(directory, error))
+        {
+            if (entry.path().extension() != ".mmap")
+                continue;
+
+            ++files.total;
+
+            MmapMapHeader header;
+            FILE* file = fopen(entry.path().string().c_str(), "rb");
+            if (!file || fread(&header, sizeof(MmapMapHeader), 1, file) != 1 || !header.isCurrent())
+                ++files.outdated;
+
+            if (file)
+                fclose(file);
+        }
+
+        return files;
     }
 
     bool MMapManager::loadMapData(uint32_t mapId)
@@ -88,6 +113,15 @@ namespace MMAP
         if (!file)
         {
             sLogger.debug("MMAP:loadMapData: Error: Could not open mmap file '{}'", fileName.get());
+            return false;
+        }
+
+        // the number of outdated files is reported once at the start of the server
+        MmapMapHeader fileHeader;
+        if (fread(&fileHeader, sizeof(MmapMapHeader), 1, file) != 1 || !fileHeader.isCurrent())
+        {
+            sLogger.debug("MMAP:loadMapData: {:04}.mmap is not of version {}", mapId, MMAP_VERSION);
+            fclose(file);
             return false;
         }
 

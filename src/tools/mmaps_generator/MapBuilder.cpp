@@ -771,6 +771,11 @@ namespace MMAP
     /**************************************************************************/
     void MapBuilder::buildTile(uint32_t mapID, uint32_t tileX, uint32_t tileY, dtNavMesh* navMesh)
     {
+        // a file of an earlier run must not stay when there is nothing to build here
+        char fileName[255];
+        snprintf(fileName, sizeof(fileName), "mmaps/%04u%02u%02u.mmtile", mapID, tileY, tileX);
+        std::remove(fileName);
+
         //printf("[Map %04i] Building tile [%02u,%02u]\n", mapID, tileX, tileY);
 
         MeshData meshData;
@@ -887,6 +892,8 @@ namespace MMAP
         }
 
         // now that we know navMesh params are valid, we can write them to file
+        MmapMapHeader header;
+        fwrite(&header, sizeof(MmapMapHeader), 1, file);
         fwrite(&navMeshParams, sizeof(dtNavMeshParams), 1, file);
         fclose(file);
     }
