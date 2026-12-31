@@ -511,7 +511,7 @@ private:
 
     std::atomic<uint64_t> m_statWorkUs = 0;
     std::atomic<uint32_t> m_statUpdates = 0;
-    std::atomic<uint32_t> m_statMaxUs = 0;
+    std::atomic<uint64_t> m_statMaxUs = 0;
 
 public:
     /// the parts of one pass of the map loop, for the load numbers
