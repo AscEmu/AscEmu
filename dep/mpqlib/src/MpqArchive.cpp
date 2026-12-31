@@ -232,6 +232,27 @@ namespace mpqlib
         return std::nullopt;
     }
 
+    // The data of a patch file follows a small header with the unpacked size of
+    // the patch, the block table only knows the size of the patched file.
+    bool MpqArchive::resolvePatchInfo(MpqFileInfo& info) const
+    {
+        uint32_t headerSize = 0;
+        uint32_t headerFlags = 0;
+        uint32_t patchSize = 0;
+
+        m_file.clear();
+        m_file.seekg(static_cast<std::streamoff>(info.filePos));
+        if (!readLE(m_file, headerSize) || !readLE(m_file, headerFlags) || !readLE(m_file, patchSize))
+            return false;
+        if (headerSize > info.packedSize)
+            return false;
+
+        info.filePos += headerSize;
+        info.packedSize -= headerSize;
+        info.unpackedSize = patchSize;
+        return true;
+    }
+
     bool MpqArchive::readSectorOffsetTable(const MpqFileInfo& info, std::vector<uint32_t>& offsets, uint32_t& fileKey) const
     {
         fileKey = 0;
@@ -295,9 +316,9 @@ namespace mpqlib
         return true;
     }
 
-    bool MpqArchive::readFile(const MpqFileInfo& info, std::vector<uint8_t>& out) const
+    bool MpqArchive::readFile(const MpqFileInfo& fileInfo, std::vector<uint8_t>& out) const
     {
-        if (!m_isOpen)
+        if (!m_isOpen || fileInfo.isDeleteMarker())
             return false;
 
         // m_file's seek position is shared, mutable state - readSectorOffsetTable()
@@ -306,6 +327,10 @@ namespace mpqlib
         // individual seek+read) has to be one atomic critical section from another
         // thread's point of view.
         std::lock_guard<std::mutex> lock(*m_fileMutex);
+
+        MpqFileInfo info = fileInfo;
+        if (info.isPatchFile() && !resolvePatchInfo(info))
+            return false;
 
         out.assign(info.unpackedSize, 0);
 

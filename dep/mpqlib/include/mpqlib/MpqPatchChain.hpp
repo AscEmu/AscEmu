@@ -6,7 +6,8 @@ This file is released under the MIT license. See README-MIT for more information
 // Combines a base archive with any number of patch archives into one logical
 // view, mirroring StormLib's SFileOpenArchive()+SFileOpenPatchArchive(...)
 // chain: a file present in a later-added archive shadows the same-named file
-// in every earlier one. This is the actual functionality AscEmu's Cata/Mop
+// in every earlier one. A patch file changes the version of the archives before
+// it, a delete marker removes the file. This is the actual functionality AscEmu's Cata/Mop
 // tools depend on StormLib for - libmpq (and, before this, mpqlib::MpqArchive)
 // only ever understood a single, standalone archive.
 
