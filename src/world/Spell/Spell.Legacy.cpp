@@ -2874,10 +2874,13 @@ void Spell::SpellEffectJumpTarget(uint8_t effectIndex)
             return;
         }
 
-        float rad = m_unitTarget->getBoundingRadius() - u_caster->getBoundingRadius();
+        // the effect can run without a unit of its own, then the unit the spell was cast at counts
+        const Unit* jumpTarget = m_unitTarget != nullptr ? m_unitTarget : static_cast<Unit*>(uobj);
 
-        float dx = m_caster->GetPositionX() - m_unitTarget->GetPositionX();
-        float dy = m_caster->GetPositionY() - m_unitTarget->GetPositionY();
+        float rad = jumpTarget->getBoundingRadius() - u_caster->getBoundingRadius();
+
+        float dx = m_caster->GetPositionX() - jumpTarget->GetPositionX();
+        float dy = m_caster->GetPositionY() - jumpTarget->GetPositionY();
 
         if (dx == 0.0f || dy == 0.0f)
         {
@@ -2890,9 +2893,9 @@ void Spell::SpellEffectJumpTarget(uint8_t effectIndex)
             alpha += AscEmu::Math::PiF;
         }
 
-        x = rad * cosf(alpha) + m_unitTarget->GetPositionX();
-        y = rad * sinf(alpha) + m_unitTarget->GetPositionY();
-        z = m_unitTarget->GetPositionZ();
+        x = rad * cosf(alpha) + jumpTarget->GetPositionX();
+        y = rad * sinf(alpha) + jumpTarget->GetPositionY();
+        z = jumpTarget->GetPositionZ();
     }
     else
     {
