@@ -508,7 +508,7 @@ ConfigFile::ConfigValueSetting* ConfigFile::findSavedSetting(std::string_view se
 
 void ConfigFile::logMissingSetting(const std::string& sectionName, const std::string& confName) const
 {
-    sLogger.failure("Could not load config value: [{}].[{}]", sectionName, confName);
+    sLogger.warning("Config value [{}].[{}] is missing, using 0 / empty", sectionName, confName);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -576,8 +576,9 @@ bool ConfigFile::tryGetBool(const std::string& sectionName, const std::string& c
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    *b = false;
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
 
@@ -594,8 +595,9 @@ bool ConfigFile::tryGetFloat(const std::string& sectionName, const std::string& 
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    *f = 0.0f;
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
 
@@ -612,8 +614,9 @@ bool ConfigFile::tryGetInt(const std::string& sectionName, const std::string& co
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    *i = 0;
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
 
@@ -630,8 +633,9 @@ bool ConfigFile::tryGetInt(const std::string& sectionName, const std::string& co
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    *i = 0;
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
 
@@ -648,8 +652,9 @@ bool ConfigFile::tryGetInt(const std::string& sectionName, const std::string& co
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    *i = 0;
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
 
@@ -666,7 +671,8 @@ bool ConfigFile::tryGetString(const std::string& sectionName, const std::string&
         return true;
     }
 
+    // a missing option falls back to 0 / empty
+    s->clear();
     logMissingSetting(sectionName, confName);
-    ASSERT(false);
     return false;
 }
