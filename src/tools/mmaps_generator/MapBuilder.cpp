@@ -627,8 +627,9 @@ namespace MMAP
     /**************************************************************************/
     void MapBuilder::buildSingleTile(uint32_t mapID, uint32_t tileX, uint32_t tileY)
     {
-        dtNavMesh* navMesh = NULL;
-        buildNavMesh(mapID, navMesh);
+        // a map without terrain has no tile list, its bounds come from the models
+        std::set<uint32_t>* tiles = nullptr;
+        dtNavMesh* navMesh = prepareMapForBuild(mapID, tiles);
         if (!navMesh)
         {
             printf("Failed creating navmesh!\n");
