@@ -21,6 +21,7 @@ people are awsome:
 - DankoDj
 - dhmann
 - Evairfairy
+- flyingPhoenix
 - Infield (Iny)
 - JustZerooo
 - Lectro
