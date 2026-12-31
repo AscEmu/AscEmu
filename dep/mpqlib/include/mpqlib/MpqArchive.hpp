@@ -38,7 +38,9 @@ namespace mpqlib
         MPQ_FILE_COMPRESS = 0x00000200,    // one or more chained codecs, sector-prefixed
         MPQ_FILE_ENCRYPTED = 0x00010000,
         MPQ_FILE_FIX_KEY = 0x00020000,     // decryption key depends on the file's offset in the archive
+        MPQ_FILE_PATCH_FILE = 0x00100000,  // a difference to the file of the archives before, see MpqPatchFile.hpp
         MPQ_FILE_SINGLE_UNIT = 0x01000000, // file is stored as a single sector, not split into block-sized sectors
+        MPQ_FILE_DELETE_MARKER = 0x02000000, // the patch archive removes the file
         MPQ_FILE_SECTOR_CRC = 0x04000000,  // sector offset table carries one extra CRC entry
         MPQ_FILE_EXISTS = 0x80000000,
     };
@@ -50,6 +52,9 @@ namespace mpqlib
         uint32_t packedSize = 0;
         uint32_t unpackedSize = 0;
         uint32_t flags = 0;
+
+        bool isPatchFile() const { return (flags & MPQ_FILE_PATCH_FILE) != 0; }
+        bool isDeleteMarker() const { return (flags & MPQ_FILE_DELETE_MARKER) != 0; }
     };
 
     class MpqArchive
@@ -72,6 +77,7 @@ namespace mpqlib
 
         // Reads and fully decompresses a file into `out`. Returns false on any
         // I/O, decryption, or decompression failure (out is left unspecified).
+        // Of a patch file it returns the patch itself, not the patched file.
         bool readFile(const MpqFileInfo& info, std::vector<uint8_t>& out) const;
         bool readFile(std::string_view fileName, std::vector<uint8_t>& out) const;
 
@@ -98,6 +104,7 @@ namespace mpqlib
         };
 
         bool open();
+        bool resolvePatchInfo(MpqFileInfo& info) const;
         bool readSectorOffsetTable(const MpqFileInfo& info, std::vector<uint32_t>& offsets, uint32_t& fileKey) const;
         bool readMaybeCompressedTable(uint64_t tablePos, uint64_t cmpSize, void* out, size_t naturalSize, const char* keyName) const;
 
