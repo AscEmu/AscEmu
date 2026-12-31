@@ -25,26 +25,13 @@
 #include "DetourNavMesh.h"
 #include "IntermediateValues.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <execution>
 #include <limits.h>
 #include <numeric>
 
-
-#define MMAP_MAGIC 0x4d4d4150   // 'MMAP'
-#define MMAP_VERSION 5
-
-struct MmapTileHeader
-{
-    uint32_t mmapMagic;
-    uint32_t dtVersion;
-    uint32_t mmapVersion;
-    uint32_t size;
-    bool usesLiquids : 1;
-
-    MmapTileHeader() : mmapMagic(MMAP_MAGIC), dtVersion(DT_NAVMESH_VERSION),
-        mmapVersion(MMAP_VERSION), size(0), usesLiquids(true) {}
-};
 
 // Mirrors map_extractor's map_fileheader layout (System.cpp) closely enough
 // to read just the leading buildMagic field - the full struct isn't needed
@@ -128,6 +115,196 @@ namespace MMAP
         private:
             std::counting_semaphore<>& m_sem;
         };
+
+        // Up to this angle a slope is normal ground. A steeper one, up to the maximum walkable
+        // angle, stays in the mesh as steep ground: a creature uses it in combat and on its way
+        // home, but does not wander onto it (a tree trunk, a cliff).
+        constexpr float MAX_NORMAL_SLOPE_ANGLE = 55.0f;
+
+        void markSteepTriangles(const float* verts, const int* tris, int triCount, unsigned char* areas)
+        {
+            const float minNormalY = std::cos(MAX_NORMAL_SLOPE_ANGLE / 180.0f * RC_PI);
+
+            for (int i = 0; i < triCount; ++i)
+            {
+                const float* v0 = &verts[tris[i * 3] * 3];
+                const float* v1 = &verts[tris[i * 3 + 1] * 3];
+                const float* v2 = &verts[tris[i * 3 + 2] * 3];
+
+                float edge0[3];
+                float edge1[3];
+                float normal[3];
+                rcVsub(edge0, v1, v0);
+                rcVsub(edge1, v2, v0);
+                rcVcross(normal, edge0, edge1);
+                rcVnormalize(normal);
+
+                if (normal[1] <= minNormalY)
+                    areas[i] = NAV_AREA_GROUND_STEEP;
+            }
+        }
+
+        // The span that is reached from a span after some cells in one direction, -1 if there is none.
+        int getSpanInDirection(const rcCompactHeightfield& field, int x, int y, int span, int direction, int cells)
+        {
+            for (int i = 0; i < cells; ++i)
+            {
+                const int connection = rcGetCon(field.spans[span], direction);
+                if (connection == RC_NOT_CONNECTED)
+                    return -1;
+
+                x += rcGetDirOffsetX(direction);
+                y += rcGetDirOffsetY(direction);
+                span = static_cast<int>(field.cells[x + y * field.width].index) + connection;
+            }
+
+            return span;
+        }
+
+        // Turns every span of normal ground into steep ground for which isSteep is true. The result
+        // of one span does not depend on the order, the areas change after all spans are checked.
+        template<typename Check>
+        void convertToSteepGround(rcCompactHeightfield& field, const Check& isSteep)
+        {
+            std::vector<int> steepSpans;
+
+            for (int y = 0; y < field.height; ++y)
+            {
+                for (int x = 0; x < field.width; ++x)
+                {
+                    const rcCompactCell& cell = field.cells[x + y * field.width];
+                    const int end = static_cast<int>(cell.index + cell.count);
+                    for (int span = static_cast<int>(cell.index); span < end; ++span)
+                    {
+                        if (field.areas[span] == NAV_AREA_GROUND && isSteep(x, y, span))
+                            steepSpans.push_back(span);
+                    }
+                }
+            }
+
+            for (const int span : steepSpans)
+                field.areas[span] = NAV_AREA_GROUND_STEEP;
+        }
+
+        // Finds the steep ground the single triangles do not show (many small ones, ground that
+        // was merged with the foot of a trunk). The ground has to rise on one side and to fall on
+        // the other side of a span, so a stair or a curb is not steep.
+        void markSteepSpans(rcCompactHeightfield& field, int cells)
+        {
+            const float minRise = std::tan(MAX_NORMAL_SLOPE_ANGLE / 180.0f * RC_PI) * static_cast<float>(cells) * field.cs / field.ch;
+
+            convertToSteepGround(field, [&](int x, int y, int span)
+            {
+                const float height = field.spans[span].y;
+                float rise[2] = { 0.0f, 0.0f };
+
+                for (int axis = 0; axis < 2; ++axis)
+                {
+                    const int before = getSpanInDirection(field, x, y, span, axis, cells);
+                    const int after = getSpanInDirection(field, x, y, span, axis + 2, cells);
+                    if (before < 0 || after < 0)
+                        continue;
+
+                    const float toBefore = height - field.spans[before].y;
+                    const float toAfter = field.spans[after].y - height;
+                    if (toBefore * toAfter > 0.0f)
+                        rise[axis] = std::min(std::fabs(toBefore), std::fabs(toAfter));
+                }
+
+                return std::sqrt(rise[0] * rise[0] + rise[1] * rise[1]) >= minRise;
+            });
+        }
+
+        // Normal ground keeps the same distance to steep ground as to a wall. Without it the
+        // simplified edge of a polygon is pulled up the slope.
+        void growSteepGround(rcCompactHeightfield& field, int cells)
+        {
+            for (int i = 0; i < cells; ++i)
+            {
+                convertToSteepGround(field, [&](int x, int y, int span)
+                {
+                    for (int direction = 0; direction < 4; ++direction)
+                    {
+                        const int neighbour = getSpanInDirection(field, x, y, span, direction, 1);
+                        if (neighbour >= 0 && field.areas[neighbour] == NAV_AREA_GROUND_STEEP)
+                            return true;
+                    }
+
+                    return false;
+                });
+            }
+        }
+
+        // A patch that is smaller than the smallest region is left out of the mesh and leaves a
+        // hole, for example in the middle of a ramp. Such a patch of one kind of ground takes the
+        // kind of the ground around it. A patch at the edge of the field goes on in the next one.
+        // A patch that is higher than maxRise (in cells) stays what it is: the foot of a tree trunk
+        // is a small patch too, and the hole it leaves is right.
+        void mergeSmallPatches(rcCompactHeightfield& field, NavArea from, NavArea to, int minSpans, int maxRise)
+        {
+            std::vector<bool> visited(field.spanCount, false);
+
+            struct Position
+            {
+                int x;
+                int y;
+                int span;
+            };
+            std::vector<Position> patch;
+
+            for (int startY = 0; startY < field.height; ++startY)
+            {
+                for (int startX = 0; startX < field.width; ++startX)
+                {
+                    const rcCompactCell& cell = field.cells[startX + startY * field.width];
+                    const int end = static_cast<int>(cell.index + cell.count);
+                    for (int start = static_cast<int>(cell.index); start < end; ++start)
+                    {
+                        if (field.areas[start] != from || visited[start])
+                            continue;
+
+                        bool touchesOther = false;
+                        bool touchesEdge = false;
+                        int lowest = field.spans[start].y;
+                        int highest = lowest;
+                        visited[start] = true;
+                        patch.assign(1, { startX, startY, start });
+
+                        for (size_t i = 0; i < patch.size(); ++i)
+                        {
+                            const Position current = patch[i];
+                            if (current.x == 0 || current.y == 0 || current.x == field.width - 1 || current.y == field.height - 1)
+                                touchesEdge = true;
+
+                            lowest = std::min<int>(lowest, field.spans[current.span].y);
+                            highest = std::max<int>(highest, field.spans[current.span].y);
+
+                            for (int direction = 0; direction < 4; ++direction)
+                            {
+                                const int neighbour = getSpanInDirection(field, current.x, current.y, current.span, direction, 1);
+                                if (neighbour < 0)
+                                    continue;
+
+                                if (field.areas[neighbour] == to)
+                                    touchesOther = true;
+
+                                if (field.areas[neighbour] != from || visited[neighbour])
+                                    continue;
+
+                                visited[neighbour] = true;
+                                patch.push_back({ current.x + rcGetDirOffsetX(direction), current.y + rcGetDirOffsetY(direction), neighbour });
+                            }
+                        }
+
+                        if (!touchesOther || touchesEdge || static_cast<int>(patch.size()) >= minSpans || highest - lowest > maxRise)
+                            continue;
+
+                        for (const Position& position : patch)
+                            field.areas[position.span] = static_cast<unsigned char>(to);
+                    }
+                }
+            }
+        }
     }
 
     MapBuilder::MapBuilder(float maxWalkableAngle, bool skipLiquid,
@@ -796,7 +973,8 @@ namespace MMAP
 
             // mark all walkable tiles, both liquids and solids
             unsigned char* triFlags = new unsigned char[tTriCount];
-            memset(triFlags, NAV_GROUND, tTriCount*sizeof(unsigned char));
+            memset(triFlags, NAV_AREA_GROUND, tTriCount*sizeof(unsigned char));
+            markSteepTriangles(tVerts, tTris, tTriCount, triFlags);
             rcClearUnwalkableTriangles(m_rcContext, tileCfg.walkableSlopeAngle, tVerts, tVertCount, tTris, tTriCount, triFlags);
             rcRasterizeTriangles(m_rcContext, tVerts, tVertCount, tTris, triFlags, tTriCount, *tile.solid, config.walkableClimb);
             delete[] triFlags;
@@ -821,6 +999,12 @@ namespace MMAP
                 printf("%s Failed eroding area!\n", tileString);
                 return;
             }
+
+            // after the erosion, so the patches have the size the regions are built from
+            markSteepSpans(*tile.chf, config.walkableRadius);
+            growSteepGround(*tile.chf, config.walkableRadius);
+            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND_STEEP, NAV_AREA_GROUND, tileCfg.minRegionArea, tileCfg.walkableClimb);
+            mergeSmallPatches(*tile.chf, NAV_AREA_GROUND, NAV_AREA_GROUND_STEEP, tileCfg.minRegionArea, tileCfg.walkableClimb);
 
             if (!rcBuildDistanceField(m_rcContext, *tile.chf))
             {
@@ -912,11 +1096,14 @@ namespace MMAP
         delete[] dmmerge;
         delete[] tiles;
 
-        // set polygons as walkable
+        // set polygons as walkable, the flag of a polygon follows from its area (see NavTerrainFlag)
         // TODO: special flags for DYNAMIC polygons, ie surfaces that can be turned on and off
         for (int i = 0; i < iv.polyMesh->npolys; ++i)
-            if (iv.polyMesh->areas[i] & RC_WALKABLE_AREA)
-                iv.polyMesh->flags[i] = iv.polyMesh->areas[i];
+        {
+            const uint8_t area = iv.polyMesh->areas[i] & NAV_AREA_ALL_MASK;
+            if (area >= NAV_AREA_MIN_VALUE && area <= NAV_AREA_MAX_VALUE)
+                iv.polyMesh->flags[i] = static_cast<unsigned short>(1 << (NAV_AREA_MAX_VALUE - area));
+        }
 
         // setup mesh parameters
         dtNavMeshCreateParams params;

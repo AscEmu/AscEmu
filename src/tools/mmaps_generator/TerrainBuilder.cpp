@@ -408,13 +408,13 @@ namespace MMAP
                         case MAP_LIQUID_TYPE_WATER:
                         case MAP_LIQUID_TYPE_OCEAN:
                             // merge different types of water
-                            liquidType = NAV_WATER;
+                            liquidType = NAV_AREA_WATER;
                             break;
                         case MAP_LIQUID_TYPE_MAGMA:
-                            liquidType = NAV_MAGMA;
+                            liquidType = NAV_AREA_MAGMA_SLIME;
                             break;
                         case MAP_LIQUID_TYPE_SLIME:
-                            liquidType = NAV_SLIME;
+                            liquidType = NAV_AREA_MAGMA_SLIME;
                             break;
                         case MAP_LIQUID_TYPE_DARK_WATER:
                             // players should not be here, so logically neither should creatures
@@ -709,20 +709,20 @@ namespace MMAP
                         vertsY = tilesY + 1;
                         uint8_t* flags = liquid->GetFlagsStorage();
                         float* data = liquid->GetHeightStorage();
-                        uint8_t type = NAV_EMPTY;
+                        uint8_t type = NAV_AREA_EMPTY;
 
-                        // convert liquid type to NavTerrain
+                        // convert liquid type to NavArea
                         switch (liquid->GetType() & 3)
                         {
                         case 0:
                         case 1:
-                            type = NAV_WATER;
+                            type = NAV_AREA_WATER;
                             break;
                         case 2:
-                            type = NAV_MAGMA;
+                            type = NAV_AREA_MAGMA_SLIME;
                             break;
                         case 3:
-                            type = NAV_SLIME;
+                            type = NAV_AREA_MAGMA_SLIME;
                             break;
                         }
 
