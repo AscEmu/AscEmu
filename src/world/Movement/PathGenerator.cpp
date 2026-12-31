@@ -15,6 +15,12 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Objects/Units/Players/Player.hpp"
 #include "Server/World.h"
 
+namespace
+{
+    // one yard of steep ground counts as much as ten yards of normal ground
+    constexpr float STEEP_GROUND_COST = 10.0f;
+}
+
 //////////////////////////////////////////////////////////////////////////////////////////
 // PathGenerator
 PathGenerator::PathGenerator(Object* owner) :
@@ -657,12 +663,21 @@ void PathGenerator::createFilter()
 
     _filter.setIncludeFlags(includeFlags);
     _filter.setExcludeFlags(excludeFlags);
+    _filter.setAreaCost(NAV_AREA_GROUND_STEEP, STEEP_GROUND_COST);
 
     updateFilter();
 }
 
 void PathGenerator::updateFilter()
 {
+    // A planned route (patrol, pet, player bot) may cross steep ground when the way around is much
+    // longer. The straight line to a random point stops in front of it, so nothing wanders up a tree.
+    // Set both ways: the constructor fills the filter before setUseRaycast is called.
+    if (!_useRaycast && (_filter.getIncludeFlags() & NAV_GROUND))
+        _filter.setIncludeFlags(_filter.getIncludeFlags() | NAV_GROUND_STEEP);
+    else
+        _filter.setIncludeFlags(_filter.getIncludeFlags() & ~NAV_GROUND_STEEP);
+
     // allow creatures to cheat and use different movement types if they are moved
     // forcefully into terrain they can't normally move in
     if (Unit const* _sourceUnit = _source->ToUnit())
