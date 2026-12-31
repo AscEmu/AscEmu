@@ -23,9 +23,20 @@
 #include "DetourNavMesh.h"
 
 const uint32_t MMAP_MAGIC = 0x4d4d4150; // 'MMAP'
-#define MMAP_VERSION 5
+// Raise it with every change of the generator that makes the existing files wrong or worse.
+// The server does not use files of another version and the generator builds them again.
+#define MMAP_VERSION 6
 
 #define NO_WMO_HEIGHT -200000
+
+// at the start of each .mmap file, the dtNavMeshParams follow
+struct MmapMapHeader
+{
+    uint32_t mmapMagic = MMAP_MAGIC;
+    uint32_t mmapVersion = MMAP_VERSION;
+
+    bool isCurrent() const { return mmapMagic == MMAP_MAGIC && mmapVersion == MMAP_VERSION; }
+};
 
 struct MmapTileHeader
 {
