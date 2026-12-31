@@ -13,11 +13,13 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Logging/Logger.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <system_error>
 
 namespace WDB
 {
@@ -114,6 +116,25 @@ namespace WDB
 
     typedef std::list<std::string> StoreProblemList;
 
+    // The clients do not agree on the capital letters of a table name (LFGDungeons and LfgDungeons), which matters
+    // on a file system that tells them apart. Returns the path as it was asked for when there is no such file.
+    [[nodiscard]] inline std::filesystem::path findTableFile(std::filesystem::path const& directory, std::string_view name)
+    {
+        auto const requested = directory / name;
+        std::error_code error;
+        if (std::filesystem::exists(requested, error))
+            return requested;
+
+        auto const sameLetter = [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); };
+        for (auto const& file : std::filesystem::directory_iterator(directory, error))
+        {
+            if (std::ranges::equal(file.path().filename().string(), name, sameLetter))
+                return file.path();
+        }
+
+        return requested;
+    }
+
     template <class T>
     void loadWDBFile(uint32_t& /*available_dbc_locales*/, StoreProblemList& _errors, WDB::WDBContainer<T>& _storage, std::string const& _dbcPath,
                      std::string const& _dbcFilename, std::string const* /*_customFormat*/ = nullptr, std::string const* /*custom_index_name*/ = nullptr)
@@ -156,14 +177,14 @@ namespace WDB
             return;
         }
 
-        std::string dbc_file_path = _dbcPath + _dbcFilename;
+        std::string dbc_file_path = findTableFile(_dbcPath, _dbcFilename).string();
 
         // find first available locale
         for (auto locales : fullLocaleNameList)
         {
             if (std::filesystem::is_directory(_dbcPath + locales.name + "/"))
             {
-                dbc_file_path = _dbcPath + locales.name + "/" + _dbcFilename;
+                dbc_file_path = findTableFile(_dbcPath + locales.name, _dbcFilename).string();
                 break;
             }
         }
@@ -222,7 +243,7 @@ namespace WDB
 
         namespace DbcFs = std::filesystem;
         DbcFs::path baseDbcDir(dbcPath);
-        DbcFs::path dbcFilePath = baseDbcDir / filenameView;
+        DbcFs::path dbcFilePath = findTableFile(baseDbcDir, filenameView);
 
         if (!DbcFs::exists(dbcFilePath))
         {
@@ -231,7 +252,7 @@ namespace WDB
                 DbcFs::path localeDir = baseDbcDir / locale.name;
                 if (DbcFs::is_directory(localeDir))
                 {
-                    DbcFs::path fileLocale = localeDir / filenameView;
+                    DbcFs::path fileLocale = findTableFile(localeDir, filenameView);
                     if (DbcFs::exists(fileLocale))
                     {
                         dbcFilePath = fileLocale;
