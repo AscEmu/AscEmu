@@ -297,6 +297,11 @@ void Unit::Update(unsigned long time_passed)
             m_lastAiInterfaceUpdateTime = msTime;
     }
 
+    // an aura, a spell or the AI above can take the unit out of the world;
+    // it has no map then, and movement needs one
+    if (!IsInWorld())
+        return;
+
     updateSplineMovement(time_passed);
     getMovementManager()->update(time_passed);
 }
@@ -342,6 +347,7 @@ void Unit::onPreDetachFromWorld()
     }
 
     m_summonInterface->removeAllSummons();
+    m_summonInterface->releaseLooseSummons();
 
     if (m_dynamicObject != nullptr)
         m_dynamicObject->remove();
@@ -1988,12 +1994,20 @@ bool Unit::canReachWithAttack(Unit* unitTarget)
 
     const float delta_x = unitTarget->GetPositionX() - GetPositionX();
     const float delta_y = unitTarget->GetPositionY() - GetPositionY();
-    const float distance = std::sqrt(delta_x * delta_x + delta_y * delta_y);
+    float distance = std::sqrt(delta_x * delta_x + delta_y * delta_y);
 
     float attackreach = targetradius + selfreach + selfradius;
 
     if (isPlayer())
     {
+        // A player swings as far as every other unit: both combat reaches and 4/3 yards, at
+        // least 5 yards, measured in all three directions. Five yards with both model sizes
+        // on top, on the ground plane only, let a player hit from about 8 yards and from
+        // any height above the target.
+        const float delta_z = unitTarget->GetPositionZ() - GetPositionZ();
+        distance = std::sqrt(delta_x * delta_x + delta_y * delta_y + delta_z * delta_z);
+        attackreach = getMeleeRange(unitTarget);
+
         if (unitTarget->isPlayer() && dynamic_cast<Player*>(unitTarget)->isMoving())
         {
             uint32_t latency = dynamic_cast<Player*>(unitTarget)->getSession() ? dynamic_cast<Player*>(unitTarget)->getSession()->GetLatency() : 0;

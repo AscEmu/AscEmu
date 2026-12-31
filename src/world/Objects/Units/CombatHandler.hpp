@@ -51,7 +51,8 @@ private:
 
     struct EnterCombatInfo
     {
-        Unit* enteringCombatWith = nullptr;
+        // The guid, not the unit: it is used one combat batch later and the unit can be gone by then
+        uint64_t enteringCombatWithGuid = 0;
         bool isFriendly = false;
         bool initiatingCombat = false;
     };

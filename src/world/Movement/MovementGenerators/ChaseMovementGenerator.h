@@ -35,6 +35,7 @@ public:
 
 private:
     static constexpr uint32_t RANGE_CHECK_INTERVAL = 100; // time (ms) until we attempt to recalculate
+    static constexpr uint32_t REPATH_INTERVAL = 200;      // shortest time (ms) between two paths while the owner runs
 
     Optional<ChaseRange> const _range;
     Optional<ChaseAngle> const _angle;
@@ -42,6 +43,7 @@ private:
     std::unique_ptr<PathGenerator> _path;
     Optional<LocationVector> _lastTargetPosition;
     std::unique_ptr<Util::SmallTimeTracker> _rangeCheckTimer;
+    uint32_t _repathWait = 0;
     bool _movingTowards = true;
     bool _mutualChase = true;
 };

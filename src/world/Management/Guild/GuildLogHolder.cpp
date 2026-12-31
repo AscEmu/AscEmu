@@ -37,7 +37,11 @@ void GuildLogHolder::loadEvent(std::unique_ptr<GuildLogEntry> entry)
 
 void GuildLogHolder::addEvent(std::unique_ptr<GuildLogEntry> entry)
 {
-    if (mMaxRecords > 0 && mLog.size() >= mMaxRecords)
+    // no log is kept (EventLogCount etc. are 0 by default)
+    if (mMaxRecords == 0)
+        return;
+
+    if (mLog.size() >= mMaxRecords)
     {
         mLog.pop_front();
     }
@@ -69,7 +73,7 @@ void GuildLogHolder::writeLogHolderPacket(WorldPacket& data) const
 
 uint32_t GuildLogHolder::getNextGUID()
 {
-    if (mNextGUID == uint32_t(UNK_EVENT_LOG_GUID))
+    if (mMaxRecords == 0 || mNextGUID == uint32_t(UNK_EVENT_LOG_GUID))
     {
         mNextGUID = 0;
     }

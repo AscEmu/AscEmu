@@ -30,6 +30,10 @@
 #include "Management/ItemInterface.h"
 #include "Management/ObjectMgr.hpp"
 #include "Management/QuestMgr.h"
+#include "Map/Management/MapMgr.hpp"
+#include "Map/Maps/BaseMap.hpp"
+#include "Map/Maps/InstanceMgr.hpp"
+#include "Map/Maps/WorldMap.hpp"
 #include "Objects/Units/Players/Player.hpp"
 #include "Server/DatabaseDefinition.hpp"
 #include "Server/World.h"
@@ -151,6 +155,9 @@ void LfgMgr::LoadRewards()
 
 void LfgMgr::Update(uint32_t diff)
 {
+    // the handlers of the players run on the threads of their maps, this runs on the world thread
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
+
     if (!m_update)
     {
         return;
@@ -408,6 +415,8 @@ bool LfgMgr::RemoveFromQueue(uint64_t guid)
 
 void LfgMgr::InitializeLockedDungeons(Player* player)
 {
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
+
     uint64_t guid = player->getGuid();
     uint8_t level = static_cast<uint8_t>(player->getLevel());
     uint8_t expansion = static_cast<uint8_t>(player->getSession()->GetFlags());
@@ -454,6 +463,8 @@ void LfgMgr::Join(Player* player, uint8_t roles, const LfgDungeonSet& selectedDu
 {
     if (!player || !player->getSession() || selectedDungeons.empty())
         return;
+
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
 
     auto group = player->getGroup();
     uint64_t guid = player->getGuid();
@@ -626,13 +637,14 @@ void LfgMgr::Join(Player* player, uint8_t roles, const LfgDungeonSet& selectedDu
     if (group)        // Begin rolecheck
     {
         // Create new rolecheck
-        auto roleCheck = std::make_unique<LfgRoleCheck>();
-        roleCheck->cancelTime = time_t(time(nullptr)) + LFG_TIME_ROLECHECK;
-        roleCheck->state = LFG_ROLECHECK_INITIALITING;
-        roleCheck->leader = guid;
-        roleCheck->dungeons = dungeons;
-        roleCheck->rDungeonId = rDungeonId;
-        m_RoleChecks.try_emplace(gguid, std::move(roleCheck));
+        auto newRoleCheck = std::make_unique<LfgRoleCheck>();
+        newRoleCheck->cancelTime = time_t(time(nullptr)) + LFG_TIME_ROLECHECK;
+        newRoleCheck->state = LFG_ROLECHECK_INITIALITING;
+        newRoleCheck->leader = guid;
+        newRoleCheck->dungeons = dungeons;
+        newRoleCheck->rDungeonId = rDungeonId;
+        // the map owns the role check from here on, the members are entered into the stored one
+        LfgRoleCheck* roleCheck = m_RoleChecks.try_emplace(gguid, std::move(newRoleCheck)).first->second.get();
 
         if (rDungeonId)
         {
@@ -708,6 +720,8 @@ void LfgMgr::Leave(Player* player, Group* _group /* = nullptr*/)
 {
     if (!player && !_group)
         return;
+
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
 
     uint64_t guid = _group ? _group->GetID() : player->getGuid();
     LfgState state = GetState(guid);
@@ -1093,6 +1107,8 @@ void LfgMgr::UpdateRoleCheck(uint64_t gguid, uint64_t guid /* = 0 */, uint8_t ro
     if (!gguid)
         return;
 
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
+
     LfgRolesMap check_roles;
     LfgRoleCheckMap::iterator itRoleCheck = m_RoleChecks.find(gguid);
     if (itRoleCheck == m_RoleChecks.end())
@@ -1326,6 +1342,8 @@ bool LfgMgr::CheckGroupRoles(LfgRolesMap& groles, bool removeLeaderFlag /*= true
 
 void LfgMgr::UpdateProposal(uint32_t proposalId, uint64_t guid, bool accept)
 {
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
+
     // Check if the proposal exists
     LfgProposalMap::iterator itProposal = m_Proposals.find(proposalId);
     if (itProposal == m_Proposals.end())
@@ -1625,6 +1643,9 @@ void LfgMgr::InitBoot(Group* grp, uint64_t kicker, uint64_t victim, std::string 
 {
     if (!grp)
         return;
+
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
+
     uint64_t gguid = grp->GetID();
     SetState(gguid, LFG_STATE_BOOT);
 
@@ -1675,6 +1696,8 @@ void LfgMgr::UpdateBoot(Player* player, bool accept)
     auto grp = player->getGroup();
     if (!grp)
         return;
+
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
 
     uint32_t bootId = grp->GetID();
     uint64_t guid = player->getGuid();
@@ -1815,10 +1838,55 @@ void LfgMgr::TeleportPlayer(Player* player, bool out, bool fromOpcode /*= false*
 
             if (error == LFG_TELEPORTERROR_OK)
             {
-                player->setBGEntryPoint(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId(), player->GetInstanceID());
-                player->dismount();
-                if (!player->safeTeleport(mapid, 0, location))
-                    error = LFG_TELEPORTERROR_INVALID_LOCATION;
+                // The members go in one after the other, each from its own map. A run exists
+                // for the group only when the first of them has arrived, so every member would
+                // open a run of its own: the run is made and bound to the group before the first
+                // one leaves.
+                {
+                    std::lock_guard<std::recursive_mutex> guard(m_lock);
+                    if (grp->getBoundInstance(sMapStore.lookupEntry(mapid)) == nullptr)
+                    {
+                        if (WorldMap* run = sMapMgr.createMap(mapid, player, 0))
+                        {
+                            if (run->getBaseMap()->isInstanceMap())
+                            {
+                                InstanceSaved* save = sInstanceMgr.getInstanceSave(run->getInstanceId());
+                                if (save == nullptr)
+                                    save = sInstanceMgr.addInstanceSave(mapid, run->getInstanceId(), run->getDifficulty(), 0, true);
+
+                                if (save != nullptr)
+                                    grp->bindToInstance(save, false);
+                            }
+                        }
+                    }
+                }
+
+                // This runs on the thread of whoever accepted last, or on the world thread. A
+                // change of map belongs to the thread of the map the player is on, between two
+                // of its updates.
+                WorldMap* current = player->IsInWorld() ? player->getWorldMap() : nullptr;
+                if (current != nullptr)
+                {
+                    const WoWGuid playerGuid = player->GetNewGUID();
+                    current->queueMapTask([current, playerGuid, mapid, location]()
+                    {
+                        Player* queued = current->getPlayer(playerGuid);
+                        if (queued == nullptr)
+                            return;
+
+                        queued->setBGEntryPoint(queued->GetPositionX(), queued->GetPositionY(), queued->GetPositionZ(), queued->GetOrientation(), queued->GetMapId(), queued->GetInstanceID());
+                        queued->dismount();
+                        if (!queued->safeTeleport(mapid, 0, location))
+                            queued->getSession()->sendLfgTeleportError(uint8_t(LFG_TELEPORTERROR_INVALID_LOCATION));
+                    });
+                }
+                else
+                {
+                    player->setBGEntryPoint(player->GetPositionX(), player->GetPositionY(), player->GetPositionZ(), player->GetOrientation(), player->GetMapId(), player->GetInstanceID());
+                    player->dismount();
+                    if (!player->safeTeleport(mapid, 0, location))
+                        error = LFG_TELEPORTERROR_INVALID_LOCATION;
+                }
             }
         }
     }
@@ -2126,7 +2194,11 @@ std::string LfgMgr::ConcatenateGuids(LfgGuidList check)
 LfgState LfgMgr::GetState(uint64_t guid)
 {
     sLogger.debug("{}", guid);
-    if (HIGHGUID_TYPE_GROUP == guid)
+    WoWGuid wowGuid;
+    wowGuid.init(guid);
+
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
+    if (wowGuid.isGroup())
         return m_Groups[guid].GetState();
     else
         return m_Players[guid].GetState();
@@ -2135,29 +2207,34 @@ LfgState LfgMgr::GetState(uint64_t guid)
 uint32_t LfgMgr::GetDungeon(uint64_t guid, bool asId /*= true*/)
 {
     sLogger.debug("{} asId: {}", guid, asId);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Groups[guid].GetDungeon(asId);
 }
 
 uint8_t LfgMgr::GetRoles(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Players[guid].GetRoles();
 }
 
-const std::string& LfgMgr::GetComment(uint64_t guid)
+std::string LfgMgr::GetComment(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Players[guid].GetComment();
 }
 
 time_t LfgMgr::getQueueJoinTime(uint64_t guid) const
 {
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     const auto itQueue = m_QueueInfoMap.find(guid);
     return itQueue != m_QueueInfoMap.end() ? itQueue->second->joinTime : 0;
 }
 
 bool LfgMgr::IsTeleported(uint64_t pguid)
 {
+    std::lock_guard<std::recursive_mutex> guard(m_lock);
     if (std::find(m_teleport.begin(), m_teleport.end(), pguid) != m_teleport.end())
     {
         m_teleport.remove(pguid);
@@ -2166,44 +2243,51 @@ bool LfgMgr::IsTeleported(uint64_t pguid)
     return false;
 }
 
-const LfgDungeonSet& LfgMgr::GetSelectedDungeons(uint64_t guid)
+LfgDungeonSet LfgMgr::GetSelectedDungeons(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Players[guid].GetSelectedDungeons();
 }
 
 uint8_t LfgMgr::GetPartyMembersAtJoin(uint64_t guid)
 {
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Players[guid].GetPartyMembersAtJoin();
 }
 
-const LfgLockMap& LfgMgr::GetLockedDungeons(uint64_t guid)
+LfgLockMap LfgMgr::GetLockedDungeons(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Players[guid].GetLockedDungeons();
 }
 
 uint8_t LfgMgr::GetKicksLeft(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Groups[guid].GetKicksLeft();
 }
 
 uint8_t LfgMgr::GetVotesNeeded(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     return m_Groups[guid].GetVotesNeeded();
 }
 
 void LfgMgr::RestoreState(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Groups[guid].RestoreState();
 }
 
 void LfgMgr::ClearState(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].ClearState();
 }
 
@@ -2214,6 +2298,7 @@ void LfgMgr::SetState(uint64_t guid, LfgState state)
     WoWGuid wowGuid;
     wowGuid.init(guid);
 
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     if (wowGuid.isGroup())
         m_Groups[guid].SetState(state);
     else
@@ -2224,47 +2309,55 @@ void LfgMgr::SetState(uint64_t guid, LfgState state)
 void LfgMgr::SetDungeon(uint64_t guid, uint32_t dungeon)
 {
     sLogger.debug("{} dungeon {}", guid, dungeon);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Groups[guid].SetDungeon(dungeon);
 }
 
 void LfgMgr::SetRoles(uint64_t guid, uint8_t roles)
 {
     sLogger.debug("{} roles: {}", guid, roles);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].SetRoles(roles);
 }
 
 void LfgMgr::SetComment(uint64_t guid, const std::string& comment)
 {
     sLogger.debug("{} comment: {}", guid, comment);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].SetComment(comment);
 }
 
 void LfgMgr::SetSelectedDungeons(uint64_t guid, const LfgDungeonSet& dungeons)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].SetSelectedDungeons(dungeons);
 }
 
 void LfgMgr::SetPartyMembersAtJoin(uint64_t guid, uint8_t members)
 {
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].SetPartyMembersAtJoin(members);
 }
 
 void LfgMgr::SetLockedDungeons(uint64_t guid, const LfgLockMap& lock)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Players[guid].SetLockedDungeons(lock);
 }
 
 void LfgMgr::DecreaseKicksLeft(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     m_Groups[guid].DecreaseKicksLeft();
 }
 
 void LfgMgr::RemovePlayerData(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     LfgPlayerDataMap::iterator it = m_Players.find(guid);
     if (it != m_Players.end())
         m_Players.erase(it);
@@ -2273,6 +2366,7 @@ void LfgMgr::RemovePlayerData(uint64_t guid)
 void LfgMgr::RemoveGroupData(uint64_t guid)
 {
     sLogger.debug("{}", guid);
+    std::lock_guard<std::mutex> dataGuard(m_dataLock);
     LfgGroupDataMap::iterator it = m_Groups.find(guid);
     if (it != m_Groups.end())
         m_Groups.erase(it);

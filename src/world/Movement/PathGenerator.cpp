@@ -174,7 +174,8 @@ void PathGenerator::buildPolyPath(G3D::Vector3 const& startPos, G3D::Vector3 con
         waterPath = _source->ToPlayer()->canSwim();
     }
 
-    if (startPoly == INVALID_POLYREF || endPoly == INVALID_POLYREF || (waterPath && _source->ToUnit()->isInWater()) || (path && _source->ToUnit()->IsFlying()))
+    const bool hasNoPoly = startPoly == INVALID_POLYREF || endPoly == INVALID_POLYREF;
+    if (hasNoPoly || (waterPath && _source->ToUnit()->isInWater()) || (path && _source->ToUnit()->IsFlying()))
     {
         buildShortcut();
 
@@ -200,8 +201,10 @@ void PathGenerator::buildPolyPath(G3D::Vector3 const& startPos, G3D::Vector3 con
             return;
         }
 
-        // raycast doesn't need endPoly to be valid
-        if (!_useRaycast)
+        // A swimmer that stands in water and has to go onto land is here with both polygons:
+        // it walks the mesh like every other creature. Without a polygon there is no way,
+        // only the raycast doesn't need endPoly to be valid.
+        if (hasNoPoly && !_useRaycast)
         {
             _type = PATHFIND_NOPATH;
             return;

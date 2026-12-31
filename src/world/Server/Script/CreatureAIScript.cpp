@@ -559,6 +559,14 @@ WaypointPath* CreatureAIScript::getCustomPath(uint32_t pathId)
 void CreatureAIScript::setWaypointToMove(uint32_t pathId, uint32_t pWaypointId)
 {
     auto _path = getCustomPath(pathId);
+
+    // a script that asks for a path or a node it never added must not read behind the list
+    if (_path == nullptr || pWaypointId >= _path->nodes.size())
+    {
+        sLogger.failure("CreatureAIScript::setWaypointToMove : creature {} has no node {} in path {}", getCreature()->getEntry(), pWaypointId, pathId);
+        return;
+    }
+
     WaypointNode const &waypoint = _path->nodes[pWaypointId];
 
     MovementMgr::MoveSplineInit init(getCreature());
@@ -1833,7 +1841,7 @@ bool CreatureAIScript::isValidUnitTarget(Object* pObject, TargetFilter pFilter, 
             return false;
 
         // targets not in melee range if requested
-        if ((pFilter & TargetFilter_InMeleeRange) && !getCreature()->isWithinCombatRange(UnitTarget, getCreature()->getMeleeRange(UnitTarget)))
+        if ((pFilter & TargetFilter_InMeleeRange) && !getCreature()->isWithinMeleeRange(UnitTarget))
             return false;
 
         // targets not in strict range if requested

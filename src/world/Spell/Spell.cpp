@@ -5874,6 +5874,9 @@ void Spell::_updateTargetPointers(const uint64_t targetGuid)
                 case HighGuid::Corpse:
                     m_corpseTarget = m_caster->getWorldMap() ? m_caster->getWorldMap()->getRegistry().getCorpse(wowGuid) : nullptr;
                     break;
+                case HighGuid::DynamicObject:
+                    // an area spell names its own area as target, there is no object to hit
+                    break;
                 default:
                     sLogger.failure("Spell::_updateTargetPointers : Invalid object type {} for spell target (low guid {}) in spell {}", wowGuid.getHighType(),wowGuid.getCounter(), getSpellInfo()->getId());
                     break;

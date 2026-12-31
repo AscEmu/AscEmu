@@ -264,6 +264,11 @@ void ObjectFactory::detachFromWorld(Object* obj, bool keepRegistry /*= false*/, 
         m_worldMap.purgePendingVisibilityForGuid(guid);
     }
 
+    /// A creature leaves its formation on every way out of the world and joins it
+    /// again when it is attached: the formation must not keep a pointer to it.
+    if (Creature* creature = obj->ToCreature())
+        creature->leaveFormation();
+
     /// Call Events for Object after Detaching from Visibility
     if (!soft)
         obj->onDetachFromWorld();

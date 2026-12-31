@@ -375,6 +375,7 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetBool("Server", "UseAccountData", &server.useAccountData);
     Config.MainConfig.tryGetBool("Server", "AllowPlayerCommands", &server.requireGmForCommands);
     Config.MainConfig.tryGetBool("Server", "SaveExtendedCharData", &server.saveExtendedCharData);
+    Config.MainConfig.tryGetBool("Server", "DeclinedNames", &server.useDeclinedNames);
     Config.MainConfig.tryGetString("Server", "DataDir", &server.dataDir);
     // the client version is part of the realm section, one world server always serves one expansion
     Config.MainConfig.tryGetInt("Realm1", "ClientVersion", &server.clientVersion);
@@ -484,6 +485,9 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     Config.MainConfig.tryGetFloat("Rates", "KillReputation", &mFloatRates[RATE_KILLREPUTATION]);
     Config.MainConfig.tryGetFloat("Rates", "SkillChance", &mFloatRates[RATE_SKILLCHANCE]);
     Config.MainConfig.tryGetFloat("Rates", "SkillRate", &mFloatRates[RATE_SKILLRATE]);
+
+    // a world.conf from before this setting has no value for it: the range of the game
+    mFloatRates[RATE_CREATURE_AGGRO] = std::clamp(Config.MainConfig.getFloatDefault("Rates", "CreatureAggro", 1.0f), 0.0f, 3.0f);
 
     Config.MainConfig.tryGetFloat("Rates", "Honor", &mFloatRates[RATE_HONOR]);
     Config.MainConfig.tryGetInt("Rates", "PvPTimer", &mIntRates[INTRATE_PVPTIMER]);

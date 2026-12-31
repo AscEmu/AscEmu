@@ -41,6 +41,7 @@ enum WorldConfigRates : uint8_t
     RATE_ARENAPOINTMULTIPLIER3X,
     RATE_ARENAPOINTMULTIPLIER5X,
     RATE_VEHICLES_POWER_REGEN,
+    RATE_CREATURE_AGGRO,
     MAX_RATES
 };
 
@@ -151,6 +152,7 @@ public:
         bool useAccountData;
         bool requireGmForCommands;
         bool saveExtendedCharData;
+        bool useDeclinedNames = false;
         std::string dataDir;
         uint32_t clientVersion; // Realm1.ClientVersion, expansion id (1 = Vanilla ... 12 = Midnight, 100 = Forever)
     } server;

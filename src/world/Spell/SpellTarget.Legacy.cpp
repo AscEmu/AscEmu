@@ -357,6 +357,10 @@ void Spell::AddAOETargets(uint32_t i, uint32_t targetType, float r, uint32_t max
         if (maxtargets != 0 && t->size() >= maxtargets)
             break;
 
+        // The spell names the creature types it works on, also when it picks its targets by area
+        if (itr->isCreature() && !canAttackCreatureType(static_cast<Creature*>(itr)))
+            continue;
+
         float dist = itr->CalcDistance(source);
         if (dist <= r)
             AddTarget(i, targetType, itr);

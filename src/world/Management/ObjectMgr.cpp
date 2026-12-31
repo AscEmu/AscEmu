@@ -1029,6 +1029,12 @@ void ObjectMgr::loadGroupInstances()
     {
         Field* fields = result->fetch();
         auto* group = sObjectMgr.getGroupById(fields[0].asUint32());
+        if (group == nullptr)
+        {
+            // the group was disbanded or never saved, its row stayed behind
+            sLogger.failure("Entry in group_instance table for group {} that does not exist", fields[0].asUint32());
+            continue;
+        }
 
         WDB::Structures::MapEntry const* mapEntry = sMapStore.lookupEntry(fields[1].asUint16());
         if (!mapEntry || !mapEntry->isInstanceMap())

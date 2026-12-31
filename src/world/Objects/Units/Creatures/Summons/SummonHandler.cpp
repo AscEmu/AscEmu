@@ -4,6 +4,9 @@ This file is released under the MIT license. See README-MIT for more information
 */
 
 #include "SummonHandler.hpp"
+
+#include <algorithm>
+
 #include "Logging/Logger.hpp"
 #include "Objects/Units/Creatures/AIInterface.h"
 #include "Objects/Units/Creatures/Pet.h"
@@ -17,6 +20,7 @@ SummonHandler::SummonHandler(Unit* owner) : m_owner(owner)
 SummonHandler::~SummonHandler()
 {
     removeAllSummons();
+    releaseLooseSummons();
 }
 
 // Needed to avoid implicit operator generation in header without knowing object size
@@ -165,6 +169,29 @@ void SummonHandler::removeSummonFromHandler(Summon* summon)
     }
 
     std::erase(m_summons, summon);
+}
+
+void SummonHandler::addLooseSummon(Summon* summon)
+{
+    if (summon == nullptr || summon->getUnitOwner() != m_owner)
+        return;
+
+    if (std::find(m_looseSummons.cbegin(), m_looseSummons.cend(), summon) == m_looseSummons.cend())
+        m_looseSummons.push_back(summon);
+}
+
+void SummonHandler::removeLooseSummon(Summon* summon)
+{
+    std::erase(m_looseSummons, summon);
+}
+
+void SummonHandler::releaseLooseSummons()
+{
+    // onOwnerGone does not come back to this list
+    for (Summon* summon : m_looseSummons)
+        summon->onOwnerGone();
+
+    m_looseSummons.clear();
 }
 
 Pet* SummonHandler::getPet() const

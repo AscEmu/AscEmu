@@ -876,7 +876,13 @@ uint32_t Item::repairItemCost()
         return 0;
     }
 
-    uint32_t dmodifier = durability_costs->modifier[m_itemProperties->Class == ITEM_CLASS_WEAPON ? m_itemProperties->SubClass : m_itemProperties->SubClass + 21];
+    // The index is the weapon subclass, or the armor subclass after the 21 weapon ones; a subclass past the table's end (relics and the
+    // like) has no repair cost - reading it read past the entry (ASAN heap-buffer-overflow in handleRepairItemOpcode).
+    const size_t modifierIndex = m_itemProperties->Class == ITEM_CLASS_WEAPON ? m_itemProperties->SubClass : m_itemProperties->SubClass + 21;
+    if (modifierIndex >= durability_costs->modifier.size())
+        return 0;
+
+    uint32_t dmodifier = durability_costs->modifier[modifierIndex];
     uint32_t cost = Util::long2int32((getMaxDurability() - getDurability()) * dmodifier * static_cast<double>(durability_quality->qualityModifier));
     return cost;
 }

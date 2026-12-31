@@ -38,7 +38,8 @@ void TileMap::load(char* filename)
 
     if (f == NULL)
     {
-        sLogger.failure("{} does not exist", filename);
+        // a tile without terrain has no file: the inside of a dungeon, the sea around a continent
+        sLogger.debug("{} does not exist", filename);
         return;
     }
 
@@ -632,6 +633,10 @@ TerrainTile* TerrainHolder::getTile(float x, float y)
 
 TerrainTile* TerrainHolder::getTile(int32_t tx, int32_t ty)
 {
+    // a position outside the map has no tile
+    if (tx < 0 || ty < 0 || tx >= static_cast<int32_t>(visibility::Terrain::TilesCount) || ty >= static_cast<int32_t>(visibility::Terrain::TilesCount))
+        return nullptr;
+
     std::lock_guard lock(m_lock[tx][ty]);
     return m_tiles[tx][ty].get();
 }

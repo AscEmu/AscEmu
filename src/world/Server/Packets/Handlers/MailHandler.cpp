@@ -203,13 +203,17 @@ void WorldSession::handleItemTextQueryOpcode(WorldPacket& recvPacket)
 
 void WorldSession::handleMailTimeOpcode(WorldPacket& /*recvPacket*/)
 {
-    MsgQueryNextMailTime managedPacket(_player->m_mailBox->Messages);
+    // a copy: another thread may deliver a mail while the packet is written
+    auto messages = _player->m_mailBox->copyMessages();
+    MsgQueryNextMailTime managedPacket(messages);
     sendManagedPacket(managedPacket);
 }
 
 void WorldSession::handleGetMailOpcode(WorldPacket& /*recvPacket*/)
 {
-    SmsgMailListResult managedPacket(_player->m_mailBox->Messages);
+    // a copy: another thread may deliver a mail while the packet is written
+    auto messages = _player->m_mailBox->copyMessages();
+    SmsgMailListResult managedPacket(messages);
     sendManagedPacket(managedPacket);
 
     // do cleanup on request mail

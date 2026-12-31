@@ -106,7 +106,12 @@ void FlightPathMovementGenerator::doFinalize(Player* player, bool active, bool /
         player->removeUnitFlags(UNIT_FLAG_LOCK_PLAYER | UNIT_FLAG_MOUNTED_TAXI);
     }
 
-    if (!player->isOnTaxi())
+    // A flight that ends because the player was taken to another map (summon, dungeon finder)
+    // has no landing point there, and a flight that is over has no current node.
+    const bool hasLandingPoint = getCurrentNode() < _path.size() && _path[getCurrentNode()] != nullptr &&
+        player->getWorldMap() != nullptr && _path[getCurrentNode()]->mapId == player->GetMapId();
+
+    if (!player->isOnTaxi() && hasLandingPoint)
     {
         // update position and orientation for landing point
         // this prevent cheating with landing point at lags

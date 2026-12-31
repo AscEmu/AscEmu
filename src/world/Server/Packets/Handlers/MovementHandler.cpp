@@ -527,6 +527,10 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
     mover->SetPosition(sessionMovementInfo.position.x, sessionMovementInfo.position.y,
         sessionMovementInfo.position.z, sessionMovementInfo.position.o);
 
+    // The client says how its unit moves: flying, swimming, falling, walking. Without the
+    // flags the server took every player for one that stands on the ground.
+    mover->obj_movement_info.flags = sessionMovementInfo.flags;
+
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Breathing & Underwaterstate
     // These are player-body systems. Movement of a possessed creature must not modify

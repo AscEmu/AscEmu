@@ -140,6 +140,7 @@ public:
 
     bool isReturningHome() const;
     void searchFormation();
+    void leaveFormation();
     CreatureGroup* getFormation() { return m_formation; }
     void setFormation(CreatureGroup* formation) { m_formation = formation; }
     bool isFormationLeader() const;

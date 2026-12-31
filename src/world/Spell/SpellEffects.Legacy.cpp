@@ -100,8 +100,25 @@
 #include "Management/BattlePets/BattlePetMgr.hpp"
 #include "Management/Achievements/AchievementEvents.hpp"
 #include "Server/Packets/SmsgBattlePetError.h"
+#include "Spell/Definitions/SpellEffectTarget.hpp"
+
+#include <mutex>
+#include <unordered_set>
 
 using namespace AscEmu::Packets;
+
+namespace
+{
+    // A spell without handler is cast again and again: its message is written once
+    bool isFirstReport(uint64_t key)
+    {
+        static std::mutex reportedLock;
+        static std::unordered_set<uint64_t> reported;
+
+        std::lock_guard lock(reportedLock);
+        return reported.insert(key).second;
+    }
+}
 
 pSpellEffect SpellEffectsHandler[TOTAL_SPELL_EFFECTS] =
 {
@@ -678,7 +695,8 @@ void Spell::spellEffectScriptEffect(uint8_t effectIndex)
     if (sScriptMgr.HandleScriptedSpellEffect(m_spellInfo->getId(), effectIndex, this))
         return;
 
-    sLogger.failure("Spell::spellEffectScriptEffect : Spell {} ({}) has a scripted effect index ({}), but no handler for it.", m_spellInfo->getId(), m_spellInfo->getName(), effectIndex);
+    if (isFirstReport((static_cast<uint64_t>(m_spellInfo->getId()) << 8) | effectIndex))
+        sLogger.failure("Spell::spellEffectScriptEffect : Spell {} ({}) has a scripted effect index ({}), but no handler for it. Reported once.", m_spellInfo->getId(), m_spellInfo->getName(), effectIndex);
 }
 
 void Spell::spellEffectSkill(uint8_t effectIndex)
@@ -1815,6 +1833,26 @@ void Spell::SpellEffectTeleportUnits(uint8_t effectIndex) // Teleport Units
 
         /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+        return;
+    }
+
+    // A creature that warps or blinks behind its target: the place lies behind the unit the spell was
+    // cast at, as far as the radius of the effect says
+    if (m_spellInfo->getEffectImplicitTargetB(effectIndex) == EFF_TARGET_BEHIND_TARGET_LOCATION)
+    {
+        Unit* const around = m_caster->getWorldMapUnit(m_targets.getUnitTargetGuid());
+        if (around == nullptr || around == m_unitTarget || around->GetMapId() != m_unitTarget->GetMapId())
+            return;
+
+        const float distance = std::max(getEffectRadius(effectIndex), around->getCombatReach());
+        const float angle = around->GetOrientation() + AscEmu::Math::PiF;
+
+        // not through a wall: the way from the target to the place is followed up to the first obstacle
+        LocationVector place = around->GetPosition();
+        around->movePositionToFirstCollision(place, distance, angle - around->GetOrientation());
+        place.o = around->GetOrientation();
+
+        HandleTeleport(place, m_unitTarget->GetMapId(), m_unitTarget);
         return;
     }
 

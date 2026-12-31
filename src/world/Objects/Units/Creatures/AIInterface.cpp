@@ -963,7 +963,7 @@ void AIInterface::findFriends(float sqrtRange)
         if (worldConfig.terrainCollision.isCollisionEnabled && !m_Unit->IsWithinLOSInMap(helper))
             continue;
 
-        m_assistTargets.insert(helper);
+        m_assistTargets.insert(helper->getGuid());
 
         if (!helper->isInCombat())
         {
@@ -1108,7 +1108,7 @@ bool AIInterface::canOwnerAssistUnit(Unit const* pUnit) const
 
 bool AIInterface::isAlreadyAssisting(Unit const* helper) const
 {
-    return m_assistTargets.find(helper) != m_assistTargets.cend();
+    return helper != nullptr && m_assistTargets.find(helper->getGuid()) != m_assistTargets.cend();
 }
 
 bool AIInterface::isEngaged() const { return m_isEngaged; }
@@ -1306,11 +1306,12 @@ void AIInterface::_updateTargets()
             for (auto i = m_assistTargets.begin(); i != m_assistTargets.end();)
             {
                 auto i2 = i++;
-                if ((*i2) == nullptr ||
-                    (*i2)->event_GetCurrentInstanceId() != m_Unit->event_GetCurrentInstanceId() ||
-                    (*i2)->GetMapId() != m_Unit->GetMapId() ||
-                    !(*i2)->isAlive() || m_Unit->getDistanceSq((*i2)) >= 2500.0f ||
-                    (*i2)->isInEvadeMode() || !(*i2)->isInSamePhase(m_Unit))
+                const Unit* helper = m_Unit->getWorldMapUnit(*i2);
+                if (helper == nullptr ||
+                    helper->event_GetCurrentInstanceId() != m_Unit->event_GetCurrentInstanceId() ||
+                    helper->GetMapId() != m_Unit->GetMapId() ||
+                    !helper->isAlive() || m_Unit->getDistanceSq(helper) >= 2500.0f ||
+                    helper->isInEvadeMode() || !helper->isInSamePhase(m_Unit))
                 {
                     m_assistTargets.erase(i2);
                 }
@@ -1757,6 +1758,11 @@ CreatureAISpells* AIInterface::addAISpell(uint32_t spellId, float castChance, ui
 
 void AIInterface::removeAISpell(uint32_t spellId)
 {
+    // the spell that is being cast is still looked at when the cast ends:
+    // it must not be the one that is deleted here
+    if (mLastCastedSpell != nullptr && mLastCastedSpell->mSpellInfo->getId() == spellId)
+        mLastCastedSpell = nullptr;
+
     std::erase_if(mCreatureAISpells, [spellId](const auto& spell) {
         return spell->mSpellInfo->getId() == spellId;
     });
@@ -2100,7 +2106,7 @@ void AIInterface::updateAgent(uint32_t p_time)
 
 void AIInterface::handleAgentMelee()
 {
-    if (getUnit()->isWithinCombatRange(getCurrentTarget(), getUnit()->getMeleeRange(getCurrentTarget()))) // Target is in Range -> Attack
+    if (getUnit()->isWithinMeleeRange(getCurrentTarget())) // Target is in Range -> Attack
     {
         bool infront = getUnit()->isInFront(getCurrentTarget());
 
@@ -2516,11 +2522,8 @@ float AIInterface::calcAggroRange(Unit* target)
         aggroRadius += aggroRadius * static_cast<float_t>((levelDifference - 8) * 5 / 100);
     }
 
-    // Multiply by elite value
-    if (m_Unit->isCreature() && dynamic_cast<Creature*>(m_Unit)->GetCreatureProperties()->Rank > 0)
-    {
-        aggroRadius *= static_cast<float_t>(dynamic_cast<Creature*>(m_Unit)->GetCreatureProperties()->Rank) * 1.50f;
-    }
+    // the rank of a creature does not change how far it sees: an elite, a rare and a boss
+    // notice a player of their level at the same 20 yards as any other creature
 
     // The aggro range of creatures with higher levels than the total player level for the expansion should get the maxlevel treatment
     // This makes sure that creatures such as bosses wont have a bigger aggro range than the rest of the npc's
@@ -2534,7 +2537,9 @@ float AIInterface::calcAggroRange(Unit* target)
     else if (aggroRadius < minRadius)
         aggroRadius = minRadius;
 
-    return aggroRadius;
+    // world.conf - Rates.CreatureAggro: 1 is the range of the game, 0 means no creature
+    // attacks because somebody comes near
+    return aggroRadius * worldConfig.getFloatRate(RATE_CREATURE_AGGRO);
 }
 
 
@@ -2718,8 +2723,12 @@ void AIInterface::eventHostileAction(Unit* /*pUnit*/, uint32_t /*misc1*/)
     setDefaultBoundary();
 
     // Assist targets are chained with this owner
-    for (const auto helper : m_assistTargets)
-        helper->getAIInterface()->setDefaultBoundary();
+    for (const uint64_t helperGuid : m_assistTargets)
+    {
+        const Unit* helper = m_Unit->getWorldMapUnit(helperGuid);
+        if (helper != nullptr && helper->getAIInterface() != nullptr)
+            helper->getAIInterface()->setDefaultBoundary();
+    }
 }
 
 void AIInterface::eventWander(Unit* /*pUnit*/, uint32_t /*misc1*/) { }
@@ -4304,7 +4313,7 @@ bool AIInterface::isValidUnitTarget(Object* pObject, TargetFilter pFilter, float
             return false;
 
         // targets not in melee range if requested
-        if ((pFilter & TargetFilter_InMeleeRange) && !getUnit()->isWithinCombatRange(UnitTarget, getUnit()->getMeleeRange(UnitTarget)))
+        if ((pFilter & TargetFilter_InMeleeRange) && !getUnit()->isWithinMeleeRange(UnitTarget))
             return false;
 
         // targets not in strict range if requested

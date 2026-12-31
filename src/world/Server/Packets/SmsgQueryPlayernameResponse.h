@@ -24,6 +24,7 @@ namespace AscEmu::Packets
 
         std::array<std::string, MAX_DECLINED_NAME_CASES> declinedNames;
         std::string player_name;
+        std::string player_surname;
         WoWGuid guid;
 
         uint32_t realmId = 0;
@@ -61,9 +62,9 @@ namespace AscEmu::Packets
 
                 packet.writeBit(0);                     // deleted
                 packet.writeBits(static_cast<uint32_t>(player_name.length()), 6);
-                if (m_protocol.isMidnight())
+                if (m_protocol.isForever())
                 {
-                    packet.writeBits(0, 9);             // surname, not stored
+                    packet.writeBits(static_cast<uint32_t>(player_surname.length()), 9);
                     packet.writeBits(0, 9);             // second text of 12.x
                 }
                 for (const auto& declinedName : declinedNames)
@@ -81,6 +82,8 @@ namespace AscEmu::Packets
                 packet << uint8_t(getSideByRace(race) == TEAM_ALLIANCE ? 1 : 0);    // pvp faction
                 packet << int32_t(0);                   // timerunning season
                 packet.writeString(player_name);
+                if (m_protocol.isForever())
+                    packet.writeString(player_surname);
                 return true;
             }
 
@@ -160,7 +163,12 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion >= WoW::Expansion::_WotLK && m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                packet << guid << uint8_t(0) << player_name << uint8_t(0) << race << gender << class_ << uint8_t(0);
+                packet << guid << uint8_t(0) << player_name << uint8_t(0) << race << gender << class_ << uint8_t(hasDeclinedNames);
+                if (hasDeclinedNames)
+                {
+                    for (const auto& declinedName : declinedNames)
+                        packet << declinedName;
+                }
             }
             else if (m_protocol.expansion == WoW::Expansion::_Mop)
             {
@@ -260,7 +268,8 @@ namespace AscEmu::Packets
             else
             {
                 // TBC
-                packet << guid.getLowGuid() << uint32_t(0) << player_name << uint8_t(0) << uint32_t(race) << uint32_t(gender) << uint32_t(class_) << uint8_t(0);
+                packet << guid.getLowGuid() << uint32_t(0) << player_name << uint8_t(0)
+                    << uint32_t(race) << uint32_t(gender) << uint32_t(class_) << uint8_t(0);
             }
 
             return true;

@@ -48,7 +48,10 @@ Summon::Summon(uint64_t guid, WDB::Structures::SummonPropertiesEntry const* prop
     getThreatManager().initialize();
 }
 
-Summon::~Summon() = default;
+Summon::~Summon()
+{
+    _leaveOwnerLooseList();
+}
 
 void Summon::load(CreatureProperties const* creatureProperties, Unit* unitOwner, LocationVector const& position, uint32_t duration, uint32_t spellId)
 {
@@ -96,7 +99,16 @@ void Summon::load(CreatureProperties const* creatureProperties, Unit* unitOwner,
     else
         setPositiveAuraLimit(POS_AURA_LIMIT_CREATURE);
 
+    _leaveOwnerLooseList();
     m_unitOwner = unitOwner;
+
+    // A summon without a slot is not removed with its owner, the owner has to know it to
+    // take this pointer back when it goes away
+    if (m_unitOwner != nullptr && m_summonProperties == nullptr && !isPet())
+    {
+        m_unitOwner->getSummonInterface()->addLooseSummon(this);
+        m_isLooseSummon = true;
+    }
 
     // Non-scripted summons
     if (isPet() || m_summonProperties != nullptr)
@@ -297,11 +309,28 @@ void Summon::onPreDetachFromWorld()
     //if (const auto plrOwner = getPlayerOwner())
         //plrOwner->sendDestroyObjectPacket(getGuid());
 
+    _leaveOwnerLooseList();
     m_unitOwner = nullptr;
     Creature::onPreDetachFromWorld();
 }
 
 bool Summon::isSummon() const { return true; }
+
+void Summon::onOwnerGone()
+{
+    m_isLooseSummon = false;
+    m_unitOwner = nullptr;
+}
+
+void Summon::_leaveOwnerLooseList()
+{
+    if (!m_isLooseSummon)
+        return;
+
+    m_isLooseSummon = false;
+    if (m_unitOwner != nullptr)
+        m_unitOwner->getSummonInterface()->removeLooseSummon(this);
+}
 
 void Summon::onRemoveInRangeObject(Object* object)
 {
