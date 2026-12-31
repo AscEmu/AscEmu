@@ -121,6 +121,9 @@ namespace MMAP
         // home, but does not wander onto it (a tree trunk, a cliff).
         constexpr float MAX_NORMAL_SLOPE_ANGLE = 55.0f;
 
+        // The highest step a creature walks up, in yards.
+        constexpr float MAX_STEP_HEIGHT = 1.6f;
+
         void markSteepTriangles(const float* verts, const int* tris, int triCount, unsigned char* areas)
         {
             const float minNormalY = std::cos(MAX_NORMAL_SLOPE_ANGLE / 180.0f * RC_PI);
@@ -875,7 +878,14 @@ namespace MMAP
 
         config.maxVertsPerPoly = DT_VERTS_PER_POLYGON;
         config.cs = BASE_UNIT_DIM;
-        config.ch = BASE_UNIT_DIM;
+        // Half of the cell size: heights are rounded up to full cells, larger ones lift the whole
+        // mesh above the ground. A span holds only a limited number of them.
+        config.ch = BASE_UNIT_DIM * 0.5f;
+        if (bmax[1] - bmin[1] > config.ch * RC_SPAN_MAX_HEIGHT)
+            config.ch = BASE_UNIT_DIM;
+
+        const auto toHeightCells = [&config](float yards) { return static_cast<int>(yards / config.ch + 0.5f); };
+
         config.walkableSlopeAngle = m_maxWalkableAngle;
         config.tileSize = VERTEX_PER_TILE;
         config.walkableRadius = m_bigBaseUnit ? 1 : 2;
@@ -904,20 +914,20 @@ namespace MMAP
         // anymore, so both constants move to realistic values (walkableHeight
         // ~2.13 world units, close to the actual player capsule height) with
         // climb strictly below height.
-        config.walkableHeight = m_bigBaseUnit ? m_smallWalkableHeight : 8;
-        config.walkableClimb = m_bigBaseUnit ? 3 : 6;
+        config.walkableHeight = toHeightCells(BASE_UNIT_DIM * (m_bigBaseUnit ? m_smallWalkableHeight : 8));
+        config.walkableClimb = toHeightCells(MAX_STEP_HEIGHT);
         config.minRegionArea = rcSqr(60);
         config.mergeRegionArea = rcSqr(50);
         config.maxSimplificationError = 1.8f;
-        // Was cs*64 (~17 world units between height samples) / ch*2 - finer
+        // Was cs*64 (~17 world units between height samples), then cs*16 - finer
         // detail-mesh sampling (inaccurate Z from Detour on slopes).
         // Unlike maxEdgeLen above, this only affects the height-detail mesh
         // used by getPolyHeight()/getClosestPointOnPoly(), not the polygon
         // graph itself - more accurate height without adding any A* nodes
         // or changing navmesh connectivity, just extra generation time and
         // .mmtile size for the extra detail vertices.
-        config.detailSampleDist = config.cs * 16;
-        config.detailSampleMaxError = config.ch * 1;
+        config.detailSampleDist = config.cs * 8;
+        config.detailSampleMaxError = config.ch;
 
         // this sets the dimensions of the heightfield - should maybe happen before border padding
         rcCalcGridSize(config.bmin, config.bmax, config.cs, &config.width, &config.height);
@@ -1041,6 +1051,10 @@ namespace MMAP
                 return;
             }
 
+            // Recast puts the detail mesh one height cell above the surface
+            for (int v = 0; v < tile.dmesh->nverts; ++v)
+                tile.dmesh->verts[v * 3 + 1] -= tileCfg.ch;
+
             // free those up
             // we may want to keep them in the future for debug
             // but right now, we don't have the code to merge them
@@ -1129,9 +1143,9 @@ namespace MMAP
         params.offMeshConAreas = meshData.offMeshConnectionsAreas.getCArray();
         params.offMeshConFlags = meshData.offMeshConnectionsFlags.getCArray();
 
-        params.walkableHeight = BASE_UNIT_DIM*config.walkableHeight;    // agent height
+        params.walkableHeight = config.ch*config.walkableHeight;    // agent height
         params.walkableRadius = BASE_UNIT_DIM*config.walkableRadius;    // agent radius
-        params.walkableClimb = BASE_UNIT_DIM*config.walkableClimb;      // keep less that walkableHeight (aka agent height)!
+        params.walkableClimb = config.ch*config.walkableClimb;      // keep less that walkableHeight (aka agent height)!
         params.tileX = static_cast<int>((((bmin[0] + bmax[0]) / 2) - navMesh->getParams()->orig[0]) / GRID_SIZE);
         params.tileY = static_cast<int>((((bmin[2] + bmax[2]) / 2) - navMesh->getParams()->orig[2]) / GRID_SIZE);
         rcVcopy(params.bmin, bmin);
