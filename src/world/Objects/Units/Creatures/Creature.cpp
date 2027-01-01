@@ -1470,7 +1470,8 @@ void Creature::CalcResistance(uint8_t type)
     else
         pos = (m_baseResistance[type] * BaseResistanceModPct[type]) / 100;
 
-    if (isPet() && isAlive() && IsInWorld())
+    // pets share in the stats of their owner since 2.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && isPet() && isAlive() && IsInWorld())
     {
         Player* owner = static_cast<Pet*>(this)->getPlayerOwner();
         if (type == 0 && owner)
@@ -1507,7 +1508,8 @@ void Creature::CalcStat(uint8_t type)
     else
         pos = (m_baseStats[type] * StatModPct[type]) / 100;
 
-    if (isPet())
+    // pets share in the stats of their owner since 2.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && isPet())
     {
         Player* owner = static_cast<Pet*>(this)->getPlayerOwner();
         if (type == STAT_STAMINA && owner)
