@@ -2955,6 +2955,14 @@ void Player::setInitialDisplayIds(uint8_t gender, uint8_t race)
             default:
                 sLogger.failure("Gender {} is not valid for Player charecters!", gender);
         }
+
+        // the 1.x client takes the size of a model from the server, a tauren is taller than the other races
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+        {
+            const auto displayInfo = sCreatureDisplayInfoStore.lookupEntry(getNativeDisplayId());
+            if (displayInfo != nullptr && displayInfo->creatureModelScale > 0.0f)
+                setScale(displayInfo->creatureModelScale);
+        }
     }
     else
     {
