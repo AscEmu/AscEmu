@@ -2260,6 +2260,10 @@ int8_t ItemInterface::CanEquipItemInSlot(int8_t DstInvSlot, int8_t slot, ItemPro
         if (!(proto->AllowableClass & m_pOwner->getClassMask()))
             return INV_ERR_YOU_CAN_NEVER_USE_THAT_ITEM2;
 
+        // 1.x: the PvP gear asks for a rank
+        if (proto->RequiredPlayerRank1 > m_pOwner->getPvpRank())
+            return INV_ERR_ITEM_RANK_NOT_ENOUGH;
+
         // Check to see if we have the reqs for that reputation
         if (proto->RequiredFaction)
         {
@@ -2664,6 +2668,9 @@ int8_t ItemInterface::CanAffordItem(ItemProperties const* item, uint32_t amount,
         if (m_pOwner->getMaxPersonalRating() < item_extended_cost->personalRating)
             return INV_ERR_PERSONAL_ARENA_RATING_TOO_LOW;
     }
+
+    if (item->RequiredPlayerRank1 > m_pOwner->getPvpRank())
+        return INV_ERR_ITEM_RANK_NOT_ENOUGH;
 
     if (item->BuyPrice)
     {

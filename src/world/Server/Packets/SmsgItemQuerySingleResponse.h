@@ -8,6 +8,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "ManagedPacket.h"
 #include "Management/ItemProperties.hpp"
 #include "Storage/MySQLDataStore.hpp"
+#include <bit>
 #include <cstdint>
 #include <string>
 
@@ -33,6 +34,19 @@ namespace AscEmu::Packets
         }
 
     protected:
+        // the 1.12 client numbers the kinds of bags an item goes into, the later clients have one bit for each
+        uint32_t getClassicBagFamily() const
+        {
+            if (itemProperties->Class == ITEM_CLASS_CONTAINER || itemProperties->Class == ITEM_CLASS_QUIVER)
+                return 0;
+
+            constexpr uint32_t classicTypes = ITEM_TYPE_BOWAMMO | ITEM_TYPE_GUNAMMO | ITEM_TYPE_SOULSHARD | ITEM_TYPE_HERBALISM
+                | ITEM_TYPE_ENCHANTMENT | ITEM_TYPE_ENGINEERING | ITEM_TYPE_KEYRING;
+
+            const uint32_t types = itemProperties->BagFamily & classicTypes;
+            return types != 0 ? static_cast<uint32_t>(std::countr_zero(types)) + 1 : 0;
+        }
+
         size_t expectedSize() const override
         {
             size_t size = 250 + (5 * 6 * 4) + name.size() + description.size();
@@ -147,7 +161,7 @@ namespace AscEmu::Packets
                 packet << itemProperties->MaxDurability;
                 packet << itemProperties->ZoneNameID;
                 packet << itemProperties->MapID;
-                packet << itemProperties->BagFamily;
+                packet << getClassicBagFamily();
             }
             else if (m_protocol.isTbc())
             {
