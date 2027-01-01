@@ -118,6 +118,9 @@ public:
     // Use forPlayer if you want to see if skill ability entry fits for player
     WDB::Structures::SkillLineAbilityEntry const* getFirstSkillEntryForSpell(uint32_t spellId, Player const* forPlayer = nullptr) const;
 
+    // Returns the training points a hunter pet of 1.x and 2.x needs to know the spell
+    uint32_t getPetTrainingCost(uint32_t spellId) const;
+
     SpellTargetConstraint const* getSpellTargetConstraintForSpell(uint32_t spellId) const;
 
     // Spell area maps

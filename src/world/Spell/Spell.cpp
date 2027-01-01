@@ -1173,6 +1173,10 @@ void Spell::finish(bool successful)
         return;
     }
 
+    // A hunter learns to teach the abilities the pet uses
+    if (!m_triggeredSpell && getUnitCaster() != nullptr && getUnitCaster()->isPet())
+        static_cast<Pet*>(getUnitCaster())->teachAbilityToOwner(getSpellInfo());
+
     // Unit spell script hooks
     if (getUnitCaster() != nullptr)
     {

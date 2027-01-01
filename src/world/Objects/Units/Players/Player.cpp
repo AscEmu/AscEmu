@@ -14353,7 +14353,9 @@ void Player::_savePet(QueryBuffer* buf, bool updateCurrentPetCache/* = false*/, 
             << petCache->current_power << "','"
             << petCache->current_hp << "','"
             << petCache->current_happiness << "','"
-            << petCache->renamable << "')";
+            << petCache->renamable << "','"
+            << std::to_string(petCache->loyalty) << "','"
+            << petCache->loyalty_points << "')";
 
         if (buf == nullptr)
             CharacterDatabase.executeNA(ss.str().c_str());
@@ -14492,6 +14494,8 @@ void Player::_loadPet(QueryResult* result)
         pet->current_hp = fields[18].asUint32();
         pet->current_happiness = fields[19].asUint32();
         pet->renamable = fields[20].asBool();
+        pet->loyalty = fields[21].asUint8();
+        pet->loyalty_points = fields[22].asInt32();
 
         // Check if there are pets using same slot
         // Also check for invalid pet slot in classic - wotlk

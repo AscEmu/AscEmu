@@ -114,6 +114,15 @@ public:
     float_t getHappinessDamageMod() const;
     uint8_t getPetDiet() const;
 
+    // Hunter pets of 1.x and 2.x have loyalty and spend training points on abilities
+    bool usesTrainingPoints() const;
+    // Each loyalty level above the first gives one point per pet level
+    uint32_t getTotalTrainingPoints() const;
+    uint32_t getSpentTrainingPoints() const;
+    void updateTrainingPoints();
+    void modLoyalty(int32_t amount);
+    void teachAbilityToOwner(SpellInfo const* spellInfo);
+
 private:
     // Prepares pet and pushes it to world
     bool _preparePetForPush(PetCache const* petCache);
@@ -135,6 +144,9 @@ private:
     // Hunter pet related
     uint16_t m_happinessTimer = PET_HAPPINESS_UPDATE_TIMER;
     uint8_t m_petDiet = PET_FOOD_NONE;
+    int32_t m_loyaltyPoints = 0;
+
+    void _setLoyaltyLevel(uint8_t level);
 
 public:
     //////////////////////////////////////////////////////////////////////////////////////////
@@ -147,7 +159,8 @@ public:
     bool removeSpell(uint32_t spellId, bool silently = false);
     SpellCastResult canLearnSpell(SpellInfo const* spellInfo) const;
 
-    void updateSpellList(bool onSummon = false);
+    // Hunter pets of 1.x and 2.x know the abilities of their creature only when tamed, until they are untrained
+    void updateSpellList(bool onSummon = false, bool isNewlyTamed = false);
 
     uint8_t getSpellState(uint32_t spellId) const;
     void setSpellState(uint32_t spellId, uint8_t state, std::optional<uint32_t> actionSlotId = std::nullopt);

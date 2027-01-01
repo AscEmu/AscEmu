@@ -1748,7 +1748,7 @@ namespace WDB::Structures
         uint32_t green;                                             // 11 min
         //uint32_t abandonable;                                     // 12
         //uint32_t reqTP;                                           // 13
-        //uint32_t reqtrainpoints;                                  // 14
+        uint32_t trainingPoints;                                    // 14 what the spell costs a hunter pet, 1.x and 2.x only
     };
 
     struct SpellDifficultyEntry

@@ -1063,6 +1063,8 @@ struct PetCache
     uint32_t current_hp = 0;
     uint32_t current_happiness = 0;
     bool renamable = false;
+    uint8_t loyalty = 1;
+    int32_t loyalty_points = 0;
 };
 
 typedef std::map<uint8_t, std::unique_ptr<PetCache>> PetCacheMap;
