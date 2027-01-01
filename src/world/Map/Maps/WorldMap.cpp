@@ -1541,6 +1541,7 @@ void WorldMap::resetVisibilityForPlayerRelocation(Player* player)
 
     const WoWGuid viewerGuid = player->GetNewGUID();
     const uint64_t playerRaw = viewerGuid.getRawGuid();
+    const uint64_t transportRaw = player->GetTransport() ? player->GetTransport()->GetNewGUID().getRawGuid() : 0;
 
     // Same-map relocation/repop must be a hard client-visibility boundary.
     // Do not only clear Player::visible_: the VisibilitySystem can still have
@@ -1570,6 +1571,10 @@ void WorldMap::resetVisibilityForPlayerRelocation(Player* player)
     {
         const uint64_t raw = objectGuid.getRawGuid();
         if (!raw || raw == playerRaw)
+            continue;
+
+        // A transport that jumps to another place on the same map takes its passengers along. Without the transport the client drops them.
+        if (raw == transportRaw)
             continue;
 
         if (unique.insert(raw).second)
