@@ -192,6 +192,33 @@ public:
     uint32_t getQueueUpdateTimer() { return mQueueUpdateTimer; }
 
     //////////////////////////////////////////////////////////////////////////////////////////
+    // Logins that wait until the old session of their account is saved and gone
+private:
+    struct WaitingLogin
+    {
+        WorldSocket* socket = nullptr;
+        uint32_t accountId = 0;
+        std::string accountName;
+        std::string gmFlags;
+        uint8_t accountFlags = 0;
+        std::string language;
+        uint32_t muted = 0;
+        time_t refuseTime = 0;
+    };
+
+    std::list<WaitingLogin> mWaitingLogins;
+
+    // recursive: a login that is let in can close its socket, which takes it off the list
+    std::recursive_mutex mWaitingLoginsMutex;
+
+    void updateWaitingLogins();
+
+public:
+    void addWaitingLogin(WorldSocket* socket, uint32_t accountId, std::string const& accountName, std::string const& gmFlags,
+        uint8_t accountFlags, std::string const& language, uint32_t muted);
+    void removeWaitingLogin(WorldSocket* socket);
+
+    //////////////////////////////////////////////////////////////////////////////////////////
     // Send Messages
 public:
     void sendMessageToOnlineGms(const std::string& message, WorldSession* sendToSelf = nullptr);
