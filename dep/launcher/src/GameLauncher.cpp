@@ -8,6 +8,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "BuildProfiles.hpp"
 #include "LauncherLog.hpp"
 #include "PortalConfig.hpp"
+#include "ProcessMemory.hpp"
+#include "RegionKeyTable.hpp"
 #include "Text.hpp"
 
 #include <format>
@@ -17,6 +19,29 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace AscEmu::Launcher
 {
+    namespace
+    {
+        // logs the region-key tables in the image while the client is suspended, to see whether a static seed exists
+        void logImageTables(void* processHandle)
+        {
+            const ProcessMemory memory(processHandle);
+            size_t tables = 0;
+            for (const MemoryRegion& region : memory.getReadableRegions())
+            {
+                // the seed would live in the image, not on the heap the monitor watches
+                if (region.isPrivate())
+                    continue;
+
+                for (const KeyTableHit& hit : findKeyTables(memory, region))
+                {
+                    writeLog(std::format("Image table ids 1..{} at 0x{:X} ({}){}", hit.count, hit.base, hit.layout, hit.complete ? " complete" : ""));
+                    ++tables;
+                }
+            }
+            writeLog(std::format("Found {} region-key table(s) in the image before resume", tables));
+        }
+    }
+
     std::unique_ptr<RegionKeyMonitor> launchGame(const ClientInfo& client, const LauncherSettings& settings, StatusCallback status)
     {
         if (!isSupportedBuild(client.flavor, client.build))
@@ -42,6 +67,8 @@ namespace AscEmu::Launcher
 
         writeLog(std::format("Started {} build {}, process {}, portal {}", binaryName, client.build, process.dwProcessId, settings.portal));
         status("Forever launch mode: none (no pre-launch memory patches)");
+
+        logImageTables(process.hProcess);
 
         auto monitor = std::make_unique<RegionKeyMonitor>(process.hProcess, settings.playPatchSound, std::move(status));
         ResumeThread(process.hThread);

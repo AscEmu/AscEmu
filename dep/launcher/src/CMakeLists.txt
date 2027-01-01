@@ -23,6 +23,8 @@ set(LAUNCHER_SOURCES
     PortalConfig.hpp
     ProcessMemory.cpp
     ProcessMemory.hpp
+    RegionKeyTable.cpp
+    RegionKeyTable.hpp
     RegionKeyMonitor.cpp
     RegionKeyMonitor.hpp
     Resources.hpp

@@ -41,7 +41,7 @@ namespace AscEmu::Launcher
         bool isProcessAlive() const;
 
         size_t patchRegion(const MemoryRegion& region);
-        size_t patchTable(uintptr_t tableBase, size_t recordCount);
+        size_t patchTable(uintptr_t tableBase, size_t recordCount, size_t regionSize);
 
         void* m_processHandle;
         ProcessMemory m_memory;
@@ -51,7 +51,8 @@ namespace AscEmu::Launcher
         // address and record count of the tables found so far
         std::map<uintptr_t, size_t> m_tables;
         std::set<uintptr_t> m_lookAlikes;
-        std::vector<uint32_t> m_buffer;
+        std::vector<uint8_t> m_buffer;
+        size_t m_lastScanBytes = 0;
         bool m_playedPatchSound = false;
         bool m_loggedScanTime = false;
 
