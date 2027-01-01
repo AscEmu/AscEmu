@@ -20,7 +20,8 @@ void WorldSession::handleFriendListOpcode(WorldPacket& recvPacket)
     if (!parsePacket(recvPacket, srlPacket))
         return;
 
-    _player->sendFriendLists(srlPacket.list_flag);
+    // a 1.x client asks for friends and ignored players without a flag
+    _player->sendFriendLists(_socket->getClientProtocol().isClassic() ? 3 : srlPacket.list_flag);
 }
 
 void WorldSession::handleAddFriendOpcode(WorldPacket& recvPacket)

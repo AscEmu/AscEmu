@@ -93,6 +93,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/SmsgPetSpells.h"
 #include "Server/World.h"
 #include "Server/Packets/SmsgContactList.h"
+#include "Server/Packets/SmsgIgnoreList.h"
 #include "Server/Packets/SmsgFriendStatus.h"
 #include "Spell/Definitions/AuraInterruptFlags.hpp"
 #include "Spell/Definitions/PowerType.hpp"
@@ -9751,6 +9752,24 @@ void Player::sendFriendLists(uint32_t flags)
 
         std::lock_guard<std::mutex> guard(m_mutexFriendList);
         for (auto friends : m_socialIFriends)
+    if ((flags & 0x02) && m_session->getClientProtocol().isClassic())
+    {
+        SmsgIgnoreList ignoreListPacket;
+        {
+            std::lock_guard<std::mutex> guard(m_mutexIgnoreList);
+            for (const auto ignoredGuid : m_socialIgnoring)
+            {
+                if (ignoreListPacket.guids.size() >= 50)
+                    break;
+
+                ignoreListPacket.guids.push_back(ignoredGuid);
+            }
+        }
+
+        m_session->sendManagedPacket(ignoreListPacket);
+        flags &= ~0x02u;
+    }
+
         {
             SmsgContactListMember friendListMember;
             friendListMember.guid = friends.friendGuid;
