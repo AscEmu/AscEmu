@@ -8,6 +8,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Auth/AuthSocket.h"
 #include "LogonCommDefines.hpp"
 
+#include <mutex>
 #include <vector>
 #include <chrono>
 
@@ -111,6 +112,7 @@ namespace AscEmu::Realm
         uint32_t checkTime;
 
         std::vector<ClientIPBuild> m_clientIPs;
+        mutable std::mutex m_clientIPsMutex;
 
     public:
         uint32_t getBuildForIP(const std::string& ip) const;
