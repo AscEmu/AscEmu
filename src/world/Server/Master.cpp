@@ -98,7 +98,7 @@ namespace
 {
     // DB version
     constexpr std::string_view REQUIRED_CHAR_DB_VERSION = "20261220-01_character_declined_surnames";
-    constexpr std::string_view REQUIRED_WORLD_DB_VERSION = "20270101-04_vanilla_object_spawns";
+    constexpr std::string_view REQUIRED_WORLD_DB_VERSION = "20270101-05_vanilla_vendor_goods";
 
     void printBanner()
     {
