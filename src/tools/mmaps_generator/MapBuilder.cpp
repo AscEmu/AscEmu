@@ -24,6 +24,7 @@
 #include "DetourNavMeshBuilder.h"
 #include "DetourNavMesh.h"
 #include "IntermediateValues.h"
+#include "RecastAlloc.h"
 
 #include <algorithm>
 #include <cmath>
@@ -31,6 +32,7 @@
 #include <execution>
 #include <limits.h>
 #include <numeric>
+#include <tuple>
 
 
 // Mirrors map_extractor's map_fileheader layout (System.cpp) closely enough
@@ -917,6 +919,180 @@ namespace MMAP
 
     namespace
     {
+        // Two neighbouring sub-tiles are built on their own. Recast only joins them where the
+        // corners on both sides of the seam are the same, and the simplified borders of the two
+        // sides can end a cell apart or have a corner the other side does not have. This gives
+        // both sides the same corners.
+        class SeamJoiner
+        {
+        public:
+            SeamJoiner(int subTileSize, int maxStep) : m_size(subTileSize), m_maxStep(maxStep) {}
+
+            // axis 0: second lies behind first in x, axis 2: in z
+            void join(rcPolyMesh& first, rcPolyMesh& second, int axis) const
+            {
+                moveCorners(first, second, axis);
+                addCorners(first, m_size, second, 0, axis);
+                addCorners(second, 0, first, m_size, axis);
+            }
+
+        private:
+            // the corners of a mesh on the seam, sorted by their position along it
+            std::vector<int> findCorners(const rcPolyMesh& mesh, int axis, int line) const
+            {
+                const int along = 2 - axis;
+                std::vector<int> corners;
+                for (int i = 0; i < mesh.nverts; ++i)
+                    if (mesh.verts[i * 3 + axis] == line)
+                        corners.push_back(i);
+
+                std::sort(corners.begin(), corners.end(), [&](int a, int b)
+                {
+                    const unsigned short* left = &mesh.verts[a * 3];
+                    const unsigned short* right = &mesh.verts[b * 3];
+                    return std::tie(left[along], left[1], a) < std::tie(right[along], right[1], b);
+                });
+                return corners;
+            }
+
+            bool isSameLevel(const unsigned short* a, const unsigned short* b) const
+            {
+                return std::abs(static_cast<int>(a[1]) - static_cast<int>(b[1])) <= m_maxStep;
+            }
+
+            // Corners of the second mesh that lie next to one of the first take its place.
+            void moveCorners(const rcPolyMesh& first, rcPolyMesh& second, int axis) const
+            {
+                constexpr int maxDistance = 2;
+                const int along = 2 - axis;
+                const std::vector<int> targets = findCorners(first, axis, m_size);
+                const std::vector<int> corners = findCorners(second, axis, 0);
+                std::vector<bool> isTargetUsed(targets.size(), false);
+                std::vector<bool> isDone(corners.size(), false);
+
+                // the closest ones first, a corner at the same place keeps its partner
+                for (int distance = 0; distance <= maxDistance; ++distance)
+                {
+                    for (size_t c = 0; c < corners.size(); ++c)
+                    {
+                        unsigned short* corner = &second.verts[corners[c] * 3];
+                        for (size_t t = 0; t < targets.size() && !isDone[c]; ++t)
+                        {
+                            const unsigned short* target = &first.verts[targets[t] * 3];
+                            if (isTargetUsed[t] || !isSameLevel(corner, target) || std::abs(corner[along] - target[along]) != distance)
+                                continue;
+
+                            if (distance != 0 && !canMove(second, corners, corners[c], target[along], along))
+                                continue;
+
+                            corner[along] = target[along];
+                            corner[1] = target[1];
+                            isTargetUsed[t] = true;
+                            isDone[c] = true;
+                        }
+                    }
+                }
+            }
+
+            // The ends of a seam belong to four sub-tiles, and a corner does not pass another one.
+            bool canMove(const rcPolyMesh& mesh, const std::vector<int>& corners, int corner, int position, int along) const
+            {
+                const unsigned short* vertex = &mesh.verts[corner * 3];
+                if (vertex[along] == 0 || vertex[along] == m_size)
+                    return false;
+
+                const int lowest = std::min<int>(vertex[along], position);
+                const int highest = std::max<int>(vertex[along], position);
+                return std::none_of(corners.begin(), corners.end(), [&](int other)
+                {
+                    const unsigned short* place = &mesh.verts[other * 3];
+                    return other != corner && place[along] >= lowest && place[along] <= highest && isSameLevel(place, vertex);
+                });
+            }
+
+            // A corner that lies inside an edge of the other mesh becomes a corner there too.
+            void addCorners(const rcPolyMesh& from, int fromLine, rcPolyMesh& to, int toLine, int axis) const
+            {
+                const int along = 2 - axis;
+                std::vector<unsigned short> added;
+
+                for (const int corner : findCorners(from, axis, fromLine))
+                {
+                    const unsigned short* vertex = &from.verts[corner * 3];
+                    const auto getVertex = [&](int index) -> const unsigned short*
+                    {
+                        return index < to.nverts ? &to.verts[index * 3] : &added[(index - to.nverts) * 3];
+                    };
+
+                    for (int i = 0; i < to.npolys; ++i)
+                    {
+                        unsigned short* poly = &to.polys[i * to.nvp * 2];
+                        int count = 0;
+                        while (count < to.nvp && poly[count] != RC_MESH_NULL_IDX)
+                            ++count;
+
+                        if (count == to.nvp)
+                            continue;
+
+                        const auto isInside = [&](int edge)
+                        {
+                            const unsigned short* a = getVertex(poly[edge]);
+                            const unsigned short* b = getVertex(poly[(edge + 1) % count]);
+                            if (a[axis] != toLine || b[axis] != toLine)
+                                return false;
+
+                            const int low = std::min(a[along], b[along]);
+                            const int high = std::max(a[along], b[along]);
+                            if (vertex[along] <= low || vertex[along] >= high)
+                                return false;
+
+                            const float part = static_cast<float>(vertex[along] - a[along]) / static_cast<float>(b[along] - a[along]);
+                            const float height = a[1] + (b[1] - a[1]) * part;
+                            return std::fabs(height - vertex[1]) <= static_cast<float>(m_maxStep);
+                        };
+
+                        int edge = 0;
+                        while (edge < count && !isInside(edge))
+                            ++edge;
+
+                        if (edge == count)
+                            continue;
+
+                        // the second half of a polygon holds the neighbour of every edge
+                        unsigned short* neighbours = poly + to.nvp;
+                        for (int j = count; j > edge + 1; --j)
+                        {
+                            poly[j] = poly[j - 1];
+                            neighbours[j] = neighbours[j - 1];
+                        }
+                        poly[edge + 1] = static_cast<unsigned short>(to.nverts + added.size() / 3);
+                        neighbours[edge + 1] = neighbours[edge];
+
+                        unsigned short place[3];
+                        place[axis] = static_cast<unsigned short>(toLine);
+                        place[1] = vertex[1];
+                        place[along] = vertex[along];
+                        added.insert(added.end(), place, place + 3);
+                        break;
+                    }
+                }
+
+                if (added.empty())
+                    return;
+
+                const size_t oldSize = static_cast<size_t>(to.nverts) * 3;
+                unsigned short* verts = static_cast<unsigned short*>(rcAlloc(sizeof(unsigned short) * (oldSize + added.size()), RC_ALLOC_PERM));
+                std::copy_n(to.verts, oldSize, verts);
+                std::copy(added.begin(), added.end(), verts + oldSize);
+                rcFree(to.verts);
+                to.verts = verts;
+                to.nverts += static_cast<int>(added.size() / 3);
+            }
+
+            int m_size;
+            int m_maxStep;
+        };
+
         // The triangles of a map tile, sorted into its sub-tiles. A map tile has hundreds of
         // sub-tiles, and most triangles touch only one of them.
         class SubTileTriangles
@@ -1038,7 +1214,11 @@ namespace MMAP
         config.walkableSlopeAngle = m_maxWalkableAngle;
         config.tileSize = VERTEX_PER_TILE;
         config.walkableRadius = m_bigBaseUnit ? 1 : 2;
-        config.borderSize = config.walkableRadius + 3;
+        // A sub-tile has to see everything that changes the ground at its edge, or its neighbour comes
+        // to another result there: an obstacle is found from a distance, then the ground around it is
+        // taken away.
+        const int obstacleCells = static_cast<int>(MAX_OBSTACLE_DISTANCE / config.cs + 0.5f);
+        config.borderSize = config.walkableRadius + obstacleCells + 3;
         // ~6 world units regardless of base unit size (was VERTEX_PER_TILE+1,
         // i.e. deliberately larger than any real edge so this never fired at
         // all) - Recast only inserts extra vertices along a contour edge
@@ -1097,6 +1277,8 @@ namespace MMAP
 
         std::vector<int> subTileIndices(TILES_PER_MAP * TILES_PER_MAP);
         std::iota(subTileIndices.begin(), subTileIndices.end(), 0);
+
+        std::vector<char> isBuilt(TILES_PER_MAP * TILES_PER_MAP, 0);
 
         // mark all walkable triangles
         std::vector<unsigned char> triFlags(tTriCount, NAV_AREA_GROUND);
@@ -1157,7 +1339,7 @@ namespace MMAP
             }
 
             // before the erosion, so a creature keeps its distance to an obstacle
-            blockThinObstacles(*tile.chf, static_cast<int>(MAX_OBSTACLE_DISTANCE / config.cs + 0.5f), toHeightCells(MIN_OBSTACLE_HEIGHT));
+            blockThinObstacles(*tile.chf, obstacleCells, toHeightCells(MIN_OBSTACLE_HEIGHT));
 
             // build polymesh intermediates
             if (!rcErodeWalkableArea(m_rcContext, config.walkableRadius, *tile.chf))
@@ -1199,8 +1381,37 @@ namespace MMAP
                 return;
             }
 
+            rcFreeHeightField(tile.solid);
+            tile.solid = NULL;
+            rcFreeContourSet(tile.cset);
+            tile.cset = NULL;
+            isBuilt[idx] = 1;
+        });
+
+        // first all seams in one direction, then the other: a corner of four sub-tiles ends up
+        // the same in all of them
+        const SeamJoiner seamJoiner(config.tileSize, config.walkableClimb);
+        for (const int axis : { 0, 2 })
+        {
+            const int next = axis == 0 ? 1 : TILES_PER_MAP;
+            for (int idx = 0; idx < TILES_PER_MAP * TILES_PER_MAP; ++idx)
+            {
+                const int position = axis == 0 ? idx % TILES_PER_MAP : idx / TILES_PER_MAP;
+                if (position + 1 < TILES_PER_MAP && isBuilt[idx] && isBuilt[idx + next])
+                    seamJoiner.join(*tiles[idx].pmesh, *tiles[idx + next].pmesh, axis);
+            }
+        }
+
+        std::for_each(std::execution::par, subTileIndices.begin(), subTileIndices.end(), [&](int idx)
+        {
+            if (!isBuilt[idx])
+                return;
+
+            SemaphoreGuard computeSlot(*_computeSlots);
+            Tile& tile = tiles[idx];
+
             tile.dmesh = rcAllocPolyMeshDetail();
-            if (!tile.dmesh || !rcBuildPolyMeshDetail(m_rcContext, *tile.pmesh, *tile.chf, tileCfg.detailSampleDist, tileCfg.detailSampleMaxError, *tile.dmesh))
+            if (!tile.dmesh || !rcBuildPolyMeshDetail(m_rcContext, *tile.pmesh, *tile.chf, config.detailSampleDist, config.detailSampleMaxError, *tile.dmesh))
             {
                 Progress::message("%s Failed building polymesh detail!\n", tileString);
                 return;
@@ -1208,17 +1419,13 @@ namespace MMAP
 
             // Recast puts the detail mesh one height cell above the surface
             for (int v = 0; v < tile.dmesh->nverts; ++v)
-                tile.dmesh->verts[v * 3 + 1] -= tileCfg.ch;
+                tile.dmesh->verts[v * 3 + 1] -= config.ch;
 
             // free those up
             // we may want to keep them in the future for debug
             // but right now, we don't have the code to merge them
-            rcFreeHeightField(tile.solid);
-            tile.solid = NULL;
             rcFreeCompactHeightfield(tile.chf);
             tile.chf = NULL;
-            rcFreeContourSet(tile.cset);
-            tile.cset = NULL;
 
             pmeshSlots[idx] = tile.pmesh;
             dmeshSlots[idx] = tile.dmesh;
