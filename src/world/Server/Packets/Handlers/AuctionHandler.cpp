@@ -155,6 +155,10 @@ void WorldSession::handleAuctionSellItem(WorldPacket& recvPacket)
             return;
         }
 
+        // a 1.x client always sells the whole stack and does not send its size
+        if (srlPacket.count[i] == 0)
+            srlPacket.count[i] = item->getStackCount();
+
         if (item->getStackCount() < srlPacket.count[i])
         {
             _player->sendAuctionCommandResult(nullptr, AUCTION_ACTION_CREATE, AUCTION_ERROR_INTERNAL);

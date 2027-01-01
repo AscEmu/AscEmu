@@ -106,9 +106,23 @@ namespace AscEmu::Packets
             }
 
             uint64_t unpacked_guid = 0;
-            packet >> unpacked_guid >> itemsCount;
+            packet >> unpacked_guid;
             auctioneerGuid.init(unpacked_guid);
 
+            if (m_protocol.isClassic())
+            {
+                // one item with its whole stack, the handler takes the size from the item
+                uint32_t startBid = 0;
+                uint32_t buyout = 0;
+                packet >> itemGuids[0] >> startBid >> buyout >> expireTime;
+                itemsCount = 1;
+                count[0] = 0;
+                bidMoney = startBid;
+                buyoutPrice = buyout;
+                return itemGuids[0] != 0;
+            }
+
+            packet >> itemsCount;
             if (!itemsCount || itemsCount > MAX_AUCTION_ITEMS)
                 return false;
 

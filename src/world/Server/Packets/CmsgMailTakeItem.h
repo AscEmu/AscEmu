@@ -87,7 +87,9 @@ namespace AscEmu::Packets
             else if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
                 uint64_t unpackedGuid;
-                packet >> unpackedGuid >> messageId >> lowGuid;
+                packet >> unpackedGuid >> messageId;
+                if (!m_protocol.isClassic())    // a 1.x mail has one item only
+                    packet >> lowGuid;
                 gobjGuid = WoWGuid(unpackedGuid);
 
                 return true;

@@ -234,6 +234,10 @@ void WorldSession::handleTakeItemOpcode(WorldPacket& recvPacket)
         return;
     }
 
+    // a 1.x client does not say which item, it knows only the first one
+    if (srlPacket.lowGuid == 0)
+        srlPacket.lowGuid = mailMessage->items.front();
+
     const auto itr = std::find(mailMessage->items.begin(), mailMessage->items.end(), srlPacket.lowGuid);
     if (itr == mailMessage->items.end())
     {

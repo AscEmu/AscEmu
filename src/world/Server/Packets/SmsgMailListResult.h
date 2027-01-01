@@ -36,6 +36,9 @@ namespace AscEmu::Packets
             if (m_protocol.expansion >= WoW::Expansion::_WoD)
                 return writeModern(packet, now);
 
+            if (m_protocol.isClassic())
+                return writeClassic(packet, now);
+
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 uint32_t realCount = 0;
@@ -406,6 +409,64 @@ namespace AscEmu::Packets
         {
             for (size_t i = 0; i < items.size(); ++i)
                 writeAttachment(packet, items[i].get(), static_cast<uint8_t>(i));
+        }
+
+        // 1.x: a mail holds one item and its texts are item pages, the values of the item stand in the mail
+        bool writeClassic(WorldPacket& packet, uint32_t now) const
+        {
+            uint8_t count = 0;
+            packet << uint8_t(0);
+
+            for (auto const& [_, mail] : messageMap)
+            {
+                if ((mail.expire_time && now > mail.expire_time) || now < mail.delivery_time)
+                    continue;
+
+                if (count >= 50)
+                    break;
+
+                packet << uint32_t(mail.message_id);
+                packet << uint8_t(mail.message_type);
+                if (mail.message_type == MAIL_TYPE_NORMAL)
+                    packet << uint64_t(mail.sender_guid);
+                else
+                    packet << uint32_t(WoWGuid::getLowGuidFromRaw(mail.sender_guid));
+                packet << mail.subject;
+
+                uint32_t textId = 0;
+                if (!mail.body.empty())
+                {
+                    textId = sMySQLStore.getItemPageEntryByText(mail.body);
+                    if (textId == 0)
+                    {
+                        textId = sObjectMgr.generateItemPageEntry();
+                        sMySQLStore.addItemPage(textId, mail.body);
+                    }
+                }
+                packet << uint32_t(textId);
+                packet << uint32_t(0);
+                packet << uint32_t(mail.stationery);
+
+                const auto item = mail.items.empty() ? nullptr : sObjectMgr.loadItem(mail.items.front());
+                packet << uint32_t(item ? item->getEntry() : 0);
+                packet << uint32_t(item ? item->getEnchantmentId(0) : 0);
+                packet << uint32_t(item ? item->getRandomPropertiesId() : 0);
+                packet << uint32_t(item ? item->getPropertySeed() : 0);
+                packet << uint8_t(item ? item->getStackCount() : 0);
+                packet << uint32_t(item ? item->getChargesLeft() : 0);
+                packet << uint32_t(item ? item->getMaxDurability() : 0);
+                packet << uint32_t(item ? item->getDurability() : 0);
+
+                packet << uint32_t(mail.money);
+                packet << uint32_t(mail.cod);
+                packet << uint32_t(mail.checked_flag);
+                packet << float(float(mail.expire_time - now) / static_cast<float>(TimeVars::Day));
+                packet << uint32_t(0);                                  // template
+                ++count;
+            }
+
+            packet.put<uint8_t>(0, count);
+            return true;
         }
 
         // 6.x and later: count and total, then every mail; the order of sender, attachments and texts changes with 7.x, 10.x and 12.x
