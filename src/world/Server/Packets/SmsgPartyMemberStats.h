@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "PartyMemberStatsClassic.hpp"
 #include "Management/Group.h"
 #include "Objects/Units/Creatures/Pet.h"
 #include "Objects/Units/Players/Player.hpp"
@@ -38,6 +39,13 @@ namespace AscEmu::Packets
             Player* player = playerMember;
             if (player == nullptr)
                 return false;
+
+            if (m_protocol.isClassic())
+            {
+                packet << memberGuid;
+                PartyMemberStatsClassic::write(packet, player, PartyMemberStatsClassic::toClassicMask(mask));
+                return true;
+            }
 
             if (m_protocol.isMop())
             {
