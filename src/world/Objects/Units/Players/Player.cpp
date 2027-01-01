@@ -2695,7 +2695,7 @@ bool Player::create(CharCreate& charCreateContent)
 
     // check that the account creates only new ones with available races, if we're making some
     const bool raceLocked = WoW::isServerExpansion(WoW::Expansion::_Vanilla)
-        ? charCreateContent._race >= RACE_TROLL
+        ? charCreateContent._race > RACE_TROLL
         : charCreateContent._race >= RACE_BLOODELF && !(m_session->_accountFlags & ACCOUNT_FLAG_XPACK_01);
     if (raceLocked)
     {
