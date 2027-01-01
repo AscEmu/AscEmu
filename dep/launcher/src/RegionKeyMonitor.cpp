@@ -102,20 +102,20 @@ namespace AscEmu::Launcher
 
     size_t RegionKeyMonitor::patchTables()
     {
-        // the table sits in a small region; scan the small regions first and skip the large client heaps to keep a pass fast
+        // the arena holding the table has been 12 to 16 MB in every client, so scan the regions closest to that size first to reach it within a few regions
+        constexpr size_t LikelyArenaSize = 14ull * 1024 * 1024;
         std::vector<MemoryRegion> regions = m_memory.getReadableRegions();
-        std::ranges::sort(regions, [](const MemoryRegion& a, const MemoryRegion& b) { return a.size < b.size; });
+        std::erase_if(regions, [](const MemoryRegion& r) {
+            return !r.isPrivate() || !r.isWritable() || r.size < MinRecordCount * RecordSize || r.size > SoftRegionCap;
+        });
+
+        const auto sizeDistance = [](size_t size) { return size > LikelyArenaSize ? size - LikelyArenaSize : LikelyArenaSize - size; };
+        std::ranges::sort(regions, [&sizeDistance](const MemoryRegion& a, const MemoryRegion& b) { return sizeDistance(a.size) < sizeDistance(b.size); });
 
         size_t writtenKeys = 0;
         m_lastScanBytes = 0;
         for (const MemoryRegion& region : regions)
         {
-            // the table is built on the heap; image and mapped memory only hold look-alikes
-            if (!region.isPrivate() || !region.isWritable())
-                continue;
-            if (region.size < MinRecordCount * RecordSize || region.size > SoftRegionCap)
-                continue;
-
             m_lastScanBytes += region.size;
             writtenKeys += patchRegion(region);
         }
@@ -136,7 +136,6 @@ namespace AscEmu::Launcher
         {
             if (hit.complete)
             {
-                foundTable = true;
                 writtenKeys += patchTable(hit.base, hit.count, region.size);
             }
             else if (m_lookAlikes.size() < MaxLoggedLookAlikes && m_lookAlikes.insert(hit.base).second)
@@ -161,7 +160,7 @@ namespace AscEmu::Launcher
         if (const auto known = m_tables.find(tableBase); known == m_tables.end() || known->second != recordCount)
         {
             m_tables[tableBase] = recordCount;
-            writeLog(std::format("Region-key table with ids 1..{} at 0x{:X} ({}), region {} KB", recordCount, tableBase, hits.front().layout, regionSize / 1024));
+            writeLog(std::format("Region-key table with ids 1..{} at 0x{:X} ({}), region {} KB, reached after {} MB", recordCount, tableBase, hits.front().layout, regionSize / 1024, m_lastScanBytes / (1024 * 1024)));
         }
 
         size_t written = 0;
