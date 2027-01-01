@@ -320,31 +320,30 @@ namespace Version::Tables
         { DynamicObjectField::Padding,                {   60,    4,   1,    0 } },
     };
 
-    // WoWCorpse: 22 fields, 160 bytes
+    // WoWCorpse: 21 fields, 152 bytes, no party of the owner in 1.x
     static const FieldEntry<CorpseField> classicCorpseFields[] =
     {
         { CorpseField::OwnerGuid,              {   24,    8,   1,    0 } },
-        { CorpseField::PartyGuid,              {   32,    8,   1,    0 } },
-        { CorpseField::O,                      {   40,    4,   1,    0 } },
-        { CorpseField::X,                      {   44,    4,   1,    0 } },
-        { CorpseField::Y,                      {   48,    4,   1,    0 } },
-        { CorpseField::Z,                      {   52,    4,   1,    0 } },
-        { CorpseField::DisplayId,              {   56,    4,   1,    0 } },
-        { CorpseField::Item,                   {   60,    4,  19,    4 } },
-        { CorpseField::CorpseBytes1,           {  136,    4,   1,    0 } },
-        { CorpseField::CorpseBytes1Unk1,       {  136,    1,   1,    0 } },
-        { CorpseField::CorpseBytes1Race,       {  137,    1,   1,    0 } },
-        { CorpseField::CorpseBytes1Gender,     {  138,    1,   1,    0 } },
-        { CorpseField::CorpseBytes1SkinColor,  {  139,    1,   1,    0 } },
-        { CorpseField::CorpseBytes2,           {  140,    4,   1,    0 } },
-        { CorpseField::CorpseBytes2Face,       {  140,    1,   1,    0 } },
-        { CorpseField::CorpseBytes2HairStyle,  {  141,    1,   1,    0 } },
-        { CorpseField::CorpseBytes2HairColor,  {  142,    1,   1,    0 } },
-        { CorpseField::CorpseBytes2FacialHair, {  143,    1,   1,    0 } },
-        { CorpseField::Guild,                  {  144,    4,   1,    0 } },
-        { CorpseField::CorpseFlags,            {  148,    4,   1,    0 } },
-        { CorpseField::DynamicFlags,           {  152,    4,   1,    0 } },
-        { CorpseField::CorpsePadding,          {  156,    4,   1,    0 } },
+        { CorpseField::O,                      {   32,    4,   1,    0 } },
+        { CorpseField::X,                      {   36,    4,   1,    0 } },
+        { CorpseField::Y,                      {   40,    4,   1,    0 } },
+        { CorpseField::Z,                      {   44,    4,   1,    0 } },
+        { CorpseField::DisplayId,              {   48,    4,   1,    0 } },
+        { CorpseField::Item,                   {   52,    4,  19,    4 } },
+        { CorpseField::CorpseBytes1,           {  128,    4,   1,    0 } },
+        { CorpseField::CorpseBytes1Unk1,       {  128,    1,   1,    0 } },
+        { CorpseField::CorpseBytes1Race,       {  129,    1,   1,    0 } },
+        { CorpseField::CorpseBytes1Gender,     {  130,    1,   1,    0 } },
+        { CorpseField::CorpseBytes1SkinColor,  {  131,    1,   1,    0 } },
+        { CorpseField::CorpseBytes2,           {  132,    4,   1,    0 } },
+        { CorpseField::CorpseBytes2Face,       {  132,    1,   1,    0 } },
+        { CorpseField::CorpseBytes2HairStyle,  {  133,    1,   1,    0 } },
+        { CorpseField::CorpseBytes2HairColor,  {  134,    1,   1,    0 } },
+        { CorpseField::CorpseBytes2FacialHair, {  135,    1,   1,    0 } },
+        { CorpseField::Guild,                  {  136,    4,   1,    0 } },
+        { CorpseField::CorpseFlags,            {  140,    4,   1,    0 } },
+        { CorpseField::DynamicFlags,           {  144,    4,   1,    0 } },
+        { CorpseField::CorpsePadding,          {  148,    4,   1,    0 } },
     };
 
     // WoWAreaTrigger does not exist in this client version
@@ -358,7 +357,7 @@ namespace Version::Tables
         { classicContainerFields, static_cast<uint16_t>(std::size(classicContainerFields)), 488 },  // container
         { classicGameObjectFields, static_cast<uint16_t>(std::size(classicGameObjectFields)), 104 },  // gameObject
         { classicDynamicObjectFields, static_cast<uint16_t>(std::size(classicDynamicObjectFields)), 64 },  // dynamicObject
-        { classicCorpseFields, static_cast<uint16_t>(std::size(classicCorpseFields)), 160 },  // corpse
+        { classicCorpseFields, static_cast<uint16_t>(std::size(classicCorpseFields)), 152 },  // corpse
         { nullptr, 0, 0 },  // areaTrigger
     };
 }
