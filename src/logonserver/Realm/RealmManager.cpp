@@ -358,6 +358,8 @@ namespace AscEmu::Realm
 
     uint32_t RealmManager::getBuildForIP(const std::string& ip) const
     {
+        std::lock_guard lock(m_clientIPsMutex);
+
         for (const auto& clientIP : m_clientIPs)
         {
             if (clientIP.ip == ip)
@@ -368,6 +370,18 @@ namespace AscEmu::Realm
 
     void RealmManager::addBuildForIP(const std::string& ip, uint32_t build)
     {
+        std::lock_guard lock(m_clientIPsMutex);
+
+        // the last client of an address counts, a computer can have more than one version
+        for (auto& clientIP : m_clientIPs)
+        {
+            if (clientIP.ip == ip)
+            {
+                clientIP.build = build;
+                return;
+            }
+        }
+
         m_clientIPs.push_back({ ip, build });
     }
 }

@@ -455,6 +455,14 @@ void WorldSocket::setCurrentVersionAsProtocol()
 
 void WorldSocket::setClientProtocolByBuild(uint32_t build)
 {
+    // The logon server only knows the last client of an address, that can be another one: two players behind one
+    // address, or two versions on one computer. The values and tables of this world belong to its own version anyway.
+    if (WoW::getExpansionFromBuild(build) != WoW::getServerExpansion())
+    {
+        setCurrentVersionAsProtocol();
+        return;
+    }
+
     setClientProtocol(WoW::ClientProtocol{.expansion = WoW::getExpansionFromBuild(build)});
 }
 
