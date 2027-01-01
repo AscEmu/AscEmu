@@ -66,7 +66,10 @@ namespace AscEmu::Packets
             else if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
                 uint64_t unpackedGuid;
-                packet >> unpackedGuid >> nodeCount;
+                packet >> unpackedGuid;
+                if (m_protocol.isClassic())
+                    packet.readSkip<uint32_t>();    // price of the whole way
+                packet >> nodeCount;
                 guid = WoWGuid(unpackedGuid);
 
                 if (nodeCount < 2)

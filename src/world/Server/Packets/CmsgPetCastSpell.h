@@ -51,7 +51,10 @@ namespace AscEmu::Packets
             if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
                 uint64_t rawGuid = 0;
-                packet >> rawGuid >> castCount >> spellId >> castFlags;
+                if (m_protocol.isClassic())
+                    packet >> rawGuid >> spellId;
+                else
+                    packet >> rawGuid >> castCount >> spellId >> castFlags;
                 petGuid.init(rawGuid);
 
                 targets.read(packet);
