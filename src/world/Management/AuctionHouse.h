@@ -99,6 +99,16 @@ struct AuctionPacketList
     {
         packet << Id << itemEntry;
 
+        // 1.x: the permanent enchantment only, no flags in front of the owner
+        if (protocol.isClassic())
+        {
+            packet << itemEnchantment[0].Id;
+            packet << propertiesId << propertySeed << stackCount << chargesLeft << ownerGuid;
+            packet << static_cast<uint32_t>(startPrice) << static_cast<uint32_t>(outBid) << static_cast<uint32_t>(buyoutPrice);
+            packet << expireTime << highestBidderGuid << static_cast<uint32_t>(highestBid);
+            return;
+        }
+
         for (const auto& enchantment : itemEnchantment)
             packet << enchantment.Id << enchantment.duration << enchantment.charges;
 

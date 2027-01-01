@@ -85,15 +85,24 @@ namespace AscEmu::Packets
                 packet >> body;
                 packet >> stationery;
                 packet.readSkip<uint32_t>();
-                packet >> itemCount;
-
-                if (itemCount > 12)
-                    return false;
-
-                for (uint8_t i = 0; i < itemCount; ++i)
+                if (m_protocol.isClassic())
                 {
-                    packet >> itemSlot;
-                    packet >> itemGuid[i];
+                    // one item or none
+                    packet >> itemGuid[0];
+                    itemCount = itemGuid[0] != 0 ? 1 : 0;
+                }
+                else
+                {
+                    packet >> itemCount;
+
+                    if (itemCount > 12)
+                        return false;
+
+                    for (uint8_t i = 0; i < itemCount; ++i)
+                    {
+                        packet >> itemSlot;
+                        packet >> itemGuid[i];
+                    }
                 }
 
                 packet >> money32;
