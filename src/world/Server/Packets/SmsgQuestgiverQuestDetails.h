@@ -352,6 +352,33 @@ namespace AscEmu::Packets
 
                 return true;
             }
+            else if (m_protocol.isClassic())
+            {
+                packet << uint64_t(input.questGiverGuid);
+                packet << input.questId;
+                packet << input.title << input.details << input.objectives;
+                packet << uint32_t(1);                                  // accept button
+
+                packet << uint32_t(input.countRewardChoiceItem);
+                for (const auto& item : input.rewardChoiceItems)
+                {
+                    if (item.itemId)
+                        packet << item.itemId << item.count << item.displayId;
+                }
+
+                packet << uint32_t(input.countRewardItem);
+                for (const auto& item : input.rewardItems)
+                {
+                    if (item.itemId)
+                        packet << item.itemId << item.count << item.displayId;
+                }
+
+                packet << input.rewardMoney;
+                packet << input.rewardSpell;
+                packet << uint32_t(1);                                  // one emote: talk, no delay
+                packet << uint32_t(1) << uint32_t(0);
+                return true;
+            }
             else if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << uint64_t(input.questGiverGuid); // npc guid

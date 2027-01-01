@@ -84,6 +84,13 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isClassic())
+            {
+                packet << questId << uint32_t(3) << xp << rewardMoney;
+                packet << uint32_t(0);                                  // reward items, they come with their own message
+                return true;
+            }
+
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << questId << xp << rewardMoney << bonusHonor << bonusTalent << bonusArenaPoints;
