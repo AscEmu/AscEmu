@@ -77,6 +77,21 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isClassic())
+            {
+                // 1.x: guild petitions only, one value in front of the signature limits, the choices are a list
+                packet << charterId << leaderGuid << name << uint8_t(0);
+                packet << uint32_t(1);
+                packet << uint32_t(9) << uint32_t(9);                   // minimum and maximum signatures
+                packet << uint32_t(0) << uint32_t(0);                   // deadline, issue date
+                packet << uint32_t(0) << uint32_t(0) << uint32_t(0);    // allowed guild, classes, races
+                packet << uint16_t(0);                                  // allowed gender
+                packet << uint32_t(1) << uint32_t(60);                  // minimum and maximum level
+                packet << uint32_t(0);                                  // choices
+                packet << uint32_t(0);                                  // static type
+                return true;
+            }
+
             packet << charterId << leaderGuid << name << uint8_t(0);
             if (type == CHARTER_TYPE_GUILD)
                 packet << uint32_t(9) << uint32_t(9);
