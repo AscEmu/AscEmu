@@ -17,13 +17,15 @@ inline constexpr size_t MAX_TAXI_MASK_SIZE = 512;
     if (WoW::hasOwnClientData(expansion))
         return MAX_TAXI_MASK_SIZE;
 
+    // bytes, one bit per taxi node
     switch (expansion)
     {
         case WoW::Expansion::_Vanilla:
+            return 8 * sizeof(uint32_t);
         case WoW::Expansion::_TBC:
-            return 12;
+            return 16 * sizeof(uint32_t);
         case WoW::Expansion::_WotLK:
-            return 14;
+            return 14 * sizeof(uint32_t);
         case WoW::Expansion::_Cata:
             return 114;
         case WoW::Expansion::_Mop:

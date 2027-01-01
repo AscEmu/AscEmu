@@ -40,7 +40,7 @@ namespace AscEmu::Packets
 size_t expectedSize() const override
         {
             return m_protocol.expansion < WoW::Expansion::_Cata ?
-                       4 + 8 + 4 + (4 * maskSize) :
+                       4 + 8 + 4 + maskSize :
                        4 + 8 + 4 + 4 + maskSize;
         }
 
@@ -110,17 +110,11 @@ size_t expectedSize() const override
             {
                 packet << uint32_t(maskSize);
             }
-            for (size_t i = 0; i < LEGACY_MASK_ENTRIES; ++i)
-            {
-                if (m_protocol.expansion < WoW::Expansion::_Cata)
-                {
-                    packet << static_cast<uint32_t>(taxiMask[i]);
-                }
-                else
-                {
-                    packet << static_cast<uint8_t>(taxiMask[i]);
-                }
-            }
+
+            // before 4.x the client reads exactly the mask of its version
+            const size_t maskEntries = m_protocol.expansion < WoW::Expansion::_Cata ? maskSize : LEGACY_MASK_ENTRIES;
+            for (size_t i = 0; i < maskEntries; ++i)
+                packet << static_cast<uint8_t>(taxiMask[i]);
 
             return true;
         }
