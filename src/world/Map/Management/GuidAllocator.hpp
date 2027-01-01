@@ -57,7 +57,20 @@ private:
     }
 
 private:
-    std::mutex m_mutex;
-    uint32_t   m_nextLow[16]{};
-    std::deque<uint32_t> m_reuse[16];
+    struct Pool
+    {
+        std::mutex mutex;
+        uint32_t nextLow[16]{};
+        std::deque<uint32_t> reuse[16];
+    };
+
+    // Every map has its own allocator, but a transporter keeps its guid when it changes the map, and a 6.x or later
+    // client knows it by the counter alone: two maps must not give out the same one.
+    Pool& poolOf(uint32_t highTypeMasked)
+    {
+        return highTypeMasked == HIGHGUID_TYPE_TRANSPORTER ? s_transporters : m_own;
+    }
+
+    static Pool s_transporters;
+    Pool m_own;
 };

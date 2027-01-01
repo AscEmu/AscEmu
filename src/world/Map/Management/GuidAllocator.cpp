@@ -6,6 +6,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "GuidAllocator.hpp"
 #include <algorithm>
 
+GuidAllocator::Pool GuidAllocator::s_transporters;
+
 uint32_t GuidAllocator::allocateLow(uint32_t highTypeMasked, bool canReuse)
 {
     const int idx = slotOf(highTypeMasked);
@@ -14,16 +16,17 @@ uint32_t GuidAllocator::allocateLow(uint32_t highTypeMasked, bool canReuse)
         throw std::logic_error("unsupported HighGuid for allocation");
     }
 
-    std::lock_guard<std::mutex> lock(m_mutex);
+    Pool& pool = poolOf(highTypeMasked);
+    std::lock_guard<std::mutex> lock(pool.mutex);
 
-    if (canReuse && !m_reuse[idx].empty())
+    if (canReuse && !pool.reuse[idx].empty())
     {
-        uint32_t lowGuid = m_reuse[idx].front();
-        m_reuse[idx].pop_front();
+        uint32_t lowGuid = pool.reuse[idx].front();
+        pool.reuse[idx].pop_front();
         return lowGuid;
     }
 
-    uint32_t& next = m_nextLow[idx];
+    uint32_t& next = pool.nextLow[idx];
 
     if (next >= 0xFFFFFFu)
     {
@@ -91,14 +94,16 @@ uint64_t GuidAllocator::allocCorpse(bool canReuse)
 
 void GuidAllocator::reserve(const uint64_t& guid)
 {
-    const int idx = slotOf(extractHighType(guid));
+    const uint32_t typeMasked = extractHighType(guid);
+    const int idx = slotOf(typeMasked);
     if (idx < 0)
         return;
 
     const uint32_t low = extractLow24(guid);
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (m_nextLow[idx] < low)
-        m_nextLow[idx] = low;
+    Pool& pool = poolOf(typeMasked);
+    std::lock_guard<std::mutex> lock(pool.mutex);
+    if (pool.nextLow[idx] < low)
+        pool.nextLow[idx] = low;
 }
 
 void GuidAllocator::release(const uint64_t& guid)
@@ -111,6 +116,7 @@ void GuidAllocator::release(const uint64_t& guid)
     }
 
     const uint32_t low = extractLow24(guid);
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_reuse[idx].push_back(low);
+    Pool& pool = poolOf(typeMasked);
+    std::lock_guard<std::mutex> lock(pool.mutex);
+    pool.reuse[idx].push_back(low);
 }
