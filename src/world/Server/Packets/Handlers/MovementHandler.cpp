@@ -464,7 +464,7 @@ void WorldSession::handleMovementOpcodes(WorldPacket& recvData)
                     mover->obj_movement_info.transport_position.o = sessionMovementInfo.transport_position.o;
                 }
             }
-            else if (mover->GetTransport()->getGuid() != movementInfo.transport_guid)
+            else if (mover->GetTransport() != sTransportHandler.getTransporter(movementInfo.transport_guid))
             {
                 Transporter* oldTransport = mover->GetTransport();
                 removePetFromTransport(mover->ToPlayer(), oldTransport);
