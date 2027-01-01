@@ -99,6 +99,7 @@ WorldSession::~WorldSession()
     if (_player)
     {
         sLogger.failure("warning: logged out player in worldsession destructor");
+        bDeleted = true;
         LogoutPlayer(true);
     }
 
@@ -164,8 +165,10 @@ uint8_t WorldSession::Update(uint32_t InstanceID)
             return 0;
         }
 
+        // the long delay is for the character; a session at the character list only waits until its map has
+        // destroyed the character that logged out
         if (!_logoutTime)
-            _logoutTime = m_currMsTime + PLAYER_LOGOUT_DELAY;
+            _logoutTime = m_currMsTime + (_player != nullptr || m_loggingInPlayer != nullptr ? PLAYER_LOGOUT_DELAY : 2000);
     }
 
     while (auto packet = _recvQueue.tryPop())
@@ -448,10 +451,12 @@ void WorldSession::LogoutPlayer(bool Save)
             lifecycleMap->getObjectFactory().recycleAndDestroy(detachedPlayer, true);
 
         // A connected client is now back at character select and must be
-        // processed by the global world-session thread. Disconnected sessions
-        // are about to be deleted and must never be re-added globally. Publish
-        // global ownership only after all Player cleanup has finished.
-        if (_socket != nullptr && !bDeleted)
+        // processed by the global world-session thread. Sessions that are
+        // about to be deleted must never be re-added globally. The socket is
+        // not asked here: it can close during this logout, and then only the
+        // global thread is left to remove the session. Publish global
+        // ownership only after all Player cleanup has finished.
+        if (!bDeleted)
         {
             SetGlobalUpdateOwner();
             sWorld.addGlobalSession(this);
