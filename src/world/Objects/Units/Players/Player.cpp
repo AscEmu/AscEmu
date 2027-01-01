@@ -9752,14 +9752,6 @@ void Player::sendFriendStatus(bool comesOnline)
 
 void Player::sendFriendLists(uint32_t flags)
 {
-    std::vector<SmsgContactListMember> contactMemberList;
-
-    if (flags & 0x01)    // friend
-    {
-        uint32_t maxCount = 0;
-
-        std::lock_guard<std::mutex> guard(m_mutexFriendList);
-        for (auto friends : m_socialIFriends)
     if ((flags & 0x02) && m_session->getClientProtocol().isClassic())
     {
         SmsgIgnoreList ignoreListPacket;
@@ -9778,6 +9770,14 @@ void Player::sendFriendLists(uint32_t flags)
         flags &= ~0x02u;
     }
 
+    std::vector<SmsgContactListMember> contactMemberList;
+
+    if (flags & 0x01)    // friend
+    {
+        uint32_t maxCount = 0;
+
+        std::lock_guard<std::mutex> guard(m_mutexFriendList);
+        for (auto friends : m_socialIFriends)
         {
             SmsgContactListMember friendListMember;
             friendListMember.guid = friends.friendGuid;

@@ -47,7 +47,9 @@ namespace AscEmu::Packets
                 packet << option;
                 if (option == 0)
                 {
-                    packet << playerGuid << icon << guid;
+                    if (!m_protocol.isClassic())
+                        packet << playerGuid;
+                    packet << icon << guid;
                 }
                 else
                 {

@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include <bit>
 #include <cstdint>
 
 namespace AscEmu::Packets
@@ -52,6 +53,13 @@ namespace AscEmu::Packets
                 packet << int32_t(0);
                 packet.writeBit(false);
                 packet.flushBits();
+                return true;
+            }
+
+            if (m_protocol.isClassic())
+            {
+                // no spell, and the school is a number
+                packet << victimGuid << attackerGuid << damage << uint32_t(schoolMask != 0 ? std::countr_zero(schoolMask) : 0);
                 return true;
             }
 

@@ -63,6 +63,8 @@ namespace AscEmu::Packets
                 return false;
 
             packet << targetGuid << casterGuid << itemId << enchantmentId;
+            if (m_protocol.isClassic())
+                packet << uint8_t(0);       // flag, 0 for a normal enchantment
 
             return true;
         }

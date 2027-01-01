@@ -33,7 +33,11 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            packet << newMapId << status;
+            // 1.x: the reason only
+            if (m_protocol.isClassic())
+                packet << uint8_t(status);
+            else
+                packet << newMapId << status;
 
             return true;
         }

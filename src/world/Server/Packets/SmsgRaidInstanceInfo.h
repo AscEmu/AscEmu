@@ -107,7 +107,8 @@ namespace AscEmu::Packets
                         packet << uint32_t(nextReset - now);
 
                         packet << uint32_t(save->getInstanceId());
-                        packet << uint32_t(counter);
+                        if (!m_protocol.isClassic())
+                            packet << uint32_t(counter);
                     }
                     else
                     {
