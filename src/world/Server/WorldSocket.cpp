@@ -499,6 +499,10 @@ uint8_t WorldSocket::_outPacket(uint32_t opcode, size_t len, const void* data)
     if (!isConnected())
         return OUTPACKET_RESULT_NOT_CONNECTED;
 
+    // a packet this client does not have
+    if (Version::opcodeHexFor(opcode, m_protocol) == 0)
+        return OUTPACKET_RESULT_SUCCESS;
+
     burstBegin();
 
     if (writeBuffer.GetSpace() < (len + 4))
