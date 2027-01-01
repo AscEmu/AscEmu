@@ -29,7 +29,7 @@ namespace AscEmu::Packets
         }
 
         CmsgGuildSetRank(uint32_t newRankId, uint32_t newRights, std::string rankName, uint32_t moneyPerDay) :
-            ManagedPacket(CMSG_GUILD_SET_RANK, 4 + 4 + 1 + 4),
+            ManagedPacket(CMSG_GUILD_SET_RANK, 4 + 4 + 1),
             newRankId(newRankId),
             newRights(newRights),
             rankName(rankName),

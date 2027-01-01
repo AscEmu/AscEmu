@@ -34,6 +34,14 @@ namespace AscEmu::Packets
         {
         }
 
+        bool deserialise(WorldPacket& packet) override
+        {
+            if (packet.remaining() < (m_protocol.isClassic() ? 5u : m_minimum_size))
+                return false;
+
+            return internalDeserialise(packet);
+        }
+
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
@@ -41,6 +49,15 @@ namespace AscEmu::Packets
             {
                 skipInvUpdate(packet);
                 packet >> srcInventorySlot >> srcSlot >> destInventorySlot >> destSlot >> itemCount;
+                return true;
+            }
+
+            if (m_protocol.isClassic())
+            {
+                // the amount is one byte
+                uint8_t amount = 0;
+                packet >> srcInventorySlot >> srcSlot >> destInventorySlot >> destSlot >> amount;
+                itemCount = amount;
                 return true;
             }
 

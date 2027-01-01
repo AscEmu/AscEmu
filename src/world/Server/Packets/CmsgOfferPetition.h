@@ -39,7 +39,7 @@ namespace AscEmu::Packets
         size_t expectedSize() const override
         {
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
-                return m_minimum_size;
+                return m_protocol.isClassic() ? 16 : m_minimum_size; // 1.x: both guids only
             else if (m_protocol.isMop())
                 return 6; // uint32 + 2 bytes holding the bits of both packed guids
             return 0;
@@ -62,7 +62,8 @@ namespace AscEmu::Packets
             {
                 uint64_t unpackedItemGuid;
                 uint64_t unpackedGuid;
-                packet.readSkip<uint32_t>();
+                if (!m_protocol.isClassic())
+                    packet.readSkip<uint32_t>();
                 packet >> unpackedItemGuid >> unpackedGuid;
                 itemGuid.init(unpackedItemGuid);
                 playerGuid.init(unpackedGuid);

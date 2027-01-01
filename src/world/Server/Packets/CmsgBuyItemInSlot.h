@@ -35,11 +35,22 @@ namespace AscEmu::Packets
         {
         }
 
+        bool deserialise(WorldPacket& packet) override
+        {
+            if (packet.remaining() < (m_protocol.isClassic() ? 22u : m_minimum_size))
+                return false;
+
+            return internalDeserialise(packet);
+        }
+
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
             uint64_t unpackedGuid;
-            packet >> unpackedGuid >> itemId >> vendorSlot >> bagGuid >> slot >> amount;
+            packet >> unpackedGuid >> itemId;
+            if (!m_protocol.isClassic())
+                packet >> vendorSlot;
+            packet >> bagGuid >> slot >> amount;
             srcGuid.init(unpackedGuid);
             return true;
         }

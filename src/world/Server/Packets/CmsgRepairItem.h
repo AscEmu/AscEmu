@@ -43,7 +43,7 @@ namespace AscEmu::Packets
         size_t expectedSize() const override
         {
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
-                return m_minimum_size;
+                return m_protocol.isClassic() ? 16 : m_minimum_size; // 1.x: no guild bank flag
             else if (m_protocol.isMop())
                 return 3; // 3 bytes holding the bits of both packed guids and the guild flag
             return 0;
