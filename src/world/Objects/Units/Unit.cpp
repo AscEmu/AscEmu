@@ -8418,13 +8418,16 @@ void Unit::buildMovementPacket(ByteBuffer* data)
             }
             if (Unit* u = getVehicleBase())
                 obj_movement_info.transport_guid = u->getGuid();
-            * data << obj_movement_info.transport_guid;
-            *data << obj_movement_info.transport_guid;
+            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+                *data << uint64_t(obj_movement_info.transport_guid.getRawGuid());
+            else
+                *data << obj_movement_info.transport_guid;
             *data << GetTransOffsetX();
             *data << GetTransOffsetY();
             *data << GetTransOffsetZ();
             *data << GetTransOffsetO();
-            *data << GetTransTime();
+            if (!WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+                *data << GetTransTime();
             if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
             {
                 *data << GetTransSeat();
@@ -8434,8 +8437,9 @@ void Unit::buildMovementPacket(ByteBuffer* data)
         }
 
         // 0x02200000
-        if ((getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING))
-            || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla)
+            ? (getUnitMovementFlags() & MOVEFLAG_SWIMMING) != 0
+            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
             *data << getMovementInfo()->pitch_rate;
 
         *data << getMovementInfo()->fall_time;
@@ -8476,12 +8480,16 @@ void Unit::buildMovementPacket(ByteBuffer* data, float x, float y, float z, floa
     {
         if (hasUnitMovementFlag(MOVEFLAG_TRANSPORT))
         {
-            *data << obj_movement_info.transport_guid;
+            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+                *data << uint64_t(obj_movement_info.transport_guid.getRawGuid());
+            else
+                *data << obj_movement_info.transport_guid;
             *data << GetTransOffsetX();
             *data << GetTransOffsetY();
             *data << GetTransOffsetZ();
             *data << GetTransOffsetO();
-            *data << GetTransTime();
+            if (!WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+                *data << GetTransTime();
             if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
             {
                 *data << GetTransSeat();
@@ -8491,8 +8499,9 @@ void Unit::buildMovementPacket(ByteBuffer* data, float x, float y, float z, floa
         }
 
         // 0x02200000
-        if ((getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING))
-            || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
+        if (WoW::isServerExpansion(WoW::Expansion::_Vanilla)
+            ? (getUnitMovementFlags() & MOVEFLAG_SWIMMING) != 0
+            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
             *data << getMovementInfo()->pitch_rate;
 
         *data << getMovementInfo()->fall_time;
