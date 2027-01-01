@@ -42,9 +42,10 @@ void GuidAllocator::setLowBase(uint32_t highTypeMasked, uint32_t base)
     if (idx < 0)
         return;
 
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (base < 0xFFFFFFu && m_nextLow[idx] < base)
-        m_nextLow[idx] = base;
+    Pool& pool = poolOf(highTypeMasked);
+    std::lock_guard<std::mutex> lock(pool.mutex);
+    if (base < 0xFFFFFFu && pool.nextLow[idx] < base)
+        pool.nextLow[idx] = base;
 }
 
 uint64_t GuidAllocator::packRaw(uint32_t highType, uint32_t entryId, uint32_t lowCounter)
