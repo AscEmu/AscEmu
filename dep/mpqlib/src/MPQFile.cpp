@@ -17,14 +17,14 @@ MPQFile::MPQFile(mpqlib::MpqPatchChain& mpq, const char* filename, bool warnNoEx
     if (!reader)
     {
         if (warnNoExist)
-            fprintf(stderr, "Can't open %s!\n", filename);
+            printf("Can't open %s!\n", filename);
         m_eof = true;
         return;
     }
 
     if (reader->size() <= 1)
     {
-        fprintf(stderr, "Can't open %s, size = %u!\n", filename, static_cast<uint32_t>(reader->size()));
+        printf("Can't open %s, size = %u!\n", filename, static_cast<uint32_t>(reader->size()));
         m_eof = true;
         return;
     }
@@ -40,7 +40,7 @@ MPQFile::MPQFile(std::vector<std::byte> data, const char* filename) :
     if (data.size() <= 1)
     {
         if (!data.empty())
-            fprintf(stderr, "Can't open %s, size = %u!\n", filename, static_cast<uint32_t>(data.size()));
+            printf("Can't open %s, size = %u!\n", filename, static_cast<uint32_t>(data.size()));
         m_eof = true;
         return;
     }

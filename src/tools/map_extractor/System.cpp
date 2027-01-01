@@ -38,7 +38,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <execution>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -56,6 +55,10 @@
 #include "CascMapExtractor.hpp"
 #include "MapExtractorState.hpp"
 #include "mpqlib/CascStorage.hpp"
+#include "ClientDataVersion.hpp"
+#include "ToolFolders.hpp"
+#include "Progress.hpp"
+#include "ParallelFor.hpp"
 
 namespace fs = std::filesystem;
 using mpqlib::ClientVersion;
@@ -123,13 +126,13 @@ namespace
         if (!tree)
         {
             if (log)
-                printf("No such file %.*s\n", static_cast<int>(filename.size()), filename.data());
+                Progress::message("No such file %.*s\n", static_cast<int>(filename.size()), filename.data());
             return std::nullopt;
         }
 
         if (!isValidVersionChunk(tree->find("MVER")))
         {
-            printf("Error loading %.*s\n", static_cast<int>(filename.size()), filename.data());
+            Progress::message("Error loading %.*s\n", static_cast<int>(filename.size()), filename.data());
             return std::nullopt;
         }
 
@@ -160,7 +163,7 @@ std::optional<mpqlib::ChunkTree> loadAdtChunkTreeFromBytes(std::vector<std::byte
     auto tree = mpqlib::ChunkTree::load(std::move(bytes), kModernAdtTags);
     if (!tree || !isValidVersionChunk(tree->find("MVER")))
     {
-        printf("Error loading %.*s\n", static_cast<int>(description.size()), description.data());
+        Progress::message("Error loading %.*s\n", static_cast<int>(description.size()), description.data());
         return std::nullopt;
     }
     return tree;
@@ -171,7 +174,7 @@ std::optional<mpqlib::ChunkTree> loadCascWdtChunkTreeFromBytes(std::vector<std::
     auto tree = mpqlib::ChunkTree::load(std::move(bytes), kCascWdtTags);
     if (!tree || !isValidVersionChunk(tree->find("MVER")))
     {
-        printf("Error loading %.*s\n", static_cast<int>(description.size()), description.data());
+        Progress::message("Error loading %.*s\n", static_cast<int>(description.size()), description.data());
         return std::nullopt;
     }
     return tree;
@@ -235,7 +238,7 @@ uint32_t CONF_TargetBuild = 0;
 // lists, and the DBC-folder/base-set cutoff builds all now live in
 // mpqlib::ClientArchiveData - they're properties of the client itself
 // (or, for the archive set, of what a *kind* of tool needs from it), not
-// specific to this tool, and are shared with vmap4_extractor and
+// specific to this tool, and are shared with vmap_extractor and
 // creature_data. This tool gets mpqlib::dbcAndMapArchiveList() - it only
 // needs DBC/map/terrain data, not model/WMO geometry. NOTE: this file used
 // a single (Cata-only) cutoff pair for both Cata and Mop until this
@@ -271,13 +274,13 @@ void Usage(char const* prg)
     printf(
         "Usage:\n"
         "%s -[var] [value]\n"
-        "-i set input path (max %d characters)\n"
-        "-o set output path (max %d characters)\n"
+        "-i set input path, the client (searched by the tool itself if it is not given)\n"
+        "-o set output path, created if it does not exist (its dbc and maps folders are replaced)\n"
         "-e extract only MAP(1)/DBC(2)/Camera(4, Cata+ only) - standard: MAP+DBC(3)\n"
         "-f height stored as int (less map size but lost some accuracy) 1 by default\n"
         "-b target build (Cata+ only)\n"
         "-s 1: scan the whole CASC archive for DB2 files instead of using the indexed table list of the build (CASC clients only)\n"
-        "Example: %s -f 0 -i \"c:\\games\\game\"", prg, MAX_PATH_LENGTH - 1, MAX_PATH_LENGTH - 1, prg);
+        "Example: %s -f 0 -i \"c:\\games\\game\"\n", prg, prg);
     exit(1);
 }
 
@@ -285,29 +288,18 @@ void HandleArgs(int argc, char* arg[])
 {
     for (int c = 1; c < argc; ++c)
     {
+        // read by ToolFolders
+        if (ToolFolders::isFolderOption(arg[c]))
+        {
+            ++c;
+            continue;
+        }
+
         if (arg[c][0] != '-')
             Usage(arg[0]);
 
         switch (arg[c][1])
         {
-            case 'i':
-                if (c + 1 < argc && strlen(arg[c + 1]) < MAX_PATH_LENGTH)
-                {
-                    strncpy(input_path, arg[c++ + 1], MAX_PATH_LENGTH);
-                    input_path[MAX_PATH_LENGTH - 1] = '\0';
-                }
-                else
-                    Usage(arg[0]);
-                break;
-            case 'o':
-                if (c + 1 < argc && strlen(arg[c + 1]) < MAX_PATH_LENGTH)
-                {
-                    strncpy(output_path, arg[c++ + 1], MAX_PATH_LENGTH);
-                    output_path[MAX_PATH_LENGTH - 1] = '\0';
-                }
-                else
-                    Usage(arg[0]);
-                break;
             case 'f':
                 if (c + 1 < argc)
                     CONF_allow_float_to_int = atoi(arg[c++ + 1]) != 0;
@@ -337,6 +329,7 @@ void HandleArgs(int argc, char* arg[])
                     Usage(arg[0]);
                 break;
             default:
+                Usage(arg[0]);
                 break;
         }
     }
@@ -407,7 +400,6 @@ uint32_t ReadBuild(int locale)
 
 uint32_t ReadMapDBC()
 {
-    printf("Read Map.dbc file... ");
 
     DBCFile dbc(IsLegacyMapFormat() ? *WorldMpq : *LocaleMpq, "DBFilesClient\\Map.dbc");
     if (!dbc.open())
@@ -433,7 +425,7 @@ uint32_t ReadMapDBC()
         strncpy(map_ids[x].name, map_name, max_map_name_length);
         map_ids[x].name[max_map_name_length - 1] = '\0';
     }
-    printf("Done! (%u maps loaded)\n", static_cast<uint32_t>(map_count));
+    printf("  %-10s %u\n", "Maps", static_cast<uint32_t>(map_count));
     return static_cast<uint32_t>(map_count);
 }
 
@@ -441,7 +433,6 @@ uint32_t ReadMapDBC()
 
 void ReadAreaTableDBC()
 {
-    printf("Read AreaTable.dbc file...");
     DBCFile dbc(*WorldMpq, "DBFilesClient\\AreaTable.dbc");
     if (!dbc.open())
     {
@@ -456,12 +447,11 @@ void ReadAreaTableDBC()
     for (uint32_t x = 0; x < area_count; ++x)
         legacyAreaFlagById[dbc.getRow(x).getUInt(0)] = static_cast<uint16_t>(dbc.getRow(x).getUInt(3));
 
-    printf("Done! (%u areas loaded)\n", static_cast<uint32_t>(area_count));
+    printf("  %-10s %u\n", "Areas", static_cast<uint32_t>(area_count));
 }
 
 void ReadLegacyLiquidTypeTableDBC()
 {
-    printf("Read LiquidType.dbc file...");
     DBCFile dbc(*WorldMpq, "DBFilesClient\\LiquidType.dbc");
     if (!dbc.open())
     {
@@ -476,7 +466,7 @@ void ReadLegacyLiquidTypeTableDBC()
     for (uint32_t x = 0; x < liqTypeCount; ++x)
         legacyLiquidSoundBankById[dbc.getRow(x).getUInt(0)] = static_cast<uint16_t>(dbc.getRow(x).getUInt(3));
 
-    printf("Done! (%u LiqTypes loaded)\n", static_cast<uint32_t>(liqTypeCount));
+    printf("  %-10s %u\n", "Liquids", static_cast<uint32_t>(liqTypeCount));
 }
 
 // --- Cata+ area/liquid DBC reads ---
@@ -485,7 +475,6 @@ void ReadLegacyLiquidTypeTableDBC()
 
 void ReadLiquidMaterialTable()
 {
-    printf("Read LiquidMaterial.dbc file...\n");
     DBCFile dbc(*LocaleMpq, "DBFilesClient\\LiquidMaterial.dbc");
     if (!dbc.open())
     {
@@ -499,12 +488,10 @@ void ReadLiquidMaterialTable()
         liquidType.LVF = static_cast<int8_t>(dbc.getRow(x).getUInt(1));
     }
 
-    printf("Done! (" SZFMTD " LiquidMaterials loaded)\n", LiquidMaterials.size());
 }
 
 void ReadLiquidObjectTable()
 {
-    printf("Read LiquidObject.dbc file...\n");
     DBCFile dbc(*LocaleMpq, "DBFilesClient\\LiquidObject.dbc");
     if (!dbc.open())
     {
@@ -518,12 +505,10 @@ void ReadLiquidObjectTable()
         liquidType.LiquidTypeID = static_cast<uint16_t>(dbc.getRow(x).getUInt(3));
     }
 
-    printf("Done! (" SZFMTD " LiquidObjects loaded)\n", LiquidObjects.size());
 }
 
 void ReadLiquidTypeTable()
 {
-    printf("Read LiquidType.dbc file...");
     DBCFile dbc(*LocaleMpq, "DBFilesClient\\LiquidType.dbc");
     if (!dbc.open())
     {
@@ -538,7 +523,6 @@ void ReadLiquidTypeTable()
         liquidType.MaterialID = static_cast<uint8_t>(dbc.getRow(x).getUInt(14));
     }
 
-    printf("Done! (" SZFMTD " LiquidTypes loaded)\n", LiquidTypes.size());
 }
 
 //
@@ -546,7 +530,6 @@ void ReadLiquidTypeTable()
 //
 
 static char const* MAP_MAGIC = "MAPS";
-static char const* MAP_VERSION_MAGIC = "v1.3";
 static char const* MAP_AREA_MAGIC = "AREA";
 static char const* MAP_HEIGHT_MAGIC = "MHGT";
 static char const* MAP_LIQUID_MAGIC = "MLIQ";
@@ -707,7 +690,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
 
     map_fileheader map{};
     map.mapMagic = *reinterpret_cast<uint32_t const*>(MAP_MAGIC);
-    map.versionMagic = *reinterpret_cast<uint32_t const*>(MAP_VERSION_MAGIC);
+    map.versionMagic = ClientData::MAP_VERSION;
     map.buildMagic = build;
 
     memset(area_ids, 0, sizeof(area_ids));
@@ -736,7 +719,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
 
         if (mcnk->iy > ADT_CELLS_PER_GRID - 1 || mcnk->ix > ADT_CELLS_PER_GRID - 1)
         {
-            printf("\n ADT_CELLS_PER_GRID %u max %u\n", mcnk->iy, ADT_CELLS_PER_GRID);
+            Progress::message("ADT_CELLS_PER_GRID %u max %u\n", mcnk->iy, ADT_CELLS_PER_GRID);
             continue;
         }
 
@@ -752,7 +735,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
             else
             {
                 if (areaid && areaid <= legacyMaxAreaId)
-                    printf("File: %s\nCan't find area flag for areaid %u [%u, %u].\n", inputPath.c_str(), areaid, mcnk->ix, mcnk->iy);
+                    Progress::message("File: %s\nCan't find area flag for areaid %u [%u, %u].\n", inputPath.c_str(), areaid, mcnk->ix, mcnk->iy);
                 area_ids[mcnk->iy][mcnk->ix] = 0xffff;
             }
         }
@@ -863,7 +846,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
                 }
 
                 if (!count && liquid_flags[mcnk->iy][mcnk->ix])
-                    fprintf(stderr, "Wrong liquid detect in MCLQ chunk");
+                    Progress::message("Wrong liquid detect in MCLQ chunk\n");
 
                 for (int y = 0; y <= ADT_CELL_SIZE; ++y)
                 {
@@ -897,7 +880,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
 
     if (!foundAnyCell)
     {
-        printf("Can't find cells in '%s'\n", inputPath.c_str());
+        Progress::message("Can't find cells in '%s'\n", inputPath.c_str());
         return false;
     }
 
@@ -941,7 +924,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
                         case LIQUID_TYPE_MAGMA: liquid_flags[i][j] |= MAP_LIQUID_TYPE_MAGMA; break;
                         case LIQUID_TYPE_SLIME: liquid_flags[i][j] |= MAP_LIQUID_TYPE_SLIME; break;
                         default:
-                            printf("\nCan't find Liquid type %u for map %s\nchunk %d,%d\n", h->LiquidType, inputPath.c_str(), i, j);
+                            Progress::message("Can't find Liquid type %u for map %s\nchunk %d,%d\n", h->LiquidType, inputPath.c_str(), i, j);
                             break;
                     }
 
@@ -949,7 +932,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
                         liquid_flags[i][j] |= MAP_LIQUID_TYPE_DARK_WATER;
 
                     if (!count && liquid_flags[i][j])
-                        printf("Wrong liquid detect in MH2O chunk");
+                        Progress::message("Wrong liquid detect in MH2O chunk\n");
 
                     float const* height = h2o->GetLegacyLiquidHeightMap(h);
                     int pos = 0;
@@ -970,7 +953,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
                     auto const liquidTypeEntry = LiquidTypes.find(liquid_entry[i][j]);
                     if (liquidTypeEntry == LiquidTypes.end())
                     {
-                        printf("\nCan't find Liquid type %u for map %s\nchunk %d,%d\n", liquid_entry[i][j], inputPath.c_str(), i, j);
+                        Progress::message("Can't find Liquid type %u for map %s\nchunk %d,%d\n", liquid_entry[i][j], inputPath.c_str(), i, j);
                         continue;
                     }
 
@@ -1004,12 +987,12 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
                         case LIQUID_TYPE_MAGMA: liquid_flags[i][j] |= MAP_LIQUID_TYPE_MAGMA; break;
                         case LIQUID_TYPE_SLIME: liquid_flags[i][j] |= MAP_LIQUID_TYPE_SLIME; break;
                         default:
-                            printf("\nCan't find Liquid type %u for map %s\nchunk %d,%d\n", h->LiquidType, inputPath.c_str(), i, j);
+                            Progress::message("Can't find Liquid type %u for map %s\nchunk %d,%d\n", h->LiquidType, inputPath.c_str(), i, j);
                             break;
                     }
 
                     if (!count && liquid_flags[i][j])
-                        printf("Wrong liquid detect in MH2O chunk");
+                        Progress::message("Wrong liquid detect in MH2O chunk\n");
 
                     int pos = 0;
                     for (int y = 0; y <= h->GetHeight(); y++)
@@ -1309,7 +1292,7 @@ bool ConvertADT(mpqlib::ChunkTree const& adtTree, std::string const& inputPath, 
     std::ofstream outFile(outputPath, std::ofstream::out | std::ofstream::binary);
     if (!outFile)
     {
-        printf("Can't create the output file '%s'\n", outputPath.c_str());
+        Progress::message("Can't create the output file '%s'\n", outputPath.c_str());
         return false;
     }
 
@@ -1390,7 +1373,6 @@ void ExtractMapsFromMpq(uint32_t build)
     char mpq_filename[1024];
     char output_filename[1024];
 
-    printf("Extracting maps...\n");
 
     uint32_t map_count = ReadMapDBC();
 
@@ -1419,10 +1401,8 @@ void ExtractMapsFromMpq(uint32_t build)
     // thread_local for the same reason.
     std::vector<MapTileWorkItem> workItems;
 
-    printf("Discovering tiles\n");
     for (uint32_t z = 0; z < map_count; ++z)
     {
-        printf("Discover %s (%u/%u)\n", map_ids[z].name, z + 1, map_count);
         sprintf(mpq_map_name, "World\\Maps\\%s\\%s.wdt", map_ids[z].name, map_ids[z].name);
 
         auto wdt = loadWdtChunkTree(mpq_map_name, false);
@@ -1440,7 +1420,7 @@ void ExtractMapsFromMpq(uint32_t build)
         }
         catch (std::exception const& e)
         {
-            printf("Error reading %s: %s\n", mpq_map_name, e.what());
+            Progress::message("Error reading %s: %s\n", mpq_map_name, e.what());
             continue;
         }
         wdt_MAIN const& mainData = *mainDataPtr;
@@ -1458,23 +1438,11 @@ void ExtractMapsFromMpq(uint32_t build)
             }
         }
     }
-    printf("Converting %zu map tiles...\n", workItems.size());
+    Progress progress("Ground", workItems.size());
 
-    // Purely cosmetic: ConvertADT() itself has no progress hooks, and with
-    // tiles now converting in parallel this phase can run for minutes with
-    // zero console output otherwise. Reports roughly every 1% (at least
-    // every tile, for small work sets) - fetch_add's return value ensures
-    // exactly one thread's increment lands on each reporting boundary, so
-    // concurrent tiles finishing near-simultaneously don't double-print or
-    // get skipped. The print itself is mutex-guarded purely to keep one
-    // line's worth of output from interleaving with another's.
-    std::atomic<size_t> tilesCompleted{ 0 };
-    std::mutex progressMutex;
-    size_t const total = workItems.size();
-    size_t const reportInterval = std::max<size_t>(1, total / 100);
-
-    std::for_each(std::execution::par, workItems.begin(), workItems.end(), [build, &tilesCompleted, &progressMutex, total, reportInterval](MapTileWorkItem const& item)
+    parallelFor(workItems.size(), [&](size_t index)
     {
+        MapTileWorkItem const& item = workItems[index];
         // ChunkNode::as<T>() throws instead of asserting when a chunk's
         // byte-scan match turns out too small for the struct requested -
         // catch it here so one malformed/false-positive-matched tile is
@@ -1487,19 +1455,11 @@ void ExtractMapsFromMpq(uint32_t build)
         }
         catch (std::exception const& e)
         {
-            printf("Error converting %s: %s\n", item.mpqFilename.c_str(), e.what());
+            Progress::message("Error converting %s: %s\n", item.mpqFilename.c_str(), e.what());
         }
 
-        size_t const completed = tilesCompleted.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (completed % reportInterval == 0 || completed == total)
-        {
-            std::lock_guard<std::mutex> lock(progressMutex);
-            printf("\rConverting tiles: %zu/%zu (%u%%)          ", completed, total,
-                static_cast<unsigned>(completed * 100 / total));
-            fflush(stdout);
-        }
+        progress.step();
     });
-    printf("\n");
 }
 
 bool ExtractFile(mpqlib::MpqPatchChain& mpq, char const* mpqFileName, char const* filename)
@@ -1524,10 +1484,14 @@ bool ExtractFile(mpqlib::MpqPatchChain& mpq, char const* mpqFileName, char const
 
 // --- Legacy (Classic/TBC/WotLK) DBC extraction: flat archive, no locale subfolder split beyond the top-level one ---
 
+void WriteDbcVersion()
+{
+    if (!ClientData::writeVersionFile(std::string(output_path) + "/dbc"))
+        printf("Can't write the version of the dbc folder\n");
+}
+
 void ExtractLegacyDBCFiles(int locale, bool basicLocale)
 {
-    printf("Extracting dbc files...\n");
-
     std::set<std::string> dbcfiles;
     std::vector<std::string> files = WorldMpq->listFiles();
     for (auto const& file : files)
@@ -1555,13 +1519,16 @@ void ExtractLegacyDBCFiles(int locale, bool basicLocale)
     }
 
     uint32_t count = 0;
+    Progress progress("Tables", dbcfiles.size());
     for (auto const& file : dbcfiles)
     {
+        progress.step();
         std::string filename = path + (file.c_str() + strlen("DBFilesClient\\"));
         if (ExtractFile(*WorldMpq, file.c_str(), filename.c_str()))
             ++count;
     }
-    printf("Extracted %u DBC files\n\n", count);
+    progress.finish();
+    printf("  %-10s %u dbc files\n", "Written", count);
 }
 
 // --- Cata+ DBC/DB2/Camera extraction: pattern-matched listing into a per-locale subfolder ---
@@ -1598,37 +1565,41 @@ bool MatchesSimplePattern(std::string_view name, std::string_view pattern)
 
 void ExtractDBCFiles(int l)
 {
-    printf("Extracting dbc files...\n");
-
     uint32_t count = 0;
 
     std::string outputPath = output_path;
     outputPath += "/dbc/";
     CreateDir(outputPath);
+
+    // the tables of an older tool can be wrong, they are replaced
+    bool const keepExisting = ClientData::readVersionFile(outputPath) == CLIENT_DATA_VERSION;
+
     outputPath += localeNames[MpqToWowLocale[l]];
     outputPath += "/";
     CreateDir(outputPath);
 
-    for (std::string const& mpqFileName : LocaleMpq->listFiles())
+    auto const files = LocaleMpq->listFiles();
+    Progress progress("Tables", files.size());
+    for (std::string const& mpqFileName : files)
     {
+        progress.step();
         if (!MatchesSimplePattern(mpqFileName, "DBFilesClient\\*dbc"))
             continue;
 
         std::string filename = outputPath + mpqFileName.substr(mpqFileName.rfind('\\') + 1);
-        if (FileExists(filename))
+        if (keepExisting && FileExists(filename))
             continue;
 
         if (ExtractFile(*LocaleMpq, mpqFileName.c_str(), filename.c_str()))
             ++count;
     }
 
-    printf("Extracted %u DBC files\n\n", count);
+    progress.finish();
+    printf("  %-10s %u dbc files\n", "Written", count);
 }
 
 void ExtractDB2Files(int l)
 {
-    printf("Extracting db2 files...\n");
-
     uint32_t count = 0;
 
     std::string outputPath = output_path;
@@ -1636,8 +1607,11 @@ void ExtractDB2Files(int l)
     outputPath += localeNames[MpqToWowLocale[l]];
     outputPath += "/";
 
-    for (std::string const& mpqFileName : LocaleMpq->listFiles())
+    auto const files = LocaleMpq->listFiles();
+    Progress progress("Tables", files.size());
+    for (std::string const& mpqFileName : files)
     {
+        progress.step();
         if (!MatchesSimplePattern(mpqFileName, "DBFilesClient\\*db2"))
             continue;
 
@@ -1646,7 +1620,8 @@ void ExtractDB2Files(int l)
             ++count;
     }
 
-    printf("Extracted %u DB2 files\n\n", count);
+    progress.finish();
+    printf("  %-10s %u db2 files\n", "Written", count);
 }
 
 void ExtractCameraFiles()
@@ -1754,7 +1729,7 @@ bool OpenLegacyMpqArchive(char const* filename)
 
 void LoadLegacyLocaleMPQFiles(int locale)
 {
-    char filename[512];
+    char filename[2048];
 
     sprintf(filename, "%s/Data/%s/locale-%s.MPQ", input_path, mpqlib::kLocales[locale], mpqlib::kLocales[locale]);
     OpenLegacyMpqArchive(filename);
@@ -1820,7 +1795,7 @@ int getFindLanguageIndex()
 // actually opens today never needs it.
 bool LoadModernLocaleMPQFile(int locale)
 {
-    char buff[512];
+    char buff[2048];
 
     if (gClientVersion != ClientVersion::MistsOfPandaria)
     {
@@ -1921,7 +1896,7 @@ bool LoadModernLocaleMPQFile(int locale)
 
 void LoadModernCommonMPQFiles(uint32_t build)
 {
-    char filename[512];
+    char filename[2048];
     snprintf(filename, sizeof(filename), "%s/Data/world.MPQ", input_path);
     printf("Loading common MPQ files\n");
     WorldMpq = std::make_unique<mpqlib::MpqPatchChain>(filename);
@@ -1999,6 +1974,7 @@ void RunLegacyExtraction()
         else
             ExtractLegacyDBCFiles(langIndex, true);
 
+        WriteDbcVersion();
         CloseMPQFiles();
     }
 
@@ -2006,7 +1982,11 @@ void RunLegacyExtraction()
     {
         LoadLegacyCommonMPQFiles();
         if (gClientVersion != ClientVersion::Vanilla)
+        {
+            // the server only loads maps with the build of its client
             LoadLegacyLocaleMPQFiles(langIndex);
+            build = ReadBuild(langIndex);
+        }
 
         ExtractMapsFromMpq(build);
         CloseMPQFiles();
@@ -2066,6 +2046,9 @@ void RunModernExtraction()
         return;
     }
 
+    if (CONF_extract & EXTRACT_DBC)
+        WriteDbcVersion();
+
     if (CONF_extract & EXTRACT_CAMERA)
     {
         printf("Using locale: %s\n", mpqlib::kLocales[FirstLocale]);
@@ -2087,44 +2070,52 @@ void RunModernExtraction()
 
 int main(int argc, char* arg[])
 {
-    printf("Map & DBC Extractor\n");
-    printf("===================\n");
+    ToolFolders::printTitle("map_extractor");
 
-    std::string cwd = fs::current_path().string();
-    strncpy(input_path, cwd.c_str(), MAX_PATH_LENGTH - 1);
-    strncpy(output_path, cwd.c_str(), MAX_PATH_LENGTH - 1);
+    ToolFolders::Options folders;
+    if (!ToolFolders::readOptions(argc, arg, folders) || folders.help)
+        Usage(arg[0]);
 
-    auto detected = mpqlib::detectClientVersion(input_path);
-    if (!detected)
+    fs::path const startFolder = fs::current_path();
+    std::optional<ClientVersion> detected;
+    auto const client = ToolFolders::findInput(folders, "the client", [&detected](fs::path const& folder)
     {
-        printf("Fatal Error: No client found in %s!\n", input_path);
-        printf("Start the tool in the client folder: the one with .build.info and Data (WoD and later) or with wow.exe (up to Mop).\n");
+        detected = mpqlib::detectClientVersion(folder);
+        return detected.has_value();
+    });
+
+    if (!client || client->string().size() >= MAX_PATH_LENGTH)
+    {
+        printf("Fatal Error: No client to extract. Its folder is the one with .build.info and Data (WoD and later) or with wow.exe (up to Mop).\n");
         std::cin.get();
-        return 0;
+        return 1;
     }
+
+    strcpy(input_path, client->string().c_str());
+
+    // output_path stays the current folder
+    if (!ToolFolders::enterOutput(folders, startFolder))
+        return 1;
 
     gClientVersion = *detected;
     auto versionName = mpqlib::getClientVersionName(gClientVersion);
     auto buildNumber = mpqlib::getDetectedBuildNumber();
 
-    printf("Detected client: %s (Build: %u)\n", std::string(versionName).c_str(), buildNumber);
+    ToolFolders::printInfo("Game", std::string(versionName) + ", build " + std::to_string(buildNumber));
 
     auto status = mpqlib::getClientSupportStatus(gClientVersion);
 
     if (status == mpqlib::ClientSupportStatus::Unsupported)
     {
-        printf("[WARNING] %.*s is experimental/untested. DB2 and Map extraction may fail.\n",
-               static_cast<int>(getClientVersionName(gClientVersion).size()), getClientVersionName(gClientVersion).data());
+        ToolFolders::printInfo("Note", "this game is not supported yet, the extraction can fail");
     }
     else if (status == mpqlib::ClientSupportStatus::Db2Only)
     {
-        printf("[INFO] %.*s: DB2 extraction only, the map table layout of this client is unknown.\n",
-               static_cast<int>(getClientVersionName(gClientVersion).size()), getClientVersionName(gClientVersion).data());
+        ToolFolders::printInfo("Note", "only the tables can be extracted from this game, not the maps");
     }
     else if (!mpqlib::isTestedClient(gClientVersion))
     {
-        printf("[INFO] %.*s: the map extraction of this client is new and untested, check the result.\n",
-               static_cast<int>(getClientVersionName(gClientVersion).size()), getClientVersionName(gClientVersion).data());
+        ToolFolders::printInfo("Note", "maps of this game are new here, please check them in game");
     }
 
     if (mpqlib::isCascClient(gClientVersion))
@@ -2168,7 +2159,7 @@ int main(int argc, char* arg[])
             RunModernExtraction();
     }
 
-    printf("Finished - Press any key to close map_extractor.exe\n");
+    printf("Done. Press Enter to close.\n");
     std::cin.get();
     return 0;
 }

@@ -32,7 +32,7 @@ if (BUILD_TOOLS)
 
     # mpqlib is the shared MPQ-reading layer for every version's tools now,
     # and also carries DBCFile/FileLoader (Classic/TBC/WotLK) plus the
-    # BinaryReader/ChunkReader helpers they and vmap4_extractor build on -
+    # BinaryReader/ChunkReader helpers they and vmap_extractor build on -
     # libmpq itself (the old archive-format parser and its later thin
     # MPQArchive/MPQFile wrapper) and the separate dbcfile/loadlib libraries
     # are retired.

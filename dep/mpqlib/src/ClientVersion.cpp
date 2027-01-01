@@ -13,6 +13,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <system_error>
+#include <utility>
 #include <vector>
 
 namespace mpqlib
@@ -49,8 +51,51 @@ namespace mpqlib
             return tokens;
         }
 
+        std::string lowerCase(std::string text)
+        {
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return text;
+        }
+
+        // the archives of a client, called data in some of them
+        std::optional<std::filesystem::path> findDataFolder(std::filesystem::path const& clientRoot)
+        {
+            std::error_code ec;
+            for (auto const& entry : std::filesystem::directory_iterator(clientRoot, ec))
+            {
+                std::error_code typeError;
+                if (lowerCase(entry.path().filename().string()) == "data" && entry.is_directory(typeError))
+                    return entry.path();
+            }
+            return std::nullopt;
+        }
+
+        // .build.info lists every product of an installation, also one whose program is not there.
+        bool isProductInstalled(std::filesystem::path const& clientRoot, std::string const& product)
+        {
+            static constexpr std::pair<std::string_view, std::string_view> PRODUCT_FOLDERS[] =
+            {
+                { "wow", "_retail_" }, { "wowt", "_ptr_" }, { "wow_beta", "_beta_" }, { "wow_classic", "_classic_" },
+                { "wow_classic_era", "_classic_era_" }, { "wowf", "_forever_" }
+            };
+
+            // before 8.0 the program lies beside .build.info
+            std::error_code error;
+            bool const hasProductFolders = std::any_of(std::begin(PRODUCT_FOLDERS), std::end(PRODUCT_FOLDERS),
+                [&](auto const& entry) { return std::filesystem::is_directory(clientRoot / entry.second, error); });
+            if (!hasProductFolders)
+                return true;
+
+            auto const it = std::find_if(std::begin(PRODUCT_FOLDERS), std::end(PRODUCT_FOLDERS), [&](auto const& entry) { return entry.first == product; });
+            return it == std::end(PRODUCT_FOLDERS) || std::filesystem::is_directory(clientRoot / it->second, error);
+        }
+
         uint32_t scanCascBuildNumber(std::filesystem::path const& clientRoot)
         {
+            // a link or a copy of .build.info alone is no client
+            if (!findDataFolder(clientRoot))
+                return 0;
+
             std::filesystem::path buildInfoPath = clientRoot / ".build.info";
             std::ifstream file(buildInfoPath);
             if (!file.is_open())
@@ -105,7 +150,7 @@ namespace mpqlib
                     continue;
 
                 std::string product = productIndex >= 0 && static_cast<size_t>(productIndex) < values.size() ? values[productIndex] : std::string();
-                bool const active = activeIndex >= 0 && static_cast<size_t>(activeIndex) < values.size() && values[activeIndex] == "1";
+                bool const active = activeIndex >= 0 && static_cast<size_t>(activeIndex) < values.size() && values[activeIndex] == "1" && isProductInstalled(clientRoot, product);
                 if (active || firstBuild == 0)
                 {
                     firstBuild = build;
@@ -122,22 +167,81 @@ namespace mpqlib
             return firstBuild;
         }
 
-        std::string findWowExeName(std::filesystem::path const& clientRoot)
+        // the client programs in the folder, wow.exe first, then the renamed ones like Wow-64.exe
+        std::vector<std::filesystem::path> findWowPrograms(std::filesystem::path const& clientRoot)
         {
+            std::vector<std::filesystem::path> programs;
             std::error_code ec;
             for (auto const& entry : std::filesystem::directory_iterator(clientRoot, ec))
             {
-                if (entry.path().extension() != ".exe")
-                    continue;
-
-                std::string stem = entry.path().stem().string();
-                std::transform(stem.begin(), stem.end(), stem.begin(),
-                    [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                if (stem == "wow")
-                    return entry.path().filename().string();
+                if (lowerCase(entry.path().extension().string()) == ".exe" && lowerCase(entry.path().stem().string()).starts_with("wow"))
+                    programs.push_back(entry.path());
             }
 
-            return {};
+            std::sort(programs.begin(), programs.end(), [](std::filesystem::path const& a, std::filesystem::path const& b)
+            {
+                std::string const nameA = lowerCase(a.stem().string());
+                std::string const nameB = lowerCase(b.stem().string());
+                return std::make_pair(nameA != "wow", nameA) < std::make_pair(nameB != "wow", nameB);
+            });
+            return programs;
+        }
+
+        struct ProgramVersion
+        {
+            uint32_t major = 0;
+            uint32_t minor = 0;
+            uint32_t patch = 0;
+            uint32_t build = 0;
+        };
+
+        // The version in the resources of a Windows program, 3.3.5.12340 for example.
+        std::optional<ProgramVersion> readProgramVersion(std::filesystem::path const& program)
+        {
+            std::ifstream file(program, std::ios::binary);
+            auto const readAt = [&file](uint64_t position, void* target, size_t size)
+            {
+                file.seekg(static_cast<std::streamoff>(position));
+                return static_cast<bool>(file.read(static_cast<char*>(target), static_cast<std::streamsize>(size)));
+            };
+
+            uint32_t peOffset = 0;
+            uint16_t sectionCount = 0;
+            uint16_t optionalHeaderSize = 0;
+            char signature[4];
+            if (!readAt(0x3C, &peOffset, sizeof(peOffset)) || !readAt(peOffset, signature, sizeof(signature)) || std::memcmp(signature, "PE\0\0", 4) != 0
+                || !readAt(peOffset + 6, &sectionCount, sizeof(sectionCount)) || !readAt(peOffset + 20, &optionalHeaderSize, sizeof(optionalHeaderSize)))
+                return std::nullopt;
+
+            for (uint32_t i = 0; i < sectionCount; ++i)
+            {
+                char section[40];
+                if (!readAt(peOffset + 24ull + optionalHeaderSize + i * sizeof(section), section, sizeof(section)))
+                    return std::nullopt;
+                if (std::memcmp(section, ".rsrc", 6) != 0)
+                    continue;
+
+                uint32_t size = 0;
+                uint32_t position = 0;
+                std::memcpy(&size, section + 16, sizeof(size));
+                std::memcpy(&position, section + 20, sizeof(position));
+
+                constexpr uint32_t maxResourceSize = 64 * 1024 * 1024;
+                std::string resources(std::min(size, maxResourceSize), '\0');
+                if (!readAt(position, resources.data(), resources.size()))
+                    return std::nullopt;
+
+                // the fixed file info: its signature, the version of its layout, then the version of the program
+                size_t const found = resources.find("\xBD\x04\xEF\xFE");
+                uint32_t version[2];
+                if (found == std::string::npos || found + 8 + sizeof(version) > resources.size())
+                    return std::nullopt;
+
+                std::memcpy(version, resources.data() + found + 8, sizeof(version));
+                return ProgramVersion{ version[0] >> 16, version[0] & 0xFFFF, version[1] >> 16, version[1] & 0xFFFF };
+            }
+
+            return std::nullopt;
         }
 
         // Ported from map_extractor's original getBuildNumber() (credited
@@ -286,16 +390,117 @@ namespace mpqlib
             return clientVersionFromProductVersion(gLastDetectedMajor, gLastDetectedMinor, build);
         }
 
-        // Fallback: Legacy MPQ (wow.exe scans) - this is slower and less reliable, but still works for older clients.
-        std::string exeName = findWowExeName(clientRoot);
-        if (exeName.empty())
+        // Fallback: the version of the client program, for the MPQ clients and the CASC ones that lost their .build.info
+        if (!findDataFolder(clientRoot))
             return std::nullopt;
 
-        build = scanBuildNumber(clientRoot / exeName);
+        gLastDetectedProduct.clear();
+        std::vector<std::filesystem::path> const programs = findWowPrograms(clientRoot);
+        for (std::filesystem::path const& program : programs)
+        {
+            constexpr uint32_t lastKnownMajor = 12;
+            auto const version = readProgramVersion(program);
+            if (!version || version->major == 0 || version->major > lastKnownMajor || version->build == 0)
+                continue;
+
+            gLastDetectedBuild = version->build;
+            gLastDetectedMajor = version->major;
+            gLastDetectedMinor = version->minor;
+            return clientVersionFromProductVersion(version->major, version->minor, version->build);
+        }
+
+        // a program without a version, search the known build numbers in it
+        if (programs.empty() || lowerCase(programs.front().stem().string()) != "wow")
+            return std::nullopt;
+
+        build = scanBuildNumber(programs.front());
         gLastDetectedBuild = build;
         gLastDetectedMajor = 0;
         gLastDetectedMinor = 0;
-        gLastDetectedProduct.clear();
         return clientVersionFromBuild(build);
+    }
+
+    bool hasBuildInfo(std::filesystem::path const& clientRoot)
+    {
+        std::error_code ec;
+        return std::filesystem::exists(clientRoot / ".build.info", ec);
+    }
+
+    bool createClientView(std::filesystem::path const& clientRoot, std::filesystem::path const& view, uint32_t build)
+    {
+        auto const dataFolder = findDataFolder(clientRoot);
+        if (!dataFolder)
+            return false;
+
+        // The names of the newest configuration files are the keys of the installation.
+        std::string buildKey;
+        std::string cdnKey;
+        std::string version;
+        std::filesystem::file_time_type buildTime;
+        std::filesystem::file_time_type cdnTime;
+        std::string const buildName = "WOW-" + std::to_string(build) + "patch";
+
+        std::error_code ec;
+        for (auto const& entry : std::filesystem::recursive_directory_iterator(*dataFolder / "config", ec))
+        {
+            std::error_code fileError;
+            if (!entry.is_regular_file(fileError))
+                continue;
+
+            auto const time = entry.last_write_time(fileError);
+            std::ifstream file(entry.path());
+            std::string line;
+            if (!std::getline(file, line))
+                continue;
+
+            if (line.starts_with("# CDN Configuration"))
+            {
+                if (cdnKey.empty() || time > cdnTime)
+                {
+                    cdnKey = entry.path().filename().string();
+                    cdnTime = time;
+                }
+            }
+            else if (line.starts_with("# Build Configuration"))
+            {
+                while (std::getline(file, line))
+                {
+                    size_t const name = line.starts_with("build-name") ? line.find(buildName) : std::string::npos;
+                    if (name == std::string::npos || (!buildKey.empty() && time <= buildTime))
+                        continue;
+
+                    size_t const patch = name + buildName.size();
+                    version = line.substr(patch, line.find('_', patch) - patch) + "." + std::to_string(build);
+                    buildKey = entry.path().filename().string();
+                    buildTime = time;
+                }
+            }
+        }
+
+        if (buildKey.empty() || cdnKey.empty())
+        {
+            printf("The client has no .build.info and no configuration of build %u in its Data folder\n", build);
+            return false;
+        }
+
+        std::filesystem::create_directories(view, ec);
+        if (!ec)
+        {
+            // only the link of an earlier run, a real folder with files in it stays and is an error below
+            std::filesystem::remove(view / "Data", ec);
+            std::filesystem::create_directory_symlink(std::filesystem::absolute(*dataFolder), view / "Data", ec);
+        }
+        if (ec)
+        {
+            printf("The link to the Data folder can't be created: %s\n", ec.message().c_str());
+            return false;
+        }
+
+        std::ofstream file(view / ".build.info", std::ios::trunc);
+        file << "Branch!STRING:0|Active!DEC:1|Build Key!HEX:16|CDN Key!HEX:16|Install Key!HEX:16|IM Size!DEC:4|CDN Path!STRING:0|CDN Hosts!STRING:0|"
+            "Tags!STRING:0|Armadillo!STRING:0|Last Activated!STRING:0|Version!STRING:0|CDN Servers!STRING:0\n"
+            << "eu|1|" << buildKey << '|' << cdnKey << "|||tpr/wow||Windows x86_64 EU? enUS speech?:Windows x86_64 EU? enUS text?|||" << version << "|\n";
+        file.flush();
+        return file.good();
     }
 }

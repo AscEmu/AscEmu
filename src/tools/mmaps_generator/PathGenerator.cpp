@@ -21,6 +21,7 @@
 
 #include "PathCommon.h"
 #include "MapBuilder.h"
+#include "ToolFolders.hpp"
 #include "Utilities/Util.hpp"
 
 namespace fs = std::filesystem;
@@ -29,38 +30,31 @@ using namespace MMAP;
 
 bool checkDirectories(bool debugOutput)
 {
-    std::vector<std::string> dirFiles;
-
-    if (getDirContents(dirFiles, "maps") == LISTFILE_DIRECTORY_NOT_FOUND || dirFiles.empty())
-    {
-        printf("'maps' directory is empty or does not exist\n");
+    if (!ToolFolders::createFolder("mmaps"))
         return false;
-    }
 
-    dirFiles.clear();
-    if (getDirContents(dirFiles, "vmaps", "*.vmtree") == LISTFILE_DIRECTORY_NOT_FOUND || dirFiles.empty())
-    {
-        printf("'vmaps' directory is empty or does not exist\n");
-        return false;
-    }
+    return !debugOutput || ToolFolders::createFolder("meshes");
+}
 
-    dirFiles.clear();
-    if (getDirContents(dirFiles, "mmaps") == LISTFILE_DIRECTORY_NOT_FOUND)
-    {
-        return fs::create_directory("mmaps");
-    }
+bool hasMapData(fs::path const& folder)
+{
+    std::vector<std::string> maps;
+    std::vector<std::string> trees;
+    return getDirContents(maps, (folder / "maps").string(), "*.map") == LISTFILE_OK && !maps.empty()
+        && getDirContents(trees, (folder / "vmaps").string(), "*.vmtree") == LISTFILE_OK && !trees.empty();
+}
 
-    dirFiles.clear();
-    if (debugOutput)
-    {
-        if (getDirContents(dirFiles, "meshes") == LISTFILE_DIRECTORY_NOT_FOUND)
-        {
-            printf("'meshes' directory does not exist (no place to put debugOutput files)\n");
-            return false;
-        }
-    }
-
-    return true;
+void printUsage(char const* program)
+{
+    printf("Creates the mmaps from the folders maps and vmaps, tiles that are finished are kept.\n");
+    printf("%s [map id] [options]\n", program);
+    printf("   -i is the folder with maps and vmaps in it, mmaps is created in the folder of -o or beside them.\n");
+    ToolFolders::printOptions();
+    printf("   --threads <count>     : how many tiles are built at once, all cores if it is not given\n");
+    printf("   --tile <x>,<y>        : only this tile of the map\n");
+    printf("   --silent              : do not wait for a key at the end\n");
+    printf("   --maxAngle <45-90>, --skipLiquid, --skipContinents, --skipJunkMaps, --skipBattlegrounds,\n");
+    printf("   --bigBaseUnit, --debugOutput <true|false>, --offMeshInput <file>, --file <file>\n");
 }
 
 bool handleArgs(int argc, char** argv,
@@ -82,7 +76,12 @@ bool handleArgs(int argc, char** argv,
     char* param = NULL;
     for (int i = 1; i < argc; ++i)
     {
-        if (strcmp(argv[i], "--maxAngle") == 0)
+        if (ToolFolders::isFolderOption(argv[i]))
+        {
+            // read by main()
+            ++i;
+        }
+        else if (strcmp(argv[i], "--maxAngle") == 0)
         {
             param = argv[++i];
             if (!param)
@@ -100,7 +99,6 @@ bool handleArgs(int argc, char** argv,
             if (!param)
                 return false;
             threads = static_cast<unsigned int>(std::max(0, atoi(param)));
-            printf("Using %i threads to extract mmaps\n", threads);
         }
         else if (strcmp(argv[i], "--file") == 0)
         {
@@ -260,7 +258,15 @@ int main(int argc, char** argv)
     char* offMeshInputPath = NULL;
     char* file = NULL;
 
-    bool validParam = handleArgs(argc, argv, mapnum,
+    ToolFolders::Options folders;
+    bool const validFolders = ToolFolders::readOptions(argc, argv, folders);
+    if (folders.help)
+    {
+        printUsage(argv[0]);
+        return 0;
+    }
+
+    bool validParam = validFolders && handleArgs(argc, argv, mapnum,
                                  tileX, tileY, maxAngle,
                                  skipLiquid, skipContinents, skipJunkMaps, skipBattlegrounds,
                                  debugOutput, silent, bigBaseUnit, offMeshInputPath, file, threads);
@@ -279,6 +285,33 @@ int main(int argc, char** argv)
         if (getchar() != 'y')
             return 0;
     }
+
+    // both are relative to the folder the tool was started in
+    std::string offMeshInputFile;
+    std::string meshFile;
+    if (offMeshInputPath)
+    {
+        offMeshInputFile = fs::absolute(offMeshInputPath).string();
+        offMeshInputPath = offMeshInputFile.data();
+    }
+    if (file)
+    {
+        meshFile = fs::absolute(file).string();
+        file = meshFile.data();
+    }
+
+    ToolFolders::printTitle("mmaps_generator");
+    auto const input = ToolFolders::findInput(folders, "maps and vmaps", hasMapData);
+    if (!input)
+    {
+        printf("Run map_extractor, vmap_extractor and vmap_assembler first.\n");
+        return silent ? -3 : finish("Press ENTER to close...", -3);
+    }
+
+    MMAP::dataFolder = *input;
+
+    if (!ToolFolders::enterOutput(folders, *input))
+        return silent ? -3 : finish("Press ENTER to close...", -3);
 
     if (!checkDirectories(debugOutput))
         return silent ? -3 : finish("Press ENTER to close...", -3);
@@ -304,7 +337,7 @@ int main(int argc, char** argv)
         }
     }
 
-    auto const detectedVersion = MMAP::detectClientVersion();
+    auto const detectedVersion = MMAP::detectClientVersion(MMAP::mapsFolder());
     MMAP::MmapTuning const tuning = MMAP::getDefaultMmapTuning(
         detectedVersion.value_or(mpqlib::ClientVersion::WrathOfTheLichKing));
     if (!detectedVersion && !silent)

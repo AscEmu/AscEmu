@@ -123,7 +123,7 @@ namespace
     }
 }
 
-bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY)
+bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY, std::string& placements)
 {
     if (m_adt->isEof())
         return false;
@@ -137,14 +137,6 @@ bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY)
         std::string xMap = tempMapNumber.substr(tempMapNumber.find('_') + 1, (tempMapNumber.find_last_of('_') - 1) - (tempMapNumber.find('_')));
         std::string yMap = tempMapNumber.substr(tempMapNumber.find_last_of('_') + 1, tempMapNumber.length() - tempMapNumber.find_last_of('_'));
         m_adtFilename.erase((m_adtFilename.length() - xMap.length() - yMap.length() - 2), (xMap.length() + yMap.length() + 2));
-    }
-
-    std::string dirName = std::string(szWorkDirWmo) + "/dir_bin";
-    FILE* dirFile = fopen(dirName.c_str(), "ab");
-    if (!dirFile)
-    {
-        printf("Can't open dirfile!'%s'\n", dirName.c_str());
-        return false;
     }
 
     mpqlib::ChunkReader chunks(m_adt->reader());
@@ -248,7 +240,7 @@ bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY)
                 else
                     continue;
 
-                ModelInstance inst(def, name.c_str(), mapNum, tileX, tileY, dirFile);
+                ModelInstance inst(def, name.c_str(), mapNum, tileX, tileY, placements);
             }
             delete[] m_modelInstanceNames;
             m_modelInstanceNames = nullptr;
@@ -279,7 +271,7 @@ bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY)
                 else
                     continue;
 
-                WMOInstance inst(def, name.c_str(), mapNum, tileX, tileY, dirFile);
+                WMOInstance inst(def, name.c_str(), mapNum, tileX, tileY, placements);
             }
             delete[] m_wmoInstanceNames;
             m_wmoInstanceNames = nullptr;
@@ -287,7 +279,6 @@ bool ADTFile::init(uint32_t mapNum, uint32_t tileX, uint32_t tileY)
     }
 
     m_adt->close();
-    fclose(dirFile);
     return true;
 }
 

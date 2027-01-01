@@ -73,6 +73,8 @@ namespace mpqlib
     private:
         explicit CascStorage(void* handle) noexcept;
 
+        void* openLocked(char const* nameOrId, uint32_t localeMask, uint32_t openFlags) const;
+        void closeLocked(void* file) const;
         std::optional<std::vector<std::byte>> readOpenedFile(void* fileHandle) const;
 
         void* m_handle;

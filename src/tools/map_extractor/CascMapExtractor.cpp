@@ -5,17 +5,16 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "CascMapExtractor.hpp"
 #include "MapExtractorState.hpp"
+#include "Progress.hpp"
+#include "ParallelFor.hpp"
 #include "wdt.h"
 
 #include "mpqlib/ClientDb2Layouts.hpp"
 #include "mpqlib/Db2File.hpp"
 
 #include <algorithm>
-#include <atomic>
 #include <cstdio>
 #include <exception>
-#include <execution>
-#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -77,7 +76,6 @@ namespace
 
     bool readMapTable(mpqlib::CascStorage const& storage, mpqlib::MapTableColumns const& layout, std::vector<MapEntry>& maps)
     {
-        printf("Read Map table...\n");
         auto file = loadTable(storage, layout.table, "Map");
         if (!file)
             return false;
@@ -114,13 +112,12 @@ namespace
             maps.push_back(std::move(map));
         }
 
-        printf("Done! (%zu maps loaded)\n", maps.size());
+        printf("  %-10s %zu\n", "Maps", maps.size());
         return true;
     }
 
     bool readLiquidTables(mpqlib::CascStorage const& storage, mpqlib::ClientDb2Layouts const& layouts)
     {
-        printf("Read LiquidMaterial table...\n");
         if (auto file = loadTable(storage, layouts.liquidMaterial.table, "LiquidMaterial"))
         {
             for (uint32_t i = 0; i < file->recordCount(); ++i)
@@ -139,9 +136,7 @@ namespace
         }
         else
             return false;
-        printf("Done! (%zu LiquidMaterials loaded)\n", LiquidMaterials.size());
 
-        printf("Read LiquidObject table...\n");
         if (auto file = loadTable(storage, layouts.liquidObject.table, "LiquidObject"))
         {
             for (uint32_t i = 0; i < file->recordCount(); ++i)
@@ -157,9 +152,7 @@ namespace
         }
         else
             return false;
-        printf("Done! (%zu LiquidObjects loaded)\n", LiquidObjects.size());
 
-        printf("Read LiquidType table...\n");
         if (auto file = loadTable(storage, layouts.liquidType.table, "LiquidType"))
         {
             for (uint32_t i = 0; i < file->recordCount(); ++i)
@@ -177,7 +170,7 @@ namespace
         }
         else
             return false;
-        printf("Done! (%zu LiquidTypes loaded)\n", LiquidTypes.size());
+        printf("  %-10s %zu types, %zu materials, %zu objects\n", "Liquids", LiquidTypes.size(), LiquidMaterials.size(), LiquidObjects.size());
         return true;
     }
 
@@ -217,7 +210,7 @@ namespace
         }
         catch (std::exception const& e)
         {
-            printf("Error reading the WDT of map %u: %s\n", map.id, e.what());
+            Progress::message("Error reading the WDT of map %u: %s\n", map.id, e.what());
             return;
         }
 
@@ -279,8 +272,6 @@ bool extractMapsFromCasc(mpqlib::CascStorage const& storage, mpqlib::ClientVersi
         return false;
     }
 
-    printf("Extracting maps...\n");
-
     std::vector<MapEntry> maps;
     if (!readMapTable(storage, layouts->map, maps))
         return false;
@@ -294,38 +285,30 @@ bool extractMapsFromCasc(mpqlib::CascStorage const& storage, mpqlib::ClientVersi
     // CascStorage serialises the reads itself and ConvertADT's scratch
     // buffers are thread_local.
     std::vector<TileWorkItem> workItems;
-    printf("Discovering tiles\n");
-    for (size_t i = 0; i < maps.size(); ++i)
     {
-        printf("Discover %s (%zu/%zu)\n", maps[i].name.c_str(), i + 1, maps.size());
-        discoverTiles(storage, maps[i], workItems);
+        Progress progress("Reading maps", maps.size());
+        for (MapEntry const& map : maps)
+        {
+            discoverTiles(storage, map, workItems);
+            progress.step();
+        }
     }
-    printf("Converting %zu map tiles...\n", workItems.size());
 
-    std::atomic<size_t> tilesCompleted{ 0 };
-    std::mutex progressMutex;
-    size_t const total = workItems.size();
-    size_t const reportInterval = std::max<size_t>(1, total / 100);
+    Progress progress("Ground", workItems.size());
 
-    std::for_each(std::execution::par, workItems.begin(), workItems.end(), [&](TileWorkItem const& item)
+    parallelFor(workItems.size(), [&](size_t index)
     {
+        TileWorkItem const& item = workItems[index];
         try
         {
             convertTile(storage, item, build);
         }
         catch (std::exception const& e)
         {
-            printf("Error converting %s [%u,%u]: %s\n", item.mapName.c_str(), item.y, item.x, e.what());
+            Progress::message("Error converting %s [%u,%u]: %s\n", item.mapName.c_str(), item.y, item.x, e.what());
         }
 
-        size_t const completed = tilesCompleted.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (completed % reportInterval == 0 || completed == total)
-        {
-            std::lock_guard<std::mutex> lock(progressMutex);
-            printf("\rConverting tiles: %zu/%zu (%u%%)          ", completed, total, static_cast<unsigned>(completed * 100 / total));
-            fflush(stdout);
-        }
+        progress.step();
     });
-    printf("\n");
     return true;
 }

@@ -80,12 +80,6 @@ namespace MMAP
 
     typedef std::unordered_map<uint32_t, std::unique_ptr<MMapData>> MMapDataSet;
 
-    struct MMapFileCount
-    {
-        uint32_t total = 0;
-        uint32_t outdated = 0;      // of another version, not used by the server
-    };
-
     // singleton class
     // holds all all access to mmap loading unloading and meshes
     class MMapManager
@@ -93,8 +87,6 @@ namespace MMAP
         public:
             MMapManager() : loadedTiles(0), thread_safe_environment(true), m_offMeshFileCacheLoaded(false) {}
             ~MMapManager();
-
-            static MMapFileCount countMapFiles(const std::string& directory);
 
             void InitializeThreadUnsafe(const std::vector<uint32_t>& mapIds);
             bool loadMap(const std::string& basePath, uint32_t mapId, int32_t x, int32_t y);

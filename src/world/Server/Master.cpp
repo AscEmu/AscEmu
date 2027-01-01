@@ -22,6 +22,7 @@
 #include "Server/PacketBroadcast.hpp"
 
 #include "BuildInfo.hpp"
+#include "ClientDataVersion.hpp"
 #include "ConfigMgr.hpp"
 #include "DatabaseDefinition.hpp"
 #include "Version/LayoutLimits.hpp"
@@ -215,6 +216,41 @@ namespace
             fs::create_directories(logDir);
     }
 
+    void checkMapFileVersion(const fs::path& directory, const std::string& extension, const ClientData::FileStart& expectedStart)
+    {
+        const ClientData::MapCount maps = ClientData::countMaps(directory, extension, expectedStart);
+        if (maps.outdated == 0)
+            return;
+
+        sLogger.failure("{} of {} maps in {} are not of version {} and are not used. Create this folder again with the tools of this version.",
+            maps.outdated, maps.total, directory.generic_string(), CLIENT_DATA_VERSION);
+
+        // Give user a chance to read the error message
+        std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    }
+
+    void checkDataVersion(const std::string& dir, const fs::path& path)
+    {
+        if (dir == "maps")
+        {
+            checkMapFileVersion(path, ".map", ClientData::MAP_START);
+        }
+        else if (dir == "vmaps")
+        {
+            checkMapFileVersion(path, ".vmtree", ClientData::VMAP_START);
+        }
+        else if (dir == "mmaps")
+        {
+            checkMapFileVersion(path, ".mmap", ClientData::MMAP_START);
+        }
+        else if (dir == "dbc")
+        {
+            // the server still reads them, a table that does not fit is reported when it is loaded
+            if (const uint32_t version = ClientData::readVersionFile(path); version != CLIENT_DATA_VERSION)
+                sLogger.failure("The tables in {} are of version {}, this server expects version {}. Extract them again.", path.generic_string(), version, CLIENT_DATA_VERSION);
+        }
+    }
+
     bool checkRequiredDirs()
     {
         std::vector<std::string> requiredDirs;
@@ -244,6 +280,7 @@ namespace
             if (fs::exists(requiredPath))
             {
                 sLogger.info("Required dir {} found!", requiredPath.generic_string());
+                checkDataVersion(dir, requiredPath);
             }
             else
             {
@@ -252,19 +289,6 @@ namespace
             }
         }
         return true;
-    }
-
-    void checkMovementMapVersion(const std::string& directory)
-    {
-        const MMAP::MMapFileCount files = MMAP::MMapManager::countMapFiles(directory);
-        if (files.outdated == 0)
-            return;
-
-        sLogger.failure("{} of {} movement maps in {} are not of version {}. Creatures on these maps move without pathfinding. "
-            "Run the mmaps_generator of this version again, maps and vmaps can stay.", files.outdated, files.total, directory, MMAP_VERSION);
-
-        // Give user a chance to read the error message
-        std::this_thread::sleep_for(std::chrono::milliseconds(2000));
     }
 
     void checkAdditionalDirs()
@@ -311,9 +335,7 @@ namespace
             if (fs::exists(additionalPath))
             {
                 sLogger.info("Required dir {} found!", additionalPath.generic_string());
-
-                if (dir == "mmaps")
-                    checkMovementMapVersion(additionalPath.string());
+                checkDataVersion(dir, additionalPath);
             }
             else
             {

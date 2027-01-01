@@ -24,13 +24,17 @@
 #include "mpqlib/Db2File.hpp"
 #include "ADTFile.hpp"
 #include "vmapexport.h"
+#include "Progress.hpp"
+#include "OutputFiles.hpp"
 
 #include <algorithm>
 #include <cstring>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <stdio.h>
 #include <unordered_map>
+#include <unordered_set>
 
 extern std::unique_ptr<mpqlib::MpqPatchChain> WorldMpq;
 extern std::unique_ptr<mpqlib::MpqPatchChain> LocaleMpq;
@@ -52,6 +56,26 @@ namespace
     // differently-sourced attempt already ran and failed.
     std::mutex g_modelExtractionRegistryMutex;
     std::unordered_map<std::string, std::unique_ptr<std::mutex>> g_modelExtractionLocks;
+}
+
+namespace
+{
+    std::shared_mutex g_outputMutex;
+    std::unordered_map<std::string, int> g_outputs;
+    std::unordered_set<std::string> g_unreadableModels;
+}
+
+std::optional<int> findOutput(std::string const& path)
+{
+    std::shared_lock<std::shared_mutex> const lock(g_outputMutex);
+    auto const it = g_outputs.find(path);
+    return it != g_outputs.end() ? std::optional<int>(it->second) : std::nullopt;
+}
+
+void addOutput(std::string const& path, int vertexCount)
+{
+    std::unique_lock<std::shared_mutex> const lock(g_outputMutex);
+    g_outputs[path] = vertexCount;
 }
 
 std::mutex& LockForModelOutput(std::string const& outputPath)
@@ -88,21 +112,35 @@ bool ExtractSingleModel(std::string& fname)
     output += "/";
     output += name;
 
-    if (FileExists(output.c_str()))
+    if (findOutput(output))
         return true;
 
     std::lock_guard<std::mutex> lock(LockForModelOutput(output));
 
     // Re-check: another thread may have finished extracting this exact
     // output while we were waiting for the lock.
-    if (FileExists(output.c_str()))
+    if (findOutput(output))
         return true;
+
+    {
+        std::shared_lock<std::shared_mutex> const outputLock(g_outputMutex);
+        if (g_unreadableModels.contains(originalName))
+            return false;
+    }
 
     Model mdl(originalName);
     if (!mdl.open())
+    {
+        std::unique_lock<std::shared_mutex> const outputLock(g_outputMutex);
+        g_unreadableModels.insert(originalName);
+        return false;
+    }
+
+    if (!mdl.convertToVMapModel(output.c_str()))
         return false;
 
-    return mdl.convertToVMapModel(output.c_str());
+    addOutput(output, static_cast<int>(mdl.m_nBoundingVertices));
+    return true;
 }
 
 namespace
@@ -174,7 +212,7 @@ namespace
             isWmo = true;
             result = ExtractSingleWmo(path);
             // a WMO without collision was not written
-            result = result && FileExists((std::string(szWorkDirWmo) + "/" + path).c_str());
+            result = result && findOutput(std::string(szWorkDirWmo) + "/" + path).has_value();
         }
         else if (std::memcmp(magic->data(), "MD20", 4) == 0 || std::memcmp(magic->data(), "MD21", 4) == 0)
             result = ExtractSingleModel(path);
@@ -218,8 +256,10 @@ namespace
         if (columns.table.layoutHash != 0 && table->layoutHash() != columns.table.layoutHash)
             printf("Warning: GameObjectDisplayInfo has layout 0x%08X, the column indices were taken from layout 0x%08X\n", table->layoutHash(), columns.table.layoutHash);
 
+        Progress progress("Objects", table->recordCount());
         for (uint32_t i = 0; i < table->recordCount(); ++i)
         {
+            progress.step();
             if (!table->isReadable(i))
                 continue;
 
@@ -234,8 +274,6 @@ namespace
 
 void ExtractGameobjectModels()
 {
-    printf("Extracting GameObject models...");
-
     std::string basepath = szWorkDirWmo;
     basepath += "/";
 
@@ -251,7 +289,6 @@ void ExtractGameobjectModels()
     {
         extractGameObjectModelsFromCasc(model_list);
         fclose(model_list);
-        printf("Done!\n");
         return;
     }
 
@@ -262,10 +299,12 @@ void ExtractGameobjectModels()
         exit(1);
     }
 
+    Progress progress("Objects", dbc.getRowCount());
     for (auto const& record : dbc)
+    {
         extractGameObjectModelByPath(model_list, record.getUInt(0), record.getString(1));
+        progress.step();
+    }
 
     fclose(model_list);
-
-    printf("Done!\n");
 }

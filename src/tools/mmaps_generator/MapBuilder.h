@@ -22,6 +22,7 @@
 
 #include "TerrainBuilder.h"
 
+#include "Progress.hpp"
 #include "Recast.h"
 #include "DetourNavMesh.h"
 
@@ -30,6 +31,7 @@
 #include <vector>
 #include <set>
 #include <list>
+#include <memory>
 #include <atomic>
 #include <thread>
 #include <condition_variable>
@@ -166,7 +168,7 @@ namespace MMAP
     // batch came from. Call only after checkDirectories() has confirmed
     // "maps" is non-empty. Returns std::nullopt if no .map file is found or
     // its buildMagic isn't a recognized build.
-    std::optional<mpqlib::ClientVersion> detectClientVersion(const std::string& mapsDir = "maps");
+    std::optional<mpqlib::ClientVersion> detectClientVersion(const std::string& mapsDir);
 
     struct MmapTuning
     {
@@ -276,6 +278,8 @@ namespace MMAP
 
             std::vector<std::thread> _workerThreads;
             ProducerConsumerQueue<TileWorkItem> _queue;
+            std::unique_ptr<Progress> _progress;    // of buildAllMaps()
+            std::atomic<size_t> _emptyTiles{ 0 };
             std::atomic<bool> _cancelationToken;
 
             // Populated once, up front, by buildAllMaps() before any worker

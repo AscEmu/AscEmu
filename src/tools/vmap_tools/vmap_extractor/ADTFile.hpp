@@ -104,7 +104,7 @@ public:
     explicit ADTFile(std::string const& filename);
     ~ADTFile();
 
-    bool init(uint32_t mapNum, uint32_t tileX, uint32_t tileY);
+    bool init(uint32_t mapNum, uint32_t tileX, uint32_t tileY, std::string& placements);
 
     int m_wmoCount;
     int m_modelCount;

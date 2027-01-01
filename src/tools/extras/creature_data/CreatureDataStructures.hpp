@@ -24,7 +24,7 @@ struct M2Header
 // Classic/TBC on-disk M2 header layout. Kept as the full real layout (not
 // trimmed to just the fields M2Header above needs) since every field before
 // nBones/nAttachments/boundingbox* shifts their byte offset - mirrors
-// src/tools/vmap_tools/vmap4_extractor/modelheaders.h's ModelHeaderLegacy
+// src/tools/vmap_tools/vmap_extractor/modelheaders.h's ModelHeaderLegacy
 // field-for-field (that file's trailing float floats[14] is split out here
 // into the named vertexbox1/vertexbox2/vertexradius/boundingbox1/
 // boundingbox2/boundingradius sub-fields this tool actually reads).

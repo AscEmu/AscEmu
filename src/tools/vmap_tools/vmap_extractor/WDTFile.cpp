@@ -29,27 +29,19 @@ char* wdtGetPlainName(char* fileName)
 }
 
 WDTFile::WDTFile(std::string const& fileName, std::string const& mapName) :
-    m_wmoInstanceNames(nullptr), m_wmoCount(0), m_wdt(OpenWorldFile(fileName)), m_filename(mapName)
+    m_wmoInstanceNames(nullptr), m_wmoCount(0), m_wdt(OpenWorldFile(fileName, false)), m_filename(mapName)
 {
 }
 
 WDTFile::WDTFile(uint32_t fileDataId, std::string const& mapName) :
-    m_wmoInstanceNames(nullptr), m_wmoCount(0), m_wdt(OpenWorldFile(FileDataIdName(fileDataId))), m_filename(mapName)
+    m_wmoInstanceNames(nullptr), m_wmoCount(0), m_wdt(OpenWorldFile(FileDataIdName(fileDataId), false)), m_filename(mapName)
 {
 }
 
-bool WDTFile::init(std::string const& /*mapId*/, unsigned int mapID)
+bool WDTFile::init(std::string const& /*mapId*/, unsigned int mapID, std::string& placements)
 {
     if (m_wdt->isEof())
         return false;
-
-    std::string dirName = std::string(szWorkDirWmo) + "/dir_bin";
-    FILE* dirFile = fopen(dirName.c_str(), "ab");
-    if (!dirFile)
-    {
-        printf("Can't open dirfile!'%s'\n", dirName.c_str());
-        return false;
-    }
 
     bool hasMaidFlag = false;
     mpqlib::ChunkReader chunks(m_wdt->reader());
@@ -145,7 +137,7 @@ bool WDTFile::init(std::string const& /*mapId*/, unsigned int mapID)
                 else
                     continue;
 
-                WMOInstance inst(def, name.c_str(), mapID, 65, 65, dirFile);
+                WMOInstance inst(def, name.c_str(), mapID, 65, 65, placements);
             }
             delete[] m_wmoInstanceNames;
             m_wmoInstanceNames = nullptr;
@@ -156,7 +148,6 @@ bool WDTFile::init(std::string const& /*mapId*/, unsigned int mapID)
         m_hasTileFileDataIds = false;
 
     m_wdt->close();
-    fclose(dirFile);
     return true;
 }
 
@@ -165,20 +156,22 @@ WDTFile::~WDTFile()
     m_wdt->close();
 }
 
-ADTFile* WDTFile::getMap(int x, int z)
+bool WDTFile::hasTile(int x, int z) const
 {
     if (!(x >= 0 && z >= 0 && x < 64 && z < 64))
-        return nullptr;
+        return false;
 
-    if (!m_tileExists[z][x])
+    return m_tileExists[z][x] && (!m_hasTileFileDataIds || m_tileObjFileDataIds[z][x] != 0);
+}
+
+ADTFile* WDTFile::getMap(int x, int z)
+{
+    if (!hasTile(x, z))
         return nullptr;
 
     if (m_hasTileFileDataIds)
     {
-        uint32_t const fileDataId = m_tileObjFileDataIds[z][x];
-        if (fileDataId == 0)
-            return nullptr;
-        return new ADTFile(FileDataIdName(fileDataId));
+        return new ADTFile(FileDataIdName(m_tileObjFileDataIds[z][x]));
     }
 
     // Cata split each ADT tile's data across up to three files

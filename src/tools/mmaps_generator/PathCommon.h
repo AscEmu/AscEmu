@@ -17,6 +17,12 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace MMAP
 {
+    // the folder with maps and vmaps in it, the mmaps are written to the current folder
+    inline std::filesystem::path dataFolder = ".";
+
+    inline std::string mapsFolder() { return (dataFolder / "maps").string(); }
+    inline std::string vmapsFolder() { return (dataFolder / "vmaps").string(); }
+
     inline bool matchWildcardFilter(const std::string& filter, const std::string& str)
     {
         // Convert the wildcard pattern to a regex pattern

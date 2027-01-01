@@ -12,6 +12,7 @@ add_executable(${EXECUTABLE_NAME} ${SRC_MAPS_EXTRACTOR})
 
 include_directories(
     ${CMAKE_SOURCE_DIR}/src/shared
+    ${CMAKE_SOURCE_DIR}/src/tools/common
     ${CMAKE_SOURCE_DIR}/dep/casclib/src
     ${CMAKE_CURRENT_SOURCE_DIR}
 )

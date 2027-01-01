@@ -153,7 +153,7 @@ public:
     uint32_t m_index, m_id, m_d2, m_d3;
 
     // Writes the placement of one MODF entry to the instance directory.
-    WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, FILE* pDirfile);
+    WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, std::string& placements);
 
     static void reset();
 };

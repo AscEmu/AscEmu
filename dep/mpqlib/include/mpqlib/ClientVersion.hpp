@@ -11,6 +11,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace mpqlib
 {
@@ -155,11 +156,15 @@ namespace mpqlib
     // the major version is unknown.
     std::optional<ClientVersion> clientVersionFromProductVersion(uint32_t major, uint32_t minor, uint32_t build);
 
-    // Scans the Wow.exe found directly inside clientRoot for one of a fixed
-    // set of known build-number byte patterns (the same approach map_extractor
-    // has always used to tell client versions apart before opening any MPQ -
-    // needed because which MPQs/patch chain layout to even look for already
-    // depends on the version). Returns std::nullopt if no Wow.exe is found in
-    // clientRoot, or its build doesn't match any known pattern.
+    // The client in this folder: by its .build.info, else by the version in the resources of
+    // its program, which can have another name that starts with wow. Returns std::nullopt if
+    // there is no client or it has no Data folder.
     std::optional<ClientVersion> detectClientVersion(std::filesystem::path const& clientRoot);
+
+    // CASC clients can only be opened with it, copied ones often come without.
+    bool hasBuildInfo(std::filesystem::path const& clientRoot);
+
+    // Makes a CASC client without a .build.info usable and leaves its folder as it is: view gets
+    // a .build.info made from the configuration files of the client and a link to its Data folder.
+    bool createClientView(std::filesystem::path const& clientRoot, std::filesystem::path const& view, uint32_t build);
 }
