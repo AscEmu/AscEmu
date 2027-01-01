@@ -1993,10 +1993,11 @@ SpellCastResult AIInterface::castSpellOnRandomTarget(CreatureAISpells* AiSpell)
             {
                 Unit* inRangeTarget = static_cast<Unit*>(inRangeObject);
 
+                // the current target counts without threat: a player that only runs away has none
                 if (
-                    inRangeTarget->isAlive() && AiSpell->isDistanceInRange(getUnit()->GetDistance2dSq(inRangeTarget))
+                    inRangeTarget->isAlive() && AiSpell->isDistanceInRange(std::sqrt(getUnit()->GetDistance2dSq(inRangeTarget)))
                     && ((AiSpell->isHpInPercentRange(inRangeTarget->getHealthPct()) && isTargetRandFriend)
-                        || (getUnit()->getThreatManager().getThreat(inRangeTarget) > 0 && getUnit()->isHostileTo(inRangeTarget))))
+                        || ((inRangeTarget == getUnit()->getAIInterface()->getCurrentTarget() || getUnit()->getThreatManager().getThreat(inRangeTarget) > 0) && getUnit()->isHostileTo(inRangeTarget))))
                 {
                     possibleUnitTargets.push_back(inRangeTarget);
                 }
