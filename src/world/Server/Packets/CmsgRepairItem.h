@@ -56,7 +56,9 @@ namespace AscEmu::Packets
             {
                 uint64_t unpackedGuid;
                 uint64_t unpackedItemGuid;
-                packet >> unpackedGuid >> unpackedItemGuid >> isInGuild;
+                packet >> unpackedGuid >> unpackedItemGuid;
+                if (!m_protocol.isClassic())
+                    packet >> isInGuild;
                 creatureGuid.init(unpackedGuid);
                 itemGuid.init(unpackedItemGuid);
                 return true;

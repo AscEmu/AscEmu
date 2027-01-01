@@ -88,7 +88,11 @@ namespace AscEmu::Packets
             }
             else // < Mop
             {
-                packet << multiCast << spellId;
+                // 1.x: the spell, 2 for a failure, then the reason
+                if (m_protocol.isClassic())
+                    packet << spellId << uint8_t(2);
+                else
+                    packet << multiCast << spellId;
                 packet << uint8_t(SpellFailureClient::castResultFor(m_protocol, errorMsg));
 
                 if (extra1 || extra2)

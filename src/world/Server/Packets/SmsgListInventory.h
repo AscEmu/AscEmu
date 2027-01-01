@@ -256,7 +256,8 @@ namespace AscEmu::Packets
                     packet << uint32_t(item.price);
                     packet << uint32_t(item.maxDurability);
                     packet << uint32_t(item.buyCount);
-                    packet << uint32_t(item.extendedCostId);
+                    if (!m_protocol.isClassic())
+                        packet << uint32_t(item.extendedCostId);
                 }
 
                 // If every configured item got filtered out for this player, the client expects a

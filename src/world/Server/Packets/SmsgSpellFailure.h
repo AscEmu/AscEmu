@@ -89,7 +89,10 @@ namespace AscEmu::Packets
             }
             else // < Mop
             {
-                packet << casterGuid;
+                if (m_protocol.isClassic())
+                    packet << casterGuid.getRawGuid();
+                else
+                    packet << casterGuid;
                 if (m_protocol.expansion > WoW::Expansion::_TBC)
                     packet << castNumber;
 

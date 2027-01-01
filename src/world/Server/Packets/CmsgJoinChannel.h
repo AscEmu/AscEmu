@@ -49,7 +49,11 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            if (m_protocol.expansion <= WoW::Expansion::_WotLK)
+            if (m_protocol.isClassic())
+            {
+                packet >> channelName >> password;
+            }
+            else if (m_protocol.expansion <= WoW::Expansion::_WotLK)
             {
                 packet >> dbcId >> unk >> channelName >> password;
             }

@@ -53,7 +53,8 @@ namespace AscEmu::Packets
             {
                 packet << level << hp << mana;
 
-                for (uint8_t i = 0; i < 6; ++i)
+                // the other powers, 1.x has five in all
+                for (uint8_t i = 0; i < (m_protocol.isClassic() ? 4 : 6); ++i)
                     packet << uint32_t(0);
 
                 packet << stat0 << stat1 << stat2 << stat3 << stat4;

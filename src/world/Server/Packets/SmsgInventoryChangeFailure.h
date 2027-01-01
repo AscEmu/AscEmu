@@ -125,8 +125,17 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
-                packet << error << srcGuid.getRawGuid() << destGuid.getRawGuid() << uint8_t(0);
-                if (sendExtraData)
+                packet << error;
+                // 1.x: a required level stands in front of the items, a zero alone ends the packet
+                if (m_protocol.isClassic())
+                {
+                    if (error == 0)
+                        return true;
+                    if (error == 1)
+                        packet << uint32_t(sendExtraData ? extraData : 0);
+                }
+                packet << srcGuid.getRawGuid() << destGuid.getRawGuid() << uint8_t(0);
+                if (sendExtraData && !m_protocol.isClassic())
                     packet << extraData;
 
                 return true;
