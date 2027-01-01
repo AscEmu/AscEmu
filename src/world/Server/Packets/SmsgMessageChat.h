@@ -232,19 +232,22 @@ namespace AscEmu::Packets
                     case CHAT_MSG_RAID_BOSS_EMOTE:
                     case CHAT_MSG_WHISPER_MOB:
                         {
-                            packet << senderGuid.getRawGuid();
+                            // only say and yell carry the speaker, the target is a guid without a name
+                            if (type == CHAT_MSG_MONSTER_SAY || type == CHAT_MSG_MONSTER_YELL)
+                                packet << senderGuid.getRawGuid();
                             packet << static_cast<uint32_t>(senderName.length() + 1) << senderName;
                             packet << receiverGuid.getRawGuid();
-                            if (receiverGuid && !receiverGuid.isPlayer() && !receiverGuid.isPet() && type != CHAT_MSG_WHISPER_MOB)
-                            {
-                                packet << static_cast<uint32_t>(receiverName.length() + 1) << receiverName;
-                            }
                             packet << static_cast<uint32_t>(message.length() + 1) << message << flag;
                         } break;
                     case CHAT_MSG_SAY:
                     case CHAT_MSG_YELL:
                     case CHAT_MSG_PARTY:
                     case CHAT_MSG_PARTY_LEADER:
+                        {
+                            // the speaker twice
+                            packet << senderGuid.getRawGuid() << senderGuid.getRawGuid();
+                            packet << static_cast<uint32_t>(message.length() + 1) << message << flag;
+                        } break;
                     case CHAT_MSG_RAID:
                     case CHAT_MSG_RAID_LEADER:
                     case CHAT_MSG_RAID_WARNING:
@@ -258,8 +261,7 @@ namespace AscEmu::Packets
                     case CHAT_MSG_DND:
                     default:
                         {
-                            packet << receiverGuid.getRawGuid(); // 0
-                            packet << senderGuid.getRawGuid(); // Player GUID
+                            packet << senderGuid.getRawGuid();
                             packet << static_cast<uint32_t>(message.length() + 1) << message << flag;
                         } break;
                 }

@@ -132,7 +132,7 @@ struct ClassicChatTypeMapping
     uint32_t internalChatType;
 };
 
-static constexpr std::array<ClassicChatTypeMapping, 17> classicChatMap = { {
+static constexpr std::array<ClassicChatTypeMapping, 30> classicChatMap = { {
     { 0,  CHAT_MSG_SAY },
     { 1,  CHAT_MSG_PARTY },
     { 2,  CHAT_MSG_RAID },
@@ -144,12 +144,25 @@ static constexpr std::array<ClassicChatTypeMapping, 17> classicChatMap = { {
     { 8,  CHAT_MSG_EMOTE },
     { 9,  CHAT_MSG_TEXT_EMOTE },
     { 10, CHAT_MSG_SYSTEM },
+    { 11, CHAT_MSG_MONSTER_SAY },
+    { 12, CHAT_MSG_MONSTER_YELL },
+    { 13, CHAT_MSG_MONSTER_EMOTE },
     { 14, CHAT_MSG_CHANNEL },
     { 20, CHAT_MSG_AFK },
     { 21, CHAT_MSG_DND },
     { 22, CHAT_MSG_IGNORED },
-    { 31, CHAT_MSG_BATTLEGROUND },
-    { 32, CHAT_MSG_BATTLEGROUND_LEADER }
+    { 23, CHAT_MSG_SKILL },
+    { 24, CHAT_MSG_LOOT },
+    { 26, CHAT_MSG_MONSTER_WHISPER },
+    { 82, CHAT_MSG_BG_EVENT_NEUTRAL },
+    { 83, CHAT_MSG_BG_EVENT_ALLIANCE },
+    { 84, CHAT_MSG_BG_EVENT_HORDE },
+    { 87, CHAT_MSG_RAID_LEADER },
+    { 88, CHAT_MSG_RAID_WARNING },
+    { 90, CHAT_MSG_RAID_BOSS_EMOTE },
+    { 92, CHAT_MSG_BATTLEGROUND },
+    { 93, CHAT_MSG_BATTLEGROUND_LEADER },
+    { 1,  CHAT_MSG_PARTY_LEADER }
 } };
 
 [[nodiscard]] static constexpr uint32_t mapClassicToInternalType(uint32_t wireType) noexcept
