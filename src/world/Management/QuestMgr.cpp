@@ -1330,8 +1330,9 @@ uint32_t QuestMgr::GenerateQuestXP(Player* plr, QuestProperties const* qst)
         if (static_cast<int32_t>(playerlevel) < (questlevel + 6))
             return qst->reward_xp;
 
+        // 1.x leaves a tenth of the experience for a quest far below the level
         if (static_cast<int32_t>(playerlevel) > (questlevel + 9))
-            return 0;
+            return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ? qst->reward_xp / 10 : 0;
 
         if (static_cast<int32_t>(playerlevel) == (questlevel + 6))
             modifier = 0.8f;
