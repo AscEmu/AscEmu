@@ -658,7 +658,11 @@ void ObjectMgr::loadVendors()
             items = createVendorList(fields[0].asUint32());
 
             const uint32_t itemId = fields[1].asUint32();
-            if (!sItemStore.lookupEntry(itemId))
+            // the Vanilla client has no Item.dbc
+            const bool isValidItem = WoW::isServerExpansion(WoW::Expansion::_Vanilla)
+                ? sMySQLStore.getItemProperties(itemId) != nullptr
+                : sItemStore.lookupEntry(itemId) != nullptr;
+            if (!isValidItem)
                 continue;
 
             CreatureItem itm{};
