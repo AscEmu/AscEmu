@@ -52,6 +52,7 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestPr
 {
     // the 3.x layout holds more fields than the ones of 1.x and 2.x
     const bool wotlkLayout = WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+    const bool classicLayout = WoW::isServerExpansion(WoW::Expansion::_Vanilla);
 
     // 2048 bytes should be more than enough. The fields cost ~200 bytes.
     // better to allocate more at startup than have to realloc the buffer later on.
@@ -66,8 +67,11 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestPr
     if (wotlkLayout)
         *data << int32_t(qst->questlevel);                                // Quest level
 
-    *data << uint32_t(qst->min_level);                                // Quest required level
-
+    // the 1.x client reads the level of the quest here
+    if (classicLayout)
+        *data << int32_t(qst->questlevel);
+    else
+        *data << uint32_t(qst->min_level);                            // Quest required level
 
     if (qst->quest_sort > 0)
         *data << int32_t(-(int32_t)qst->quest_sort);                  // Negative if pointing to a sort.
@@ -75,7 +79,8 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestPr
         *data << uint32_t(qst->zone_id);                              // Positive if pointing to a zone.
 
     *data << uint32_t(qst->type);                                     // Info ID / Type
-    *data << qst->suggestedplayers;                                   // suggested players
+    if (!classicLayout)
+        *data << qst->suggestedplayers;                               // suggested players
 
     *data << uint32_t(qst->required_rep_faction);                     // Faction ID
     *data << uint32_t(qst->required_rep_value);                       // Faction Amount
@@ -103,6 +108,15 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestPr
         *data << qst->rewardtalents;
         *data << uint32_t(0);                                             // 3.3.0 Unknown
         *data << uint32_t(0);                                             // 3.3.0 Unknown
+    }
+    else if (classicLayout)
+    {
+        // one value for the money, negative if the quest asks for it
+        *data << int32_t(qst->reward_money < 0 ? qst->reward_money : int32_t(sQuestMgr.GenerateRewardMoney(_player, qst)));
+        *data << uint32_t(qst->rew_money_at_max_level);                   // Copper instead of experience
+        *data << uint32_t(qst->reward_spell != 0 ? qst->reward_spell : qst->effect_on_player);
+        *data << uint32_t(qst->srcitem);                                  // Item given at the start of a quest (srcitem)
+        *data << uint32_t(qst->quest_flags);                              // Quest Flags
     }
     else
     {

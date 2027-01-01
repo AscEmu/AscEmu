@@ -287,6 +287,18 @@ namespace AscEmu::Packets
             if (m_protocol.isWoD() || m_protocol.isLegion() || m_protocol.isBfA() || m_protocol.isShadowlands() || m_protocol.isDragonflight())
                 return serialiseLegion(packet);
 
+            if (m_protocol.isClassic() && entry != 300000)
+            {
+                // 1.x: no icon name, one display id, no modifiers
+                packet << entry << name << uint8_t(0) << uint8_t(0) << uint8_t(0) << subName;
+                packet << info->typeFlags << info->Type << info->Family << info->Rank;
+                packet << uint32_t(0) << info->spelldataid;
+                packet << info->Male_DisplayID;
+                packet << uint8_t(0);                                   // civilian
+                packet << uint8_t(info->Leader);
+                return true;
+            }
+
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 if (entry == 300000)

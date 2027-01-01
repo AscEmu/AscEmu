@@ -142,7 +142,6 @@ namespace AscEmu::Packets
                 packet << itemProperties->LockMaterial;
                 packet << itemProperties->SheathID;
                 packet << itemProperties->RandomPropId;
-                packet << itemProperties->RandomSuffixId;
                 packet << itemProperties->Block;
                 packet << itemProperties->ItemSet;
                 packet << itemProperties->MaxDurability;
