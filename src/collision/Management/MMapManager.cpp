@@ -27,7 +27,6 @@
 
 #include <cfloat>
 #include <cstdio>
-#include <filesystem>
 
 namespace MMAP
 {
@@ -57,30 +56,6 @@ namespace MMAP
             itr = loadedMMaps.cend();
 
         return itr;
-    }
-
-    MMapFileCount MMapManager::countMapFiles(const std::string& directory)
-    {
-        MMapFileCount files;
-
-        std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(directory, error))
-        {
-            if (entry.path().extension() != ".mmap")
-                continue;
-
-            ++files.total;
-
-            MmapMapHeader header;
-            FILE* file = fopen(entry.path().string().c_str(), "rb");
-            if (!file || fread(&header, sizeof(MmapMapHeader), 1, file) != 1 || !header.isCurrent())
-                ++files.outdated;
-
-            if (file)
-                fclose(file);
-        }
-
-        return files;
     }
 
     bool MMapManager::loadMapData(uint32_t mapId)

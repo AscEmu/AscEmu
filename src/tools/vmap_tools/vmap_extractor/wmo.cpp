@@ -17,6 +17,8 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "OutputFiles.hpp"
+#include "Progress.hpp"
 #include "vmapexport.h"
 #include "wmo.h"
 #include "vec3d.h"
@@ -271,7 +273,7 @@ int WMOGroup::convertToVMapGroupWmo(FILE* output, WMORoot* rootWMO, bool precise
     // that can only be written in the compacted, collision only form.
     bool const fitsPrecise = m_vertexCount <= 0xFFFF;
     if (preciseVectorData && !fitsPrecise)
-        printf("WMO group %s has %u vertices, writing its collision triangles only\n", m_filename.c_str(), m_vertexCount);
+        Progress::message("WMO group %s has %u vertices, writing its collision triangles only\n", m_filename.c_str(), m_vertexCount);
 
     if (preciseVectorData && fitsPrecise)
     {
@@ -409,7 +411,7 @@ int WMOGroup::convertToVMapGroupWmo(FILE* output, WMORoot* rootWMO, bool precise
         if (collisionVertexCount > 0xFFFF)
         {
             // cannot be addressed with 16 bit indices, the group goes out without geometry
-            printf("WMO group %s has %d collision vertices, more than the vmap format can hold - skipped\n", m_filename.c_str(), collisionVertexCount);
+            Progress::message("WMO group %s has %d collision vertices, more than the vmap format can hold - skipped\n", m_filename.c_str(), collisionVertexCount);
             collisionTriangleCount = 0;
             collisionVertexCount = 0;
             memset(indexRenumber.get(), 0xFF, m_vertexCount * sizeof(int));
@@ -513,7 +515,7 @@ WMOGroup::~WMOGroup()
     delete[] m_liquidBytes;
 }
 
-WMOInstance::WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, FILE* pDirfile) :
+WMOInstance::WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, std::string& placements) :
     m_currX(0), m_currY(0), m_wmoGroup(nullptr), m_doodadSet(def.doodadSet), m_pos(), m_index(0), m_id(def.uniqueId), m_d2(0), m_d3(0)
 {
     m_pos = Vec3D(def.position[0], def.position[1], def.position[2]);
@@ -527,20 +529,13 @@ WMOInstance::WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint3
 
     char tempName[512];
     sprintf(tempName, "%s/%s", szWorkDirWmo, wmoInstName);
-    FILE* input = fopen(tempName, "r+b");
-
-    if (!input)
+    auto const vertexCount = findOutput(tempName);
+    if (!vertexCount)
     {
-        printf("WMOInstance::WMOInstance: couldn't open %s\n", tempName);
+        Progress::message("WMOInstance::WMOInstance: couldn't open %s\n", tempName);
         return;
     }
-
-    fseek(input, 8, SEEK_SET); // get the correct no of vertices
-    int vertexCount;
-    int count = static_cast<int>(fread(&vertexCount, sizeof(int), 1, input));
-    fclose(input);
-
-    if (count != 1 || vertexCount == 0)
+    if (*vertexCount == 0)
         return;
 
     if (m_pos.x == 0 && m_pos.z == 0)
@@ -562,23 +557,18 @@ WMOInstance::WMOInstance(AdtMapObjDef const& def, char const* wmoInstName, uint3
     uint32_t nameLength = static_cast<uint32_t>(strlen(wmoInstName));
 
     //write mapID, tileX, tileY, Flags, ID, Pos, Rot, Scale, Bound_lo, Bound_hi, name
-    {
-        // See ModelInstance's constructor for why this needs to be locked:
-        // every ADT tile writes to the same dir_bin through its own FILE*.
-        std::lock_guard<std::mutex> lock(g_dirFileMutex);
-        fwrite(&mapID, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&tileX, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&tileY, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&flags, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&adtId, sizeof(uint16_t), 1, pDirfile);
-        fwrite(&m_id, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&m_pos, sizeof(float), 3, pDirfile);
-        fwrite(&m_rot, sizeof(float), 3, pDirfile);
-        fwrite(&scale, sizeof(float), 1, pDirfile);
-        fwrite(&m_pos2, sizeof(float), 3, pDirfile);
-        fwrite(&m_pos3, sizeof(float), 3, pDirfile);
-        fwrite(&nameLength, sizeof(uint32_t), 1, pDirfile);
-        fwrite(wmoInstName, sizeof(char), nameLength, pDirfile);
-        fflush(pDirfile);
-    }
+    auto const append = [&placements](void const* data, size_t size) { placements.append(static_cast<char const*>(data), size); };
+    append(&mapID, sizeof(uint32_t));
+    append(&tileX, sizeof(uint32_t));
+    append(&tileY, sizeof(uint32_t));
+    append(&flags, sizeof(uint32_t));
+    append(&adtId, sizeof(uint16_t));
+    append(&m_id, sizeof(uint32_t));
+    append(&m_pos, sizeof(float) * 3);
+    append(&m_rot, sizeof(float) * 3);
+    append(&scale, sizeof(float));
+    append(&m_pos2, sizeof(float) * 3);
+    append(&m_pos3, sizeof(float) * 3);
+    append(&nameLength, sizeof(uint32_t));
+    append(wmoInstName, sizeof(char) * nameLength);
 }

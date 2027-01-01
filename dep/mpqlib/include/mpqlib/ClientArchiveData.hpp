@@ -5,9 +5,9 @@ This file is released under the MIT license. See README-MIT for more information
 
 // Data that is a property of a WoW client itself, not of what any particular
 // tool needs from it - shared by every tool that opens a client's MPQ
-// archives at runtime (map_extractor, vmap4_extractor, creature_data, ...).
+// archives at runtime (map_extractor, vmap_extractor, creature_data, ...).
 // Different tools do genuinely need different Cata/Mop base-archive sets
-// (map_extractor only needs DBC/map/terrain data; vmap4_extractor and
+// (map_extractor only needs DBC/map/terrain data; vmap_extractor and
 // creature_data both also read model/WMO geometry, so they need the archives
 // that ship it) - "centralized" here means named per-need variants, not one
 // forced-common list.
@@ -58,7 +58,7 @@ namespace mpqlib
     std::vector<std::string> const& dbcAndMapArchiveList(ClientVersion version);
 
     // Cata/Mop base MPQ set for tools that also read model/WMO geometry
-    // (vmap4_extractor, creature_data - both open individual .m2/WMO files
+    // (vmap_extractor, creature_data - both open individual .m2/WMO files
     // directly). Mop's set includes model.MPQ, which the DBC/map-only list
     // above doesn't need. Cata's set is the same *archives* as the list
     // above, only in a different order - patch-chain order can change which

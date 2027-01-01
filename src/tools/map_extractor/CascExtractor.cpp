@@ -6,6 +6,8 @@ This file is released under the MIT license.See README - MIT for more informatio
 #include "CascExtractor.hpp"
 #include "Db2TableDefinitions.hpp"
 #include "Db2Registry.hpp"
+#include "ClientDataVersion.hpp"
+#include "Progress.hpp"
 #include <CascLib.h>
 #include <vector>
 #include <fstream>
@@ -121,15 +123,14 @@ namespace
         std::vector<DiscoveredDb2> discovered;
         size_t scannedCount = 0;
 
-        printf("Scanning CASC archive for DB2 files...\n");
+        DWORD totalFileCount = 0;
+        CascGetStorageInfo(storageHandle, CascStorageTotalFileCount, &totalFileCount, sizeof(totalFileCount), nullptr);
+        Progress progress("Searching tables", totalFileCount);
 
         do
         {
             ++scannedCount;
-            if (scannedCount % 50000 == 0)
-            {
-                printf("Progress: %zu files scanned (%zu DB2s identified)\n", scannedCount, discovered.size());
-            }
+            progress.moveTo(scannedCount);
 
             if (findData.dwFileDataId == CASC_INVALID_ID || findData.dwFileDataId == 0)
                 continue;
@@ -224,7 +225,8 @@ namespace
 
         CascFindClose(findHandle);
 
-        printf("\nScan completed: %zu files checked, %zu DB2s extracted.\n", scannedCount, discovered.size());
+        progress.finish();
+        printf("Scan completed: %zu files checked, %zu DB2s extracted.\n", scannedCount, discovered.size());
 
 
         if (discovered.empty())
@@ -309,13 +311,11 @@ namespace
 
     size_t extractPreindexedDb2(HANDLE storageHandle, const MapExtractor::DB2::BuildDefinition& def, const fs::path& outputDir)
     {
-        printf("Extracting indexed DB2 files for %.*s (Builds %u-%u)...\n",
-               static_cast<int>(def.expansionName.length()), def.expansionName.data(),
-               def.minBuild, def.maxBuild);
-
         size_t successCount = 0;
+        Progress progress("Tables", def.files.size());
         for (const auto& entry : def.files)
         {
+            progress.step();
             fs::path targetPath = outputDir / entry.fileName;
             if (extractSingleFileById(storageHandle, entry.fileDataId, entry.fileName, targetPath))
             {
@@ -323,7 +323,7 @@ namespace
             }
             else
             {
-                printf("Warning: Failed to extract %.*s (ID: %u)\n",
+                Progress::message("Warning: Failed to extract %.*s (ID: %u)\n",
                        static_cast<int>(entry.fileName.length()), entry.fileName.data(), entry.fileDataId);
             }
         }
@@ -333,10 +333,6 @@ namespace
 
 bool CascExtractor::run(mpqlib::CascStorage const& storage, mpqlib::ClientVersion version, uint32_t buildNumber, bool fullScan)
 {
-    std::string_view const expansionName = mpqlib::getClientVersionName(version);
-    printf("Extracting DB2 files for %.*s (Build: %u)...\n",
-           static_cast<int>(expansionName.length()), expansionName.data(), buildNumber);
-
     HANDLE storageHandle = storage.nativeHandle();
 
     fs::path dbcOutputDir = fs::current_path() / "dbc";
@@ -347,8 +343,9 @@ bool CascExtractor::run(mpqlib::CascStorage const& storage, mpqlib::ClientVersio
 
     if (fullScan)
     {
-        printf("Full CASC scan requested (-s 1), the indexed table list of this build is not used.\n");
+        printf("  %-10s the whole game is searched for tables\n", "Note");
         performFullScan(storageHandle, buildNumber, dbcOutputDir);
+        ClientData::writeVersionFile(dbcOutputDir);
     }
     else if (!definitions.empty())
     {
@@ -359,8 +356,8 @@ bool CascExtractor::run(mpqlib::CascStorage const& storage, mpqlib::ClientVersio
             count += extractPreindexedDb2(storageHandle, *definition, dbcOutputDir);
             total += definition->files.size();
         }
-        printf("Instant extraction complete: %zu / %zu DB2 files written to '%s'.\n",
-               count, total, dbcOutputDir.string().c_str());
+        printf("  %-10s %zu of %zu tables\n", "Written", count, total);
+        ClientData::writeVersionFile(dbcOutputDir);
     }
     else
     {
@@ -372,6 +369,7 @@ bool CascExtractor::run(mpqlib::CascStorage const& storage, mpqlib::ClientVersio
         if (choice == 'y' || choice == 'Y')
         {
             performFullScan(storageHandle, buildNumber, dbcOutputDir);
+            ClientData::writeVersionFile(dbcOutputDir);
         }
         else
         {

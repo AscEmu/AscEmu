@@ -30,6 +30,11 @@
 #include "mpqlib/MPQFile.hpp"
 #include "wmo.h"
 #include "vmapexport.h"
+#include "ClientDataVersion.hpp"
+#include "ToolFolders.hpp"
+#include "Progress.hpp"
+#include "ParallelFor.hpp"
+#include "OutputFiles.hpp"
 
 #ifdef WIN32
     #include <sys/stat.h>
@@ -52,7 +57,6 @@
 #include <unordered_map>
 #include <cstdio>
 #include <cstring>
-#include <execution>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -116,7 +120,12 @@ std::optional<uint32_t> FileDataIdFromName(std::string_view name)
 std::unique_ptr<MPQFile> OpenWorldFile(std::string const& fileName, bool warnNoExist)
 {
     if (!gCascStorage)
-        return std::make_unique<MPQFile>(*WorldMpq, fileName.c_str(), warnNoExist);
+    {
+        auto file = std::make_unique<MPQFile>(*WorldMpq, fileName.c_str(), false);
+        if (warnNoExist && file->isEof())
+            Progress::message("Can't open %s!\n", fileName.c_str());
+        return file;
+    }
 
     std::optional<std::vector<std::byte>> bytes;
     if (auto const fileDataId = FileDataIdFromName(fileName))
@@ -127,7 +136,7 @@ std::unique_ptr<MPQFile> OpenWorldFile(std::string const& fileName, bool warnNoE
     if (!bytes)
     {
         if (warnNoExist)
-            fprintf(stderr, "Can't open %s!\n", fileName.c_str());
+            Progress::message("Can't open %s!\n", fileName.c_str());
         return std::make_unique<MPQFile>(std::vector<std::byte>{}, fileName.c_str());
     }
 
@@ -153,12 +162,11 @@ std::vector<map_id> map_ids;
 uint16_t* LiqType = nullptr;
 char output_path[128] = ".";
 char input_path[1024] = ".";
-bool hasInputPathParam = false;
+bool hasTargetBuildParam = false;
 bool preciseVectorData = false;
 
 const char* szWorkDirWmo = "./Buildings";
-const char* szRawVMAPMagic = "VMAP041";
-std::mutex g_dirFileMutex;
+const char* szRawVMAPMagic = ClientData::VMAP_RAW_MAGIC;
 
 // Only meaningful for Cata+: which incremental wow-update patch build to
 // extract up to. The base MPQ set, build-number list, and DBC-folder/
@@ -197,19 +205,18 @@ void strToLower(char* str)
 
 void ReadLiquidTypeTableDBC()
 {
-    printf("Read LiquidType.dbc file...");
 
     // Mop's LiquidType.dbc read intentionally bypasses LocaleMpq (which
     // LoadLocaleMPQFile builds with the full locale+update+Cache patch
     // stack for everything else) in favor of a bare, unpatched misc.MPQ -
-    // this is vmap4_extractor's own pre-existing quirk (map_extractor's
+    // this is vmap_extractor's own pre-existing quirk (map_extractor's
     // already-unified Mop path reads LiquidType.dbc through its LocaleMpq
     // equivalent instead), preserved exactly rather than "fixed" here.
     std::unique_ptr<mpqlib::MpqPatchChain> mopLocaleOnly;
     mpqlib::MpqPatchChain* chain = &DbcChain();
     if (gClientVersion == ClientVersion::MistsOfPandaria)
     {
-        char localMpq[1024];
+        char localMpq[2048];
         snprintf(localMpq, sizeof(localMpq), "%smisc.MPQ", input_path);
         mopLocaleOnly = std::make_unique<mpqlib::MpqPatchChain>(localMpq);
         if (!mopLocaleOnly->isOpen())
@@ -232,7 +239,7 @@ void ReadLiquidTypeTableDBC()
     for (uint32_t x = 0; x < liqTypeCount; ++x)
         LiqType[dbc.getRow(x).getUInt(0)] = static_cast<uint16_t>(dbc.getRow(x).getUInt(3));
 
-    printf("Done! (%u LiqTypes loaded)\n", static_cast<uint32_t>(liqTypeCount));
+    printf("  %-10s %u\n", "Liquids", static_cast<uint32_t>(liqTypeCount));
 }
 
 // Minimal single-'*' suffix matcher, replacing StormLib's SFileFindFirstFile/
@@ -271,8 +278,11 @@ bool ExtractWmo()
 {
     bool success = true;
 
-    for (std::string const& name : WorldMpq->listFiles())
+    auto const files = WorldMpq->listFiles();
+    Progress progress("Finding buildings", files.size());
+    for (std::string const& name : files)
     {
+        progress.step();
         if (!MatchesSimplePattern(name, "*.wmo"))
             continue;
 
@@ -281,9 +291,6 @@ bool ExtractWmo()
         if (!success)
             break;
     }
-
-    if (success)
-        printf("\nExtract wmo complete (No (fatal) errors)\n");
 
     return success;
 }
@@ -301,7 +308,7 @@ bool ExtractSingleWmo(std::string& fname)
     char* localName = szLocalFile + strlen(szLocalFile) - strlen(plain_name);
     fixNameCase(localName, strlen(localName));
 
-    if (FileExists(szLocalFile))
+    if (findOutput(szLocalFile))
         return true;
 
     int p = 0;
@@ -325,21 +332,20 @@ bool ExtractSingleWmo(std::string& fname)
     // The ADT tiles run in parallel and share their map objects: one
     // extraction per output file at a time, a second caller finds the file.
     std::lock_guard<std::mutex> lock(LockForModelOutput(szLocalFile));
-    if (FileExists(szLocalFile))
+    if (findOutput(szLocalFile))
         return true;
 
     bool file_ok = true;
-    std::cout << "Extracting " << fname << std::endl;
     WMORoot froot(fname);
     if (!froot.open())
     {
-        printf("Couldn't open RootWmo!!!\n");
+        Progress::message("Couldn't open RootWmo!!!\n");
         return true;
     }
     FILE* output = fopen(szLocalFile, "wb");
     if (!output)
     {
-        printf("couldn't open %s for writing!\n", szLocalFile);
+        Progress::message("couldn't open %s for writing!\n", szLocalFile);
         return false;
     }
     froot.convertToVMapRootWmo(output);
@@ -368,7 +374,7 @@ bool ExtractSingleWmo(std::string& fname)
             WMOGroup fgroup(s);
             if (!fgroup.open())
             {
-                printf("Could not open all Group file for: %s\n", plain_name);
+                Progress::message("Could not open all Group file for: %s\n", plain_name);
                 file_ok = false;
                 break;
             }
@@ -391,6 +397,8 @@ bool ExtractSingleWmo(std::string& fname)
     // Delete the extracted file in the case of an error
     if (!file_ok)
         remove(szLocalFile);
+    else
+        addOutput(szLocalFile, Wmo_nVertices);
     return true;
 }
 
@@ -403,9 +411,10 @@ namespace
     // for concurrent use.
     struct AdtTileWorkItem
     {
+        uint32_t mapId = 0;
         int x = 0;
         int y = 0;
-        ADTFile* adt = nullptr;
+        WDTFile* map = nullptr;
     };
 }
 
@@ -463,7 +472,6 @@ bool ReadMapTableFromCasc()
 
         indexById[map.id] = map_ids.size();
         map_ids.push_back(map);
-        printf("Map - %s\n", map.name);
     }
 
     // rows that only rename another row's id share its files
@@ -485,31 +493,78 @@ void ParsMapFiles()
 {
     char fn[512];
     char id[10];
-    for (size_t i = 0; i < map_ids.size(); ++i)
+
+    // all maps first, only then the number of tiles is known
+    std::string const dirName = std::string(szWorkDirWmo) + "/dir_bin";
+    FILE* const dirFile = fopen(dirName.c_str(), "ab");
+    if (!dirFile)
     {
-        sprintf(id, "%04u", map_ids[i].id);
-        sprintf(fn, "World\\Maps\\%s\\%s.wdt", map_ids[i].name, map_ids[i].name);
-        std::unique_ptr<WDTFile> WDT = map_ids[i].wdtFileDataId != 0
-            ? std::make_unique<WDTFile>(map_ids[i].wdtFileDataId, std::string(map_ids[i].name))
-            : std::make_unique<WDTFile>(std::string(fn), std::string(map_ids[i].name));
-        if (WDT->init(id, map_ids[i].id))
+        printf("Can't create %s\n", dirName.c_str());
+        return;
+    }
+
+    std::vector<std::unique_ptr<WDTFile>> maps;
+    std::vector<AdtTileWorkItem> tiles;
+    size_t mapsWithoutFiles = 0;
+    {
+        Progress progress("Reading maps", map_ids.size());
+        for (map_id const& map : map_ids)
         {
-            std::vector<AdtTileWorkItem> tiles;
-            for (int x = 0; x < 64; ++x)
-                for (int y = 0; y < 64; ++y)
-                    if (ADTFile* ADT = WDT->getMap(x, y))
-                        tiles.push_back({ x, y, ADT });
-
-            printf("Processing Map %u (%zu tiles)\n", map_ids[i].id, tiles.size());
-
-            uint32_t const mapId = map_ids[i].id;
-            std::for_each(std::execution::par, tiles.begin(), tiles.end(), [mapId](AdtTileWorkItem const& item)
+            sprintf(id, "%04u", map.id);
+            sprintf(fn, "World\\Maps\\%s\\%s.wdt", map.name, map.name);
+            std::unique_ptr<WDTFile> WDT = map.wdtFileDataId != 0
+                ? std::make_unique<WDTFile>(map.wdtFileDataId, std::string(map.name))
+                : std::make_unique<WDTFile>(std::string(fn), std::string(map.name));
+            std::string mapPlacements;
+            if (WDT->init(id, map.id, mapPlacements))
             {
-                item.adt->init(mapId, item.x, item.y);
-                delete item.adt;
-            });
+                for (int x = 0; x < 64; ++x)
+                    for (int y = 0; y < 64; ++y)
+                        if (WDT->hasTile(x, y))
+                            tiles.push_back({ map.id, x, y, WDT.get() });
+                fwrite(mapPlacements.data(), 1, mapPlacements.size(), dirFile);
+                maps.push_back(std::move(WDT));
+            }
+            else
+            {
+                ++mapsWithoutFiles;
+            }
+            progress.step();
         }
     }
+
+    // ships, test maps and maps that were never finished are in the map table only
+    printf("  %-10s %zu, %zu more are only a name in this game\n", "Maps", maps.size(), mapsWithoutFiles);
+
+    Progress progress("Buildings and trees", tiles.size());
+    // The placements are written in the order of the tiles, so the file is the same in every run.
+    std::vector<std::optional<std::string>> placements(tiles.size());
+    size_t nextTile = 0;
+    std::mutex placementMutex;
+    parallelFor(tiles.size(), [&](size_t index)
+    {
+        AdtTileWorkItem const& item = tiles[index];
+        std::string tilePlacements;
+        {
+            std::unique_ptr<ADTFile> const adt(item.map->getMap(item.x, item.y));
+            if (adt)
+                adt->init(item.mapId, item.x, item.y, tilePlacements);
+        }
+
+        {
+            std::lock_guard<std::mutex> const lock(placementMutex);
+            placements[index] = std::move(tilePlacements);
+            for (; nextTile < placements.size() && placements[nextTile]; ++nextTile)
+            {
+                fwrite(placements[nextTile]->data(), 1, placements[nextTile]->size(), dirFile);
+                placements[nextTile] = std::string();
+            }
+        }
+        progress.step();
+    });
+
+    if (fclose(dirFile) != 0)
+        Progress::message("The list of placements can't be written, is the drive full?\n");
 }
 
 // --- Legacy (Classic/TBC/WotLK) MPQ discovery: fixed per-version archive
@@ -517,14 +572,9 @@ void ParsMapFiles()
 
 namespace
 {
-    void getGamePath()
-    {
-        strcpy(input_path, "Data/");
-    }
-
     bool scan_patches(char* scanmatch, std::vector<std::string>& pArchiveNames)
     {
-        char path[512];
+        char path[2048];
 
         for (int i = 1; i <= 99; i++)
         {
@@ -551,7 +601,7 @@ namespace
     {
         printf("\nGame path: %s\n", input_path);
 
-        char path[512];
+        char path[2048];
         std::string in_path(input_path);
 
         std::vector<std::string> locales;
@@ -678,7 +728,7 @@ namespace
 // tool actually opens today never needs it.
 bool LoadModernLocaleMPQFile(int locale)
 {
-    char buff[512];
+    char buff[2048];
 
     if (gClientVersion != ClientVersion::MistsOfPandaria)
     {
@@ -751,7 +801,7 @@ bool LoadModernLocaleMPQFile(int locale)
     {
         if (patchBuild > CONF_TargetBuild)
             break;
-        snprintf(buff, sizeof(buff), "%sCache\\patch-base-%u.MPQ", input_path, patchBuild);
+        snprintf(buff, sizeof(buff), "%sCache/patch-base-%u.MPQ", input_path, patchBuild);
         if (LocaleMpq->addPatch(buff))
             printf("Loaded %s\n", buff);
     }
@@ -760,7 +810,7 @@ bool LoadModernLocaleMPQFile(int locale)
     {
         if (patchBuild > CONF_TargetBuild)
             break;
-        snprintf(buff, sizeof(buff), "%sCache\\%s\\patch-%s-%u.MPQ", input_path, mpqlib::kLocales[locale], mpqlib::kLocales[locale], patchBuild);
+        snprintf(buff, sizeof(buff), "%sCache/%s/patch-%s-%u.MPQ", input_path, mpqlib::kLocales[locale], mpqlib::kLocales[locale], patchBuild);
         if (LocaleMpq->addPatch(buff))
             printf("Loaded %s\n", buff);
     }
@@ -771,7 +821,7 @@ bool LoadModernLocaleMPQFile(int locale)
 
 void LoadModernCommonMPQFiles(uint32_t build)
 {
-    char filename[512];
+    char filename[2048];
     snprintf(filename, sizeof(filename), "%sworld.MPQ", input_path);
     printf("Loading common MPQ files\n");
     WorldMpq = std::make_unique<mpqlib::MpqPatchChain>(filename);
@@ -826,7 +876,7 @@ void LoadModernCommonMPQFiles(uint32_t build)
         if (patchBuild > CONF_TargetBuild)
             break;
 
-        snprintf(filename, sizeof(filename), "%sCache\\patch-base-%u.MPQ", input_path, patchBuild);
+        snprintf(filename, sizeof(filename), "%sCache/patch-base-%u.MPQ", input_path, patchBuild);
 
         if (!WorldMpq->addPatch(filename))
         {
@@ -843,7 +893,6 @@ void LoadModernCommonMPQFiles(uint32_t build)
 bool processArgv(int argc, char** argv, const char* versionString)
 {
     bool result = true;
-    hasInputPathParam = false;
     preciseVectorData = false;
 
     for (int i = 1; i < argc; ++i)
@@ -852,24 +901,10 @@ bool processArgv(int argc, char** argv, const char* versionString)
         {
             preciseVectorData = false;
         }
-        else if (strcmp("-d", argv[i]) == 0)
+        else if (ToolFolders::isFolderOption(argv[i]) || strcmp("-d", argv[i]) == 0)
         {
-            if ((i + 1) < argc)
-            {
-                hasInputPathParam = true;
-                strncpy(input_path, argv[i + 1], sizeof(input_path));
-                input_path[sizeof(input_path) - 1] = '\0';
-
-                if (input_path[strlen(input_path) - 1] != '\\' && input_path[strlen(input_path) - 1] != '/')
-                    strcat(input_path, "/");
-                ++i;
-            }
-            else
-                result = false;
-        }
-        else if (strcmp("-?", argv[1]) == 0)
-        {
-            result = false;
+            // read by main()
+            ++i;
         }
         else if (strcmp("-l", argv[i]) == 0)
         {
@@ -878,7 +913,10 @@ bool processArgv(int argc, char** argv, const char* versionString)
         else if (strcmp("-b", argv[i]) == 0)
         {
             if (i + 1 < argc)
+            {
                 CONF_TargetBuild = atoi(argv[i++ + 1]);
+                hasTargetBuildParam = true;
+            }
             else
                 result = false;
         }
@@ -892,64 +930,105 @@ bool processArgv(int argc, char** argv, const char* versionString)
     if (!result)
     {
         printf("Extract %s.\n", versionString);
-        printf("%s [-?][-s][-l][-d <path>][-b <build>]\n", argv[0]);
-        printf("   -s : (default) small size (data size optimization), ~500MB less vmap data.\n");
-        printf("   -l : large size, ~500MB more vmap data. (might contain more details)\n");
-        printf("   -d <path>: Path to the vector data source folder.\n");
-        printf("   -b <build>: target build (Cata+ only, default %u)\n", CONF_TargetBuild);
-        printf("   -? : This message.\n");
+        printf("%s [-s][-l][-i <folder>][-o <folder>][-b <build>]\n", argv[0]);
+        printf("Writes the folder Buildings, vmap_assembler creates the vmaps from it.\n");
+        printf("   -s                    : (default) small size (data size optimization), ~500MB less vmap data.\n");
+        printf("   -l                    : large size, ~500MB more vmap data. (might contain more details)\n");
+        printf("   -b <build>            : target build (Cata+ only, default %u)\n", CONF_TargetBuild);
+        printf("   -d <folder>           : the Data folder of the client, can be used in place of -i\n");
+        ToolFolders::printOptions();
     }
 
-    if (!hasInputPathParam)
-        getGamePath();
-
     return result;
+}
+
+// The spawn list in Buildings is appended to and existing models are kept, so every run starts with an empty folder.
+bool prepareWorkFolder()
+{
+    fs::path const folder = szWorkDirWmo;
+    std::error_code error;
+
+    if (fs::exists(folder, error) && !fs::is_empty(folder, error))
+    {
+        // only a folder this tool has made is removed
+        if (!fs::exists(folder / ClientData::VERSION_FILE, error) && !fs::exists(folder / "dir_bin", error))
+        {
+            printf("The folder Buildings exists and is not from this tool. Move it away or use -o with another folder.\n");
+            return false;
+        }
+
+        ToolFolders::printInfo("Note", "the Buildings folder of an earlier run is replaced");
+        fs::remove_all(folder, error);
+        if (error)
+        {
+            printf("It can't be removed: %s\n", error.message().c_str());
+            return false;
+        }
+    }
+
+    return ToolFolders::createFolder(folder) && ClientData::writeVersionFile(folder);
 }
 
 int main(int argc, char** argv)
 {
     bool success = true;
-    const char* versionString = "V4.00 2012_02";
+    std::string const versionText = "version " + std::to_string(CLIENT_DATA_VERSION);
+    const char* versionString = versionText.c_str();
 
-    auto detected = mpqlib::detectClientVersion(fs::current_path());
-    if (!detected)
-    {
-        printf("Fatal Error: No client found in the current directory!\n");
-        printf("Start the tool in the client folder: the one with .build.info and Data (WoD and later) or with wow.exe (up to Mop).\n");
-        return 1;
-    }
-    gClientVersion = *detected;
-    CONF_TargetBuild = gClientVersion == ClientVersion::MistsOfPandaria ? 18273 : 15595;
-
-    if (!processArgv(argc, argv, versionString))
+    ToolFolders::Options folders;
+    if (!ToolFolders::readOptions(argc, argv, folders))
         return 1;
 
-    // some simple check if working dir is dirty
-    else
+    CONF_TargetBuild = 15595;
+    if (!processArgv(argc, argv, versionString) || folders.help)
+        return folders.help ? 0 : 1;
+
+    // -d names the Data folder, the client is the folder above it
+    for (int i = 1; i + 1 < argc && folders.input.empty(); ++i)
     {
-        std::string sdir = std::string(szWorkDirWmo) + "/dir";
-        std::string sdir_bin = std::string(szWorkDirWmo) + "/dir_bin";
-        struct stat status;
-        if (!stat(sdir.c_str(), &status) || !stat(sdir_bin.c_str(), &status))
+        if (strcmp("-d", argv[i]) == 0)
         {
-            printf("Your output directory seems to be polluted, please use an empty directory!\n");
-            printf("<press return to exit>");
-            char garbage[2];
-            return scanf("%c", garbage);
+            std::error_code error;
+            fs::path const dataFolder = fs::absolute(argv[i + 1], error) / "";
+            folders.input = dataFolder.lexically_normal().parent_path().parent_path();
         }
     }
 
-    printf("Extract %s. Beginning work ....\n", versionString);
-    // Create the working directory
-    std::error_code ec;
-    std::filesystem::create_directories(szWorkDirWmo, ec);
-    success = !ec;
+    fs::path const startFolder = fs::current_path();
+    std::optional<ClientVersion> detected;
+    ToolFolders::printTitle("vmap_extractor");
+    auto const client = ToolFolders::findInput(folders, "the client", [&detected](fs::path const& folder)
+    {
+        detected = mpqlib::detectClientVersion(folder);
+        return detected.has_value();
+    });
+    if (!client)
+    {
+        printf("The client folder is the one with .build.info and Data (WoD and later) or with wow.exe (up to Mop).\n");
+        return 1;
+    }
+
+    gClientVersion = *detected;
+    if (!hasTargetBuildParam && gClientVersion == ClientVersion::MistsOfPandaria)
+        CONF_TargetBuild = 18273;
+
+    std::string const dataFolder = (*client / "Data" / "").string();
+    if (dataFolder.size() >= sizeof(input_path))
+    {
+        printf("The path of the client folder is too long.\n");
+        return 1;
+    }
+    strcpy(input_path, dataFolder.c_str());
+
+    if (!ToolFolders::enterOutput(folders, startFolder) || !prepareWorkFolder())
+        return 1;
+
+    ToolFolders::printInfo("Game", std::string(mpqlib::getClientVersionName(gClientVersion)) + ", build " + std::to_string(mpqlib::getDetectedBuildNumber()));
 
     if (IsCascClient())
     {
         // the CASC storage lives in the client root, where the client was detected
-        fs::path const clientRoot = hasInputPathParam ? fs::path(input_path) : fs::current_path();
-        gCascStorage = mpqlib::CascStorage::open(clientRoot, mpqlib::getDetectedProduct(), mpqlib::kCascLocaleNone);
+        gCascStorage = mpqlib::CascStorage::open(*client, mpqlib::getDetectedProduct(), mpqlib::kCascLocaleNone);
         if (!gCascStorage)
             return 1;
 
@@ -962,7 +1041,7 @@ int main(int argc, char** argv)
         ExtractGameobjectModels();
         gCascStorage.reset();
 
-        printf("\nExtract %s. Work complete. No errors.\n", versionString);
+        printf("Done\n");
         return 0;
     }
 
@@ -991,7 +1070,7 @@ int main(int argc, char** argv)
 
         if (!WorldMpq)
         {
-            printf("FATAL ERROR: None MPQ archive found by path '%s'. Use -d option with proper path.\n", input_path);
+            printf("FATAL ERROR: None MPQ archive found by path '%s'. Use -i option with the client folder.\n", input_path);
             return 1;
         }
     }
@@ -1010,7 +1089,7 @@ int main(int argc, char** argv)
 
         if (!WorldMpq || !LocaleMpq)
         {
-            printf("FATAL ERROR: None MPQ archive found by path '%s'. Use -d option with proper path.\n", input_path);
+            printf("FATAL ERROR: None MPQ archive found by path '%s'. Use -i option with the client folder.\n", input_path);
             return 1;
         }
     }
@@ -1047,7 +1126,6 @@ int main(int argc, char** argv)
 
             strncpy(map_ids[x].name, map_name, max_map_name_length);
             map_ids[x].name[max_map_name_length - 1] = '\0';
-            printf("Map - %s\n", map_ids[x].name);
         }
 
         ParsMapFiles();
@@ -1066,7 +1144,7 @@ int main(int argc, char** argv)
         getchar();
     }
 
-    printf("Extract %s. Work complete. No errors.\n", versionString);
+    printf("Done\n");
     delete[] LiqType;
     return 0;
 }

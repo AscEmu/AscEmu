@@ -25,8 +25,12 @@
 
 #include <G3D/Vector3.h>
 #include <G3D/Matrix3.h>
+#include <functional>
 #include <map>
 #include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 namespace VMAP
 {
@@ -106,16 +110,31 @@ namespace VMAP
             MapData mapData;
             std::set<std::string> spawnedModelFiles;
 
+            struct ModelGeometry
+            {
+                bool isRead = false;
+                std::vector<G3D::Vector3> vertices;
+            };
+            std::unordered_map<std::string, ModelGeometry> m_modelGeometry;
+            std::function<void(const char*, size_t, size_t)> m_progressCallback;
+
+            void reportProgress(const char* name, size_t done, size_t total) const;
+
         public:
+            // name of the part, finished items, all items
+            using ProgressCallback = std::function<void(const char*, size_t, size_t)>;
+
             TileAssembler(const std::string& pSrcDirName, const std::string& pDestDirName);
             virtual ~TileAssembler();
 
             bool convertWorld2();
             bool readMapSpawns();
+            void readModelGeometry();
             bool calculateTransformedBound(ModelSpawn &spawn);
             void exportGameobjectModels();
 
             bool convertRawFile(const std::string& pModelFilename);
+            void setProgressCallback(ProgressCallback callback) { m_progressCallback = std::move(callback); }
             void setModelNameFilterMethod(bool (*pFilterMethod)(char *pName)) { iFilterMethod = pFilterMethod; }
             std::string getDirEntryNameFromModName(unsigned int pMapId, const std::string& pModPosName);
     };

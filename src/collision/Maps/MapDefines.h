@@ -20,12 +20,12 @@
 #ifndef _MAPDEFINES_H
 #define _MAPDEFINES_H
 
+#include "ClientDataVersion.hpp"
 #include "DetourNavMesh.h"
 
-const uint32_t MMAP_MAGIC = 0x4d4d4150; // 'MMAP'
-// Raise it with every change of the generator that makes the existing files wrong or worse.
+inline constexpr uint32_t MMAP_MAGIC = ClientData::MMAP_MAGIC;
 // The server does not use files of another version and the generator builds them again.
-#define MMAP_VERSION 6
+inline constexpr uint32_t MMAP_VERSION = CLIENT_DATA_VERSION;
 
 #define NO_WMO_HEIGHT -200000
 

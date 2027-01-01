@@ -17,6 +17,7 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "OutputFiles.hpp"
 #include "vmapexport.h"
 #include "model.h"
 #include "modelheaders.h"
@@ -175,7 +176,7 @@ Vec3D fixCoordSystem2(Vec3D v)
     return Vec3D(v.x, v.z, v.y);
 }
 
-ModelInstance::ModelInstance(AdtDoodadDef const& def, char const* modelInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, FILE* pDirfile) :
+ModelInstance::ModelInstance(AdtDoodadDef const& def, char const* modelInstName, uint32_t mapID, uint32_t tileX, uint32_t tileY, std::string& placements) :
     m_id(def.uniqueId), m_scale(def.scale), m_flags(def.flags)
 {
     m_pos = fixCoords(Vec3D(def.position[0], def.position[1], def.position[2]));
@@ -185,17 +186,10 @@ ModelInstance::ModelInstance(AdtDoodadDef const& def, char const* modelInstName,
 
     char tempName[512];
     sprintf(tempName, "%s/%s", szWorkDirWmo, modelInstName);
-    FILE* input = fopen(tempName, "r+b");
-
-    if (!input)
+    auto const vertexCount = findOutput(tempName);
+    if (!vertexCount)
         return;
-
-    fseek(input, 8, SEEK_SET); // get the correct no of vertices
-    int vertexCount;
-    int count = static_cast<int>(fread(&vertexCount, sizeof(int), 1, input));
-    fclose(input);
-
-    if (count != 1 || vertexCount == 0)
+    if (*vertexCount == 0)
         return;
 
     uint16_t adtId = 0;// not used for models
@@ -206,22 +200,16 @@ ModelInstance::ModelInstance(AdtDoodadDef const& def, char const* modelInstName,
     uint32_t nameLength = static_cast<uint32_t>(strlen(modelInstName));
 
     //write mapID, tileX, tileY, Flags, ID, Pos, Rot, Scale, name
-    {
-        // Parallel ADT tiles each hold their own FILE* onto the same shared
-        // dir_bin, so this whole record must go out (and be flushed to the
-        // OS) as one unit before another tile's writer can touch the file.
-        std::lock_guard<std::mutex> lock(g_dirFileMutex);
-        fwrite(&mapID, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&tileX, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&tileY, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&modFlags, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&adtId, sizeof(uint16_t), 1, pDirfile);
-        fwrite(&m_id, sizeof(uint32_t), 1, pDirfile);
-        fwrite(&m_pos, sizeof(float), 3, pDirfile);
-        fwrite(&m_rot, sizeof(float), 3, pDirfile);
-        fwrite(&m_sc, sizeof(float), 1, pDirfile);
-        fwrite(&nameLength, sizeof(uint32_t), 1, pDirfile);
-        fwrite(modelInstName, sizeof(char), nameLength, pDirfile);
-        fflush(pDirfile);
-    }
+    auto const append = [&placements](void const* data, size_t size) { placements.append(static_cast<char const*>(data), size); };
+    append(&mapID, sizeof(uint32_t));
+    append(&tileX, sizeof(uint32_t));
+    append(&tileY, sizeof(uint32_t));
+    append(&modFlags, sizeof(uint32_t));
+    append(&adtId, sizeof(uint16_t));
+    append(&m_id, sizeof(uint32_t));
+    append(&m_pos, sizeof(float) * 3);
+    append(&m_rot, sizeof(float) * 3);
+    append(&m_sc, sizeof(float));
+    append(&nameLength, sizeof(uint32_t));
+    append(modelInstName, sizeof(char) * nameLength);
 }

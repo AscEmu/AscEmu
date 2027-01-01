@@ -17,11 +17,14 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "ParallelFor.hpp"
 #include "TileAssembler.h"
 #include "MapTree.h"
 #include "BoundingIntervalHierarchy.h"
 #include "VMapDefinitions.h"
 
+#include <atomic>
+#include <mutex>
 #include <set>
 #include <iomanip>
 #include <sstream>
@@ -71,6 +74,12 @@ namespace VMAP
         //delete iCoordModelMapping;
     }
 
+    void TileAssembler::reportProgress(const char* name, size_t done, size_t total) const
+    {
+        if (m_progressCallback)
+            m_progressCallback(name, done, total);
+    }
+
     bool TileAssembler::convertWorld2()
     {
         bool success = readMapSpawns();
@@ -79,19 +88,33 @@ namespace VMAP
             return false;
         }
 
+        readModelGeometry();
+
         // export Map data
+        size_t mapsDone = 0;
         for (MapData::iterator map_iter = mapData.begin(); map_iter != mapData.end() && success; ++map_iter)
         {
             // build global map tree
             std::vector<ModelSpawn*> mapSpawns;
             UniqueEntryMap::iterator entry;
-            printf("Calculating model bounds for map %u...\n", map_iter->first);
+            reportProgress("Joining maps", mapsDone++, mapData.size());
+
+            std::vector<ModelSpawn*> models;
+            for (auto& [id, spawn] : map_iter->second->UniqueEntries)
+                if (spawn.flags & MOD_M2)
+                    models.push_back(&spawn);
+
+            // vector<bool> is not safe to be written by several threads
+            std::vector<char> hasBound(models.size(), 0);
+            parallelFor(models.size(), [&](size_t i) { hasBound[i] = calculateTransformedBound(*models[i]) ? 1 : 0; });
+
+            size_t nextModel = 0;
             for (entry = map_iter->second->UniqueEntries.begin(); entry != map_iter->second->UniqueEntries.end(); ++entry)
             {
                 // M2 models don't have a bound set in WDT/ADT placement data, i still think they're not used for LoS at all on retail
                 if (entry->second.flags & MOD_M2)
                 {
-                    if (!calculateTransformedBound(entry->second))
+                    if (!hasBound[nextModel++])
                     {
                         break;
                     }
@@ -106,7 +129,6 @@ namespace VMAP
                 spawnedModelFiles.insert(entry->second.name);
             }
 
-            printf("Creating map tree for map %u...\n", map_iter->first);
             BIH pTree;
 
             try
@@ -179,74 +201,78 @@ namespace VMAP
 
             // write map tile files, similar to ADT files, only with extra BSP tree node info
             TileMap &tileEntries = map_iter->second->TileEntries;
-            TileMap::iterator tile;
-            for (tile = tileEntries.begin(); tile != tileEntries.end(); ++tile)
-            {
-                const ModelSpawn &spawn = map_iter->second->UniqueEntries[tile->second];
-                if (spawn.flags & MOD_WORLDSPAWN) // WDT spawn, saved as tile 65/65 currently...
-                {
-                    continue;
-                }
+            std::vector<TileMap::iterator> tiles;
+            for (TileMap::iterator tile = tileEntries.begin(); tile != tileEntries.end(); tile = tileEntries.upper_bound(tile->first))
+                if (tile->first != globalTileID)    // the WDT spawn has no file of its own
+                    tiles.push_back(tile);
 
-                size_t nSpawns = tileEntries.count(tile->first);
+            std::atomic<bool> areTilesWritten{ true };
+            uint32_t const mapId = map_iter->first;
+            UniqueEntryMap const& uniqueEntries = map_iter->second->UniqueEntries;
+            parallelFor(tiles.size(), [&](size_t index)
+            {
+                TileMap::iterator tile = tiles[index];
+                uint32_t const nSpawns = static_cast<uint32_t>(tileEntries.count(tile->first));
+
                 std::stringstream tilefilename;
                 tilefilename.fill('0');
-                tilefilename << iDestDir << '/' << std::setw(4) << map_iter->first << '_';
+                tilefilename << iDestDir << '/' << std::setw(4) << mapId << '_';
                 uint32_t x, y;
                 StaticMapTree::unpackTileID(tile->first, x, y);
                 tilefilename << std::setw(2) << x << '_' << std::setw(2) << y << ".vmtile";
-                if (FILE* tilefile = fopen(tilefilename.str().c_str(), "wb"))
+
+                FILE* tilefile = fopen(tilefilename.str().c_str(), "wb");
+                if (!tilefile)
                 {
-                    // file header
-                    if (success && fwrite(VMAP_MAGIC, 1, 8, tilefile) != 8)
-                    {
-                        success = false;
-                    }
-
-                    // write number of tile spawns
-                    if (success && fwrite(&nSpawns, sizeof(uint32_t), 1, tilefile) != 1)
-                    {
-                        success = false;
-                    }
-
-                    // write tile spawns
-                    for (uint32_t s = 0; s < nSpawns; ++s)
-                    {
-                        if (s)
-                        {
-                            ++tile;
-                        }
-
-                        const ModelSpawn &spawn2 = map_iter->second->UniqueEntries[tile->second];
-                        success = success && ModelSpawn::writeToFile(tilefile, spawn2);
-                        // MapTree nodes to update when loading tile:
-                        std::map<uint32_t, uint32_t>::iterator nIdx = modelNodeIdx.find(spawn2.ID);
-
-                        if (success && fwrite(&nIdx->second, sizeof(uint32_t), 1, tilefile) != 1)
-                        {
-                            success = false;
-                        }
-                    }
-                    fclose(tilefile);
+                    printf("Cannot open %s\n", tilefilename.str().c_str());
+                    areTilesWritten = false;
+                    return;
                 }
-            }
+
+                // file header and number of spawns
+                bool isWritten = fwrite(VMAP_MAGIC, 1, 8, tilefile) == 8 && fwrite(&nSpawns, sizeof(uint32_t), 1, tilefile) == 1;
+
+                for (uint32_t s = 0; s < nSpawns && isWritten; ++s, ++tile)
+                {
+                    ModelSpawn const& spawn = uniqueEntries.at(tile->second);
+                    // MapTree nodes to update when loading tile:
+                    auto const node = modelNodeIdx.find(spawn.ID);
+                    isWritten = node != modelNodeIdx.end() && ModelSpawn::writeToFile(tilefile, spawn)
+                        && fwrite(&node->second, sizeof(uint32_t), 1, tilefile) == 1;
+                }
+
+                if (fclose(tilefile) != 0 || !isWritten)
+                    areTilesWritten = false;
+            });
+            success = success && areTilesWritten;
             // break; //test, extract only first map; TODO: remvoe this line
         }
+
+        reportProgress("Joining maps", mapsDone, mapData.size());
 
         // add an object models, listed in temp_gameobject_models file
         exportGameobjectModels();
         // export objects
-        std::cout << "\nConverting Model Files" << "\n";
-        for (std::set<std::string>::iterator mfile = spawnedModelFiles.begin(); mfile != spawnedModelFiles.end(); ++mfile)
+        std::vector<std::string> const modelFiles(spawnedModelFiles.begin(), spawnedModelFiles.end());
+        size_t modelsDone = 0;
+        std::mutex progressMutex;
+        std::atomic<bool> areModelsWritten{ true };
+        parallelFor(modelFiles.size(), [&](size_t index)
         {
-            std::cout << "Converting " << *mfile << "\n";
-            if (!convertRawFile(*mfile))
+            if (!areModelsWritten)
+                return;
+
+            if (!convertRawFile(modelFiles[index]))
             {
-                std::cout << "error converting " << *mfile << "\n";
-                success = false;
-                break;
+                printf("error converting %s\n", modelFiles[index].c_str());
+                areModelsWritten = false;
+                return;
             }
-        }
+
+            std::lock_guard<std::mutex> const lock(progressMutex);
+            reportProgress("Joining models", ++modelsDone, modelFiles.size());
+        });
+        success = success && areModelsWritten;
 
         //cleanup:
         mapData.clear();
@@ -263,7 +289,6 @@ namespace VMAP
             printf("Could not read dir_bin file!\n");
             return false;
         }
-        printf("Read coordinate mapping...\n");
         uint32_t mapID, tileX, tileY = 0;
         size_t check;
         G3D::Vector3 v1, v2;
@@ -299,7 +324,6 @@ namespace VMAP
             MapData::iterator map_iter = mapData.find(mapID);
             if (map_iter == mapData.end())
             {
-                printf("spawning Map %u\n", mapID);
                 mapData[mapID] = std::make_unique<MapSpawns>();
                 current = mapData[mapID].get();
             }
@@ -316,56 +340,60 @@ namespace VMAP
         return success;
     }
 
+    // A model stands on thousands of places, its file is read once for all of them.
+    void TileAssembler::readModelGeometry()
+    {
+        for (auto const& [mapId, spawns] : mapData)
+            for (auto const& [id, spawn] : spawns->UniqueEntries)
+                if (spawn.flags & MOD_M2)
+                    m_modelGeometry.try_emplace(spawn.name);
+
+        std::vector<std::pair<std::string const, ModelGeometry>*> models;
+        for (auto& model : m_modelGeometry)
+            models.push_back(&model);
+
+        parallelFor(models.size(), [&](size_t index)
+        {
+            auto& [name, geometry] = *models[index];
+
+            WorldModel_Raw raw_model;
+            geometry.isRead = raw_model.Read((iSrcDir + '/' + name).c_str());
+            if (!geometry.isRead)
+                return;
+
+            if (raw_model.groupsArray.size() != 1)
+                printf("Warning: '%s' does not seem to be a M2 model!\n", name.c_str());
+
+            for (GroupModel_Raw const& group : raw_model.groupsArray)
+            {
+                if (group.vertexArray.empty())
+                    printf("error: model '%s' has no geometry!\n", name.c_str());
+                geometry.vertices.insert(geometry.vertices.end(), group.vertexArray.begin(), group.vertexArray.end());
+            }
+        });
+    }
+
     bool TileAssembler::calculateTransformedBound(ModelSpawn &spawn)
     {
-        std::string modelFilename(iSrcDir);
-        modelFilename.push_back('/');
-        modelFilename.append(spawn.name);
+        auto const geometry = m_modelGeometry.find(spawn.name);
+        if (geometry == m_modelGeometry.end() || !geometry->second.isRead)
+            return false;
 
         ModelPosition modelPosition;
         modelPosition.iDir = spawn.iRot;
         modelPosition.iScale = spawn.iScale;
         modelPosition.init();
 
-        WorldModel_Raw raw_model;
-        if (!raw_model.Read(modelFilename.c_str()))
-        {
-            return false;
-        }
-
-        size_t groups = raw_model.groupsArray.size();
-        if (groups != 1)
-        {
-            printf("Warning: '%s' does not seem to be a M2 model!\n", modelFilename.c_str());
-        }
-
         AABox modelBound;
         bool boundEmpty = true;
-
-        for (uint32_t g = 0; g < groups; ++g) // should be only one for M2 files...
+        for (Vector3 const& vertex : geometry->second.vertices)
         {
-            std::vector<Vector3>& vertices = raw_model.groupsArray[g].vertexArray;
+            Vector3 const v = modelPosition.transform(vertex);
 
-            if (vertices.empty())
-            {
-                std::cout << "error: model '" << spawn.name << "' has no geometry!" << "\n";
-                continue;
-            }
-
-            size_t nvectors = vertices.size();
-            for (uint32_t i = 0; i < nvectors; ++i)
-            {
-                Vector3 v = modelPosition.transform(vertices[i]);
-
-                if (boundEmpty)
-                {
-                    modelBound = AABox(v, v), boundEmpty = false;
-                }
-                else
-                {
-                    modelBound.merge(v);
-                }
-            }
+            if (boundEmpty)
+                modelBound = AABox(v, v), boundEmpty = false;
+            else
+                modelBound.merge(v);
         }
         spawn.iBound = modelBound + spawn.iPos;
         spawn.flags |= MOD_HAS_BOUND;
@@ -437,72 +465,82 @@ namespace VMAP
             return;
         }
 
-        uint32_t name_length, displayId;
-        uint8_t isWmo;
-        char buff[500];
-        while (!feof(model_list))
-        {
-            if (fread(&displayId, sizeof(uint32_t), 1, model_list) != 1)
-                if (feof(model_list))   // EOF flag is only set after failed reading attempt
-                    break;
+        fwrite(VMAP_MAGIC, 1, 8, model_list_copy);
 
-            if (fread(&isWmo, sizeof(uint8_t), 1, model_list) != 1
+        struct ListedModel
+        {
+            uint32_t displayId = 0;
+            uint8_t isWmo = 0;
+            std::string name;
+            AABox bounds;
+            bool isRead = false;
+            bool hasBounds = false;
+        };
+
+        std::vector<ListedModel> models;
+        ListedModel listed;
+        while (fread(&listed.displayId, sizeof(uint32_t), 1, model_list) == 1)
+        {
+            char buff[500];
+            uint32_t name_length = 0;
+            if (fread(&listed.isWmo, sizeof(uint8_t), 1, model_list) != 1
                 || fread(&name_length, sizeof(uint32_t), 1, model_list) != 1
                 || name_length >= sizeof(buff)
                 || fread(&buff, sizeof(char), name_length, model_list) != name_length)
             {
-                std::cout << "\nFile 'temp_gameobject_models' seems to be corrupted" << "\n";
+                printf("File 'temp_gameobject_models' seems to be corrupted\n");
                 break;
             }
 
-            std::string model_name(buff, name_length);
+            listed.name.assign(buff, name_length);
+            models.push_back(listed);
+        }
+
+        parallelFor(models.size(), [&](size_t index)
+        {
+            ListedModel& model = models[index];
 
             WorldModel_Raw raw_model;
-            if (!raw_model.Read((iSrcDir + "/" + model_name).c_str()))
-            {
-                continue;
-            }
+            model.isRead = raw_model.Read((iSrcDir + "/" + model.name).c_str());
+            if (!model.isRead)
+                return;
 
-            spawnedModelFiles.insert(model_name);
-            AABox bounds;
             bool boundEmpty = true;
-            for (uint32_t g = 0; g < raw_model.groupsArray.size(); ++g)
+            for (GroupModel_Raw const& group : raw_model.groupsArray)
             {
-                std::vector<Vector3>& vertices = raw_model.groupsArray[g].vertexArray;
-
-                size_t nvectors = vertices.size();
-                for (uint32_t i = 0; i < nvectors; ++i)
+                for (Vector3 const& v : group.vertexArray)
                 {
-                    Vector3& v = vertices[i];
                     if (boundEmpty)
-                    {
-                        bounds = AABox(v, v), boundEmpty = false;
-                    }
+                        model.bounds = AABox(v, v), boundEmpty = false;
                     else
-                    {
-                        bounds.merge(v);
-                    }
+                        model.bounds.merge(v);
                 }
             }
 
-            if (bounds.isEmpty())
-            {
-                std::cout << "\nModel " << std::string(buff, name_length) << " has empty bounding box" << "\n";
-                continue;
-            }
+            if (model.bounds.isEmpty())
+                printf("Model %s has empty bounding box\n", model.name.c_str());
+            else if (!model.bounds.isFinite())
+                printf("Model %s has invalid bounding box\n", model.name.c_str());
+            else
+                model.hasBounds = true;
+        });
 
-            if (!bounds.isFinite())
-            {
-                std::cout << "\nModel " << std::string(buff, name_length) << " has invalid bounding box" << "\n";
+        for (ListedModel const& model : models)
+        {
+            if (!model.isRead)
                 continue;
-            }
 
-            fwrite(&displayId, sizeof(uint32_t), 1, model_list_copy);
-            fwrite(&isWmo, sizeof(uint8_t), 1, model_list_copy);
+            spawnedModelFiles.insert(model.name);
+            if (!model.hasBounds)
+                continue;
+
+            uint32_t const name_length = static_cast<uint32_t>(model.name.size());
+            fwrite(&model.displayId, sizeof(uint32_t), 1, model_list_copy);
+            fwrite(&model.isWmo, sizeof(uint8_t), 1, model_list_copy);
             fwrite(&name_length, sizeof(uint32_t), 1, model_list_copy);
-            fwrite(&buff, sizeof(char), name_length, model_list_copy);
-            fwrite(&bounds.low(), sizeof(Vector3), 1, model_list_copy);
-            fwrite(&bounds.high(), sizeof(Vector3), 1, model_list_copy);
+            fwrite(model.name.data(), sizeof(char), name_length, model_list_copy);
+            fwrite(&model.bounds.low(), sizeof(Vector3), 1, model_list_copy);
+            fwrite(&model.bounds.high(), sizeof(Vector3), 1, model_list_copy);
         }
 
         fclose(model_list);

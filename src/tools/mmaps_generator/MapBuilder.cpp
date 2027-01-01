@@ -416,21 +416,19 @@ namespace MMAP
         std::vector<std::string> mapFiles;
         std::vector<std::string> vmapTiles;
         std::vector<std::string> vmapTrees;
-        getDirContents(mapFiles, "maps");
-        getDirContents(vmapTiles, "vmaps", "*.vmtile");
-        getDirContents(vmapTrees, "vmaps", "*.vmtree");
+        getDirContents(mapFiles, mapsFolder());
+        getDirContents(vmapTiles, vmapsFolder(), "*.vmtile");
+        getDirContents(vmapTrees, vmapsFolder(), "*.vmtree");
 
         auto const mapIdOf = [](std::string const& file) { return uint32_t(atoi(file.substr(0, 4).c_str())); };
         auto const tilePart = [](std::string const& file, size_t offset) { return uint32_t(atoi(file.substr(offset, 2).c_str())); };
 
-        printf("Discovering maps... ");
         for (std::vector<std::string> const* names : { &mapFiles, &vmapTrees })
             for (std::string const& file : *names)
                 getTileList(mapIdOf(file));
-        printf("found %zu.\n", m_tiles.size());
+        printf("  %-10s %zu\n", "Maps", m_tiles.size());
 
         uint32_t count = 0;
-        printf("Discovering tiles... ");
         for (std::string const& file : vmapTiles)
         {
             uint32_t const tileY = tilePart(file, 5);
@@ -446,7 +444,7 @@ namespace MMAP
             if (getTileList(mapIdOf(file))->insert(StaticMapTree::packTileID(tileX, tileY)).second)
                 count++;
         }
-        printf("found %u.\n\n", count);
+        printf("  %-10s %u\n", "Tiles", count);
     }
 
     /**************************************************************************/
@@ -475,12 +473,13 @@ namespace MMAP
                 return;
 
             buildTile(item.mapId, item.tileX, item.tileY, _navMeshes.at(item.mapId));
+            _progress->step();
         }
     }
 
     void MapBuilder::buildAllMaps(unsigned int threads)
     {
-        printf("Using %u theads for mmaps", threads);
+        printf("  %-10s %u\n", "Threads", threads);
 
         // Match the inner per-sub-tile semaphore to this run's own thread
         // cap (an explicit --threads 0 means "don't parallelize at all",
@@ -497,6 +496,8 @@ namespace MMAP
         // (rather than queuing one whole map per work item) before any
         // worker thread starts, so a handful of large continents don't end
         // up monopolizing one thread each while other threads run dry.
+        std::vector<TileWorkItem> workItems;
+        size_t finishedTiles = 0;
         for (TileList::iterator it = m_tiles.begin(); it != m_tiles.end(); ++it)
         {
             uint32_t mapId = it->m_mapId;
@@ -510,19 +511,32 @@ namespace MMAP
 
             _navMeshes[mapId] = navMesh;
 
-            printf("[Map %04i] We have %u tiles.\n", mapId, (unsigned int)tiles->size());
             for (uint32_t tileId : *tiles)
             {
                 uint32_t tileX, tileY;
                 StaticMapTree::unpackTileID(tileId, tileX, tileY);
 
                 if (shouldSkipTile(mapId, tileX, tileY))
-                    continue;
-
-                if (threads > 0)
-                    _queue.Push(TileWorkItem{ mapId, tileX, tileY });
+                    ++finishedTiles;
                 else
-                    buildTile(mapId, tileX, tileY, navMesh);
+                    workItems.push_back(TileWorkItem{ mapId, tileX, tileY });
+            }
+        }
+
+        if (finishedTiles != 0)
+            printf("  %-10s %zu tiles of an earlier run\n", "Finished", finishedTiles);
+
+        _progress = std::make_unique<Progress>("Walking maps", workItems.size());
+        for (TileWorkItem const& item : workItems)
+        {
+            if (threads > 0)
+            {
+                _queue.Push(item);
+            }
+            else
+            {
+                buildTile(item.mapId, item.tileX, item.tileY, _navMeshes.at(item.mapId));
+                _progress->step();
             }
         }
 
@@ -547,6 +561,10 @@ namespace MMAP
                 thread.join();
             }
         }
+
+        _progress.reset();
+        if (_emptyTiles != 0)
+            printf("  %-10s %zu tiles have no ground to walk on, mostly open sea\n", "Note", _emptyTiles.load());
 
         for (auto& [mapId, navMesh] : _navMeshes)
             dtFreeNavMesh(navMesh);
@@ -871,7 +889,6 @@ namespace MMAP
         navMeshParams.maxPolys = maxPolysPerTile;
 
         navMesh = dtAllocNavMesh();
-        printf("[Map %04u] Creating navMesh...\n", mapID);
         if (!navMesh->init(&navMeshParams))
         {
             printf("[Map %04u] Failed creating navmesh!\n", mapID);
@@ -896,6 +913,77 @@ namespace MMAP
         fwrite(&header, sizeof(MmapMapHeader), 1, file);
         fwrite(&navMeshParams, sizeof(dtNavMeshParams), 1, file);
         fclose(file);
+    }
+
+    namespace
+    {
+        // The triangles of a map tile, sorted into its sub-tiles. A map tile has hundreds of
+        // sub-tiles, and most triangles touch only one of them.
+        class SubTileTriangles
+        {
+        public:
+            SubTileTriangles(const float* verts, const int* tris, const unsigned char* areas, int triCount, const rcConfig& config, int subTilesPerSide)
+                : m_tris(tris), m_areas(areas), m_start(subTilesPerSide * subTilesPerSide + 1, 0)
+            {
+                struct Range { int minX, maxX, minY, maxY; };
+                std::vector<Range> ranges(triCount);
+                for (int i = 0; i < triCount; ++i)
+                {
+                    const float* v0 = &verts[tris[i * 3] * 3];
+                    const float* v1 = &verts[tris[i * 3 + 1] * 3];
+                    const float* v2 = &verts[tris[i * 3 + 2] * 3];
+
+                    const auto subTile = [&config](float position, float origin, int border)
+                    {
+                        // one cell more than the border: the rasterizer decides what is really inside
+                        const float cell = (position - origin) / config.cs + static_cast<float>(border);
+                        return static_cast<int>(std::floor(std::clamp(cell / static_cast<float>(config.tileSize), -10000.0f, 10000.0f)));
+                    };
+
+                    const int border = config.borderSize + 1;
+                    Range& range = ranges[i];
+                    range.minX = std::max(0, subTile(std::min({ v0[0], v1[0], v2[0] }), config.bmin[0], -border));
+                    range.maxX = std::min(subTilesPerSide - 1, subTile(std::max({ v0[0], v1[0], v2[0] }), config.bmin[0], border));
+                    range.minY = std::max(0, subTile(std::min({ v0[2], v1[2], v2[2] }), config.bmin[2], -border));
+                    range.maxY = std::min(subTilesPerSide - 1, subTile(std::max({ v0[2], v1[2], v2[2] }), config.bmin[2], border));
+
+                    for (int y = range.minY; y <= range.maxY; ++y)
+                        for (int x = range.minX; x <= range.maxX; ++x)
+                            ++m_start[x + y * subTilesPerSide + 1];
+                }
+
+                std::partial_sum(m_start.begin(), m_start.end(), m_start.begin());
+
+                // in the order of the triangles, the result depends on it
+                m_indices.resize(m_start.back());
+                std::vector<size_t> next(m_start.begin(), m_start.end() - 1);
+                for (int i = 0; i < triCount; ++i)
+                    for (int y = ranges[i].minY; y <= ranges[i].maxY; ++y)
+                        for (int x = ranges[i].minX; x <= ranges[i].maxX; ++x)
+                            m_indices[next[x + y * subTilesPerSide]++] = i;
+            }
+
+            void rasterize(rcContext* context, const float* verts, int vertCount, int subTile, rcHeightfield& field, int mergeHeight) const
+            {
+                const size_t count = m_start[subTile + 1] - m_start[subTile];
+                std::vector<int> tris(count * 3);
+                std::vector<unsigned char> areas(count);
+                for (size_t i = 0; i < count; ++i)
+                {
+                    const int triangle = m_indices[m_start[subTile] + i];
+                    std::copy_n(&m_tris[triangle * 3], 3, &tris[i * 3]);
+                    areas[i] = m_areas[triangle];
+                }
+
+                rcRasterizeTriangles(context, verts, vertCount, tris.data(), areas.data(), static_cast<int>(count), field, mergeHeight);
+            }
+
+        private:
+            const int* m_tris;
+            const unsigned char* m_areas;
+            std::vector<size_t> m_start;    // first index of every sub-tile
+            std::vector<int> m_indices;
+        };
     }
 
     /**************************************************************************/
@@ -964,7 +1052,7 @@ namespace MMAP
         // walkableHeight/walkableClimb used to be 3|6 and 4|8 (world units
         // ~1.6 and ~2.13) - climb bigger than height. That climb value was a
         // deliberate workaround to let npcs walk over fences (see the WMO
-        // MOPY material-flag fix in vmap4_extractor/wmo.cpp/.h), but Recast
+        // MOPY material-flag fix in vmap_extractor/wmo.cpp/.h), but Recast
         // requires walkableClimb < walkableHeight for its region/connectivity
         // logic to treat vertically stacked walkable surfaces as separate -
         // violating it let the open floor beneath an elevated surface (e.g. a
@@ -1010,6 +1098,14 @@ namespace MMAP
         std::vector<int> subTileIndices(TILES_PER_MAP * TILES_PER_MAP);
         std::iota(subTileIndices.begin(), subTileIndices.end(), 0);
 
+        // mark all walkable triangles
+        std::vector<unsigned char> triFlags(tTriCount, NAV_AREA_GROUND);
+        markSteepTriangles(tVerts, tTris, tTriCount, triFlags.data());
+        rcClearUnwalkableTriangles(m_rcContext, config.walkableSlopeAngle, tVerts, tVertCount, tTris, tTriCount, triFlags.data());
+
+        const SubTileTriangles solidTriangles(tVerts, tTris, triFlags.data(), tTriCount, config, TILES_PER_MAP);
+        const SubTileTriangles liquidTriangles(lVerts, lTris, lTriFlags, lTriCount, config, TILES_PER_MAP);
+
         // build all sub-tiles - see _computeSlots's declaration in
         // MapBuilder.h for why this can safely run alongside
         // buildAllMaps()'s outer worker-thread pool without oversubscribing.
@@ -1040,29 +1136,23 @@ namespace MMAP
             tile.solid = rcAllocHeightfield();
             if (!tile.solid || !rcCreateHeightfield(m_rcContext, *tile.solid, tileCfg.width, tileCfg.height, tileCfg.bmin, tileCfg.bmax, tileCfg.cs, tileCfg.ch))
             {
-                printf("%s Failed building heightfield!\n", tileString);
+                Progress::message("%s Failed building heightfield!\n", tileString);
                 return;
             }
 
-            // mark all walkable tiles, both liquids and solids
-            unsigned char* triFlags = new unsigned char[tTriCount];
-            memset(triFlags, NAV_AREA_GROUND, tTriCount*sizeof(unsigned char));
-            markSteepTriangles(tVerts, tTris, tTriCount, triFlags);
-            rcClearUnwalkableTriangles(m_rcContext, tileCfg.walkableSlopeAngle, tVerts, tVertCount, tTris, tTriCount, triFlags);
-            rcRasterizeTriangles(m_rcContext, tVerts, tVertCount, tTris, triFlags, tTriCount, *tile.solid, ignoredHeight);
-            delete[] triFlags;
+            solidTriangles.rasterize(m_rcContext, tVerts, tVertCount, idx, *tile.solid, ignoredHeight);
 
             rcFilterLowHangingWalkableObstacles(m_rcContext, ignoredHeight, *tile.solid);
             rcFilterLedgeSpans(m_rcContext, tileCfg.walkableHeight, tileCfg.walkableClimb, *tile.solid);
             rcFilterWalkableLowHeightSpans(m_rcContext, tileCfg.walkableHeight, *tile.solid);
 
-            rcRasterizeTriangles(m_rcContext, lVerts, lVertCount, lTris, lTriFlags, lTriCount, *tile.solid, config.walkableClimb);
+            liquidTriangles.rasterize(m_rcContext, lVerts, lVertCount, idx, *tile.solid, config.walkableClimb);
 
             // compact heightfield spans
             tile.chf = rcAllocCompactHeightfield();
             if (!tile.chf || !rcBuildCompactHeightfield(m_rcContext, tileCfg.walkableHeight, tileCfg.walkableClimb, *tile.solid, *tile.chf))
             {
-                printf("%s Failed compacting heightfield!\n", tileString);
+                Progress::message("%s Failed compacting heightfield!\n", tileString);
                 return;
             }
 
@@ -1072,7 +1162,7 @@ namespace MMAP
             // build polymesh intermediates
             if (!rcErodeWalkableArea(m_rcContext, config.walkableRadius, *tile.chf))
             {
-                printf("%s Failed eroding area!\n", tileString);
+                Progress::message("%s Failed eroding area!\n", tileString);
                 return;
             }
 
@@ -1084,20 +1174,20 @@ namespace MMAP
 
             if (!rcBuildDistanceField(m_rcContext, *tile.chf))
             {
-                printf("%s Failed building distance field!\n", tileString);
+                Progress::message("%s Failed building distance field!\n", tileString);
                 return;
             }
 
             if (!rcBuildRegions(m_rcContext, *tile.chf, tileCfg.borderSize, tileCfg.minRegionArea, tileCfg.mergeRegionArea))
             {
-                printf("%s Failed building regions!\n", tileString);
+                Progress::message("%s Failed building regions!\n", tileString);
                 return;
             }
 
             tile.cset = rcAllocContourSet();
             if (!tile.cset || !rcBuildContours(m_rcContext, *tile.chf, tileCfg.maxSimplificationError, tileCfg.maxEdgeLen, *tile.cset))
             {
-                printf("%s Failed building contours!\n", tileString);
+                Progress::message("%s Failed building contours!\n", tileString);
                 return;
             }
 
@@ -1105,14 +1195,14 @@ namespace MMAP
             tile.pmesh = rcAllocPolyMesh();
             if (!tile.pmesh || !rcBuildPolyMesh(m_rcContext, *tile.cset, tileCfg.maxVertsPerPoly, *tile.pmesh))
             {
-                printf("%s Failed building polymesh!\n", tileString);
+                Progress::message("%s Failed building polymesh!\n", tileString);
                 return;
             }
 
             tile.dmesh = rcAllocPolyMeshDetail();
             if (!tile.dmesh || !rcBuildPolyMeshDetail(m_rcContext, *tile.pmesh, *tile.chf, tileCfg.detailSampleDist, tileCfg.detailSampleMaxError, *tile.dmesh))
             {
-                printf("%s Failed building polymesh detail!\n", tileString);
+                Progress::message("%s Failed building polymesh detail!\n", tileString);
                 return;
             }
 
@@ -1152,7 +1242,7 @@ namespace MMAP
         iv.polyMesh = rcAllocPolyMesh();
         if (!iv.polyMesh)
         {
-            printf("%s alloc iv.polyMesh FAILED!\n", tileString);
+            Progress::message("%s alloc iv.polyMesh FAILED!\n", tileString);
             delete[] pmmerge;
             delete[] dmmerge;
             delete[] tiles;
@@ -1163,7 +1253,7 @@ namespace MMAP
         iv.polyMeshDetail = rcAllocPolyMeshDetail();
         if (!iv.polyMeshDetail)
         {
-            printf("%s alloc m_dmesh FAILED!\n", tileString);
+            Progress::message("%s alloc m_dmesh FAILED!\n", tileString);
             delete[] pmmerge;
             delete[] dmmerge;
             delete[] tiles;
@@ -1230,12 +1320,12 @@ namespace MMAP
             // so we have a clear error message
             if (params.nvp > DT_VERTS_PER_POLYGON)
             {
-                printf("%s Invalid verts-per-polygon value! \n", tileString);
+                Progress::message("%s Invalid verts-per-polygon value! \n", tileString);
                 break;
             }
             if (params.vertCount >= 0xffff)
             {
-                printf("%s Too many vertices! \n", tileString);
+                Progress::message("%s Too many vertices! \n", tileString);
                 break;
             }
             if (!params.vertCount || !params.verts)
@@ -1253,19 +1343,20 @@ namespace MMAP
                 // we have flat tiles with no actual geometry - don't build those, its useless
                 // keep in mind that we do output those into debug info
                 // drop tiles with only exact count - some tiles may have geometry while having less tiles
-                printf("%s No polygons to build on tile! \n", tileString);
+                // nothing to walk on, mostly open sea
+                ++_emptyTiles;
                 break;
             }
             if (!params.detailMeshes || !params.detailVerts || !params.detailTris)
             {
-                printf("%s No detail mesh to build tile!\n", tileString);
+                Progress::message("%s No detail mesh to build tile!\n", tileString);
                 break;
             }
 
             //printf("%s Building navmesh tile...\n", tileString);
             if (!dtCreateNavMeshData(&params, &navData, &navDataSize))
             {
-                printf("%s Failed building navmesh tile!\n", tileString);
+                Progress::message("%s Failed building navmesh tile!\n", tileString);
                 break;
             }
 
@@ -1285,7 +1376,7 @@ namespace MMAP
             dtStatus dtResult = navMesh->addTile(navData, navDataSize, DT_TILE_FREE_DATA, 0, &tileRef);
             if (!tileRef || dtResult != DT_SUCCESS)
             {
-                printf("%s Failed adding tile to navmesh!\n", tileString);
+                Progress::message("%s Failed adding tile to navmesh!\n", tileString);
                 break;
             }
 
@@ -1497,8 +1588,14 @@ namespace MMAP
 
         MmapTileHeader header;
         int count = static_cast<int>(fread(&header, sizeof(MmapTileHeader), 1, file));
+        fseek(file, 0, SEEK_END);
+        const long fileSize = ftell(file);
         fclose(file);
         if (count != 1)
+            return false;
+
+        // a tile the generator was stopped at while it wrote it is not complete
+        if (fileSize < 0 || static_cast<size_t>(fileSize) != sizeof(MmapTileHeader) + header.size)
             return false;
 
         if (header.mmapMagic != MMAP_MAGIC || header.dtVersion != uint32_t(DT_NAVMESH_VERSION))

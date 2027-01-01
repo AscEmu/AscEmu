@@ -3,14 +3,15 @@
 # check which tools are set
 if (BUILD_TOOLS)
     # Built once, unconditionally: no per-client-version code path
-    # (vmap4_assembler), only runtime-detected tuning (mmaps_generator), or
+    # (vmap_assembler), only runtime-detected tuning (mmaps_generator), or
     # fully runtime client-version detection and branching (map_extractor,
-    # vmap_tools/vmap4_extractor, connection) - see dep/mpqlib/ClientVersion.hpp.
-    add_subdirectory(vmap_tools/vmap4_assembler)
+    # vmap_tools/vmap_extractor, connection) - see dep/mpqlib/ClientVersion.hpp.
+    add_subdirectory(vmap_tools/vmap_assembler)
     add_subdirectory(vmap_tools)
     add_subdirectory(mmaps_generator)
     add_subdirectory(map_extractor)
     add_subdirectory(connection)
+    add_subdirectory(ascemu_extractor)
 
     # the launcher starts the Windows client of Forever
     if (MSVC)

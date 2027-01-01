@@ -17,11 +17,14 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "Progress.hpp"
 #include "TerrainBuilder.h"
 
 #include <map>
 
+#include "ClientDataVersion.hpp"
 #include "MapBuilder.h"
+#include "PathCommon.h"
 
 #include "VMapManager2.h"
 #include "MapTree.h"
@@ -83,8 +86,6 @@ struct map_liquidHeader
 namespace MMAP
 {
 
-    char const* MAP_VERSION_MAGIC = "v1.3";
-
     TerrainBuilder::TerrainBuilder(bool skipLiquid) : m_skipLiquid (skipLiquid){ }
     TerrainBuilder::~TerrainBuilder() { }
 
@@ -136,8 +137,10 @@ namespace MMAP
     /**************************************************************************/
     bool TerrainBuilder::loadMap(uint32_t mapID, uint32_t tileX, uint32_t tileY, MeshData &meshData, Spot portion)
     {
-        char mapFileName[255];
-        sprintf(mapFileName, "maps/%04u_%02u_%02u.map", mapID, tileY, tileX);
+        char tileName[32];
+        snprintf(tileName, sizeof(tileName), "/%04u_%02u_%02u.map", mapID, tileY, tileX);
+        std::string const mapFilePath = mapsFolder() + tileName;
+        char const* const mapFileName = mapFilePath.c_str();
 
         FILE* mapFile = fopen(mapFileName, "rb");
         if (!mapFile)
@@ -145,10 +148,10 @@ namespace MMAP
 
         map_fileheader fheader;
         if (fread(&fheader, sizeof(map_fileheader), 1, mapFile) != 1 ||
-            fheader.versionMagic != *((uint32_t const*)(MAP_VERSION_MAGIC)))
+            fheader.versionMagic != ClientData::MAP_VERSION)
         {
             fclose(mapFile);
-            printf("%s is the wrong version, please extract new .map files\n", mapFileName);
+            Progress::message("%s is the wrong version, please extract new .map files\n", mapFileName);
             return false;
         }
 
@@ -193,7 +196,7 @@ namespace MMAP
                 count += static_cast<int>(fread(v9, sizeof(uint8_t), V9_SIZE_SQ, mapFile));
                 count += static_cast<int>(fread(v8, sizeof(uint8_t), V8_SIZE_SQ, mapFile));
                 if (count != expected)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
 
                 heightMultiplier = (hheader.gridMaxHeight - hheader.gridHeight) / 255;
 
@@ -211,7 +214,7 @@ namespace MMAP
                 count += static_cast<int>(fread(v9, sizeof(uint16_t), V9_SIZE_SQ, mapFile));
                 count += static_cast<int>(fread(v8, sizeof(uint16_t), V8_SIZE_SQ, mapFile));
                 if (count != expected)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
 
                 heightMultiplier = (hheader.gridMaxHeight - hheader.gridHeight) / 65535;
 
@@ -227,7 +230,7 @@ namespace MMAP
                 count += static_cast<int>(fread(V9, sizeof(float), V9_SIZE_SQ, mapFile));
                 count += static_cast<int>(fread(V8, sizeof(float), V8_SIZE_SQ, mapFile));
                 if (count != expected)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected %d, read %d\n", expected, count);
             }
 
             // hole data
@@ -236,7 +239,7 @@ namespace MMAP
                 memset(holes, 0, fheader.holesSize);
                 fseek(mapFile, fheader.holesOffset, SEEK_SET);
                 if (fread(holes, fheader.holesSize, 1, mapFile) != 1)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
             }
 
             int count = meshData.solidVerts.size() / 3;
@@ -280,21 +283,21 @@ namespace MMAP
             map_liquidHeader lheader;
             fseek(mapFile, fheader.liquidMapOffset, SEEK_SET);
             if (fread(&lheader, sizeof(map_liquidHeader), 1, mapFile) != 1)
-                printf("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
+                Progress::message("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
 
 
             float* liquid_map = NULL;
 
             if (!(lheader.flags & MAP_LIQUID_NO_TYPE))
                 if (fread(liquid_type, sizeof(liquid_type), 1, mapFile) != 1)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
 
             if (!(lheader.flags & MAP_LIQUID_NO_HEIGHT))
             {
                 uint32_t toRead = lheader.width * lheader.height;
                 liquid_map = new float [toRead];
                 if (fread(liquid_map, sizeof(float), toRead, mapFile) != toRead)
-                    printf("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
+                    Progress::message("TerrainBuilder::loadMap: Failed to read some data expected 1, read 0\n");
             }
 
             if (liquid_map)
@@ -635,7 +638,7 @@ namespace MMAP
     bool TerrainBuilder::loadVMap(uint32_t mapID, uint32_t tileX, uint32_t tileY, MeshData &meshData)
     {
         IVMapManager* vmapManager = new VMapManager2();
-        int result = vmapManager->loadMap("vmaps", mapID, tileX, tileY);
+        int result = vmapManager->loadMap(vmapsFolder().c_str(), mapID, tileX, tileY);
         bool retval = false;
 
         do

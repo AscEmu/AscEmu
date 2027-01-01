@@ -53,7 +53,7 @@ bool OpenMpqArchive(std::string const& filename)
 // --- Classic/TBC/WotLK: flat, priority-ordered archive list. Kept in sync
 // by hand with src/tools/map_extractor/System.cpp's legacyMpqList - mpqlib
 // has no "open this client's archives for me" helper, so every tool that
-// needs one (map_extractor, vmap4_extractor, this one) currently builds its
+// needs one (map_extractor, vmap_extractor, this one) currently builds its
 // own. ---
 
 enum VersionMask : uint8_t
@@ -135,12 +135,12 @@ void LoadLegacyLocaleMPQFiles()
 // --- Cata/Mop: incremental wow-update patch chains. The base archive set,
 // build-number list, and DBC-folder/base-set cutoff builds all live in
 // mpqlib::ClientArchiveData - this tool gets mpqlib::modelAndVmapArchiveList()
-// (the same one vmap4_extractor uses), since it opens individual .m2 model
-// files directly, just like vmap4_extractor does and map_extractor doesn't -
+// (the same one vmap_extractor uses), since it opens individual .m2 model
+// files directly, just like vmap_extractor does and map_extractor doesn't -
 // Mop's set includes model.MPQ, which map_extractor's DBC/map-only list
 // doesn't carry and this tool would otherwise be missing creature models
 // from. This tool never reads locale-specific string data, so unlike
-// map_extractor/vmap4_extractor, the separate locale-MPQ chain (which needs
+// map_extractor/vmap_extractor, the separate locale-MPQ chain (which needs
 // a real detected build number via a component.wow-<locale>.txt read inside
 // an already-open locale archive) is skipped entirely; the fixed "latest
 // known build for this expansion" target is enough to walk every

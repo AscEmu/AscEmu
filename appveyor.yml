@@ -30,7 +30,7 @@ build_script:
   - cmd: cd ascemu_build
   - cmd: cmake ../ -G "Visual Studio 17 2022" -A %Platform% -DBUILD_WITH_WARNINGS=1 -DCMAKE_BUILD_TYPE=%CONFIGURATION% -DBUILD_TOOLS=1
   - cmd: msbuild src\tools\map_extractor\map_extractor.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
-  - cmd: msbuild src\tools\vmap_tools\vmap4_extractor\vmap4_extractor.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
-  - cmd: msbuild src\tools\vmap_tools\vmap4_assembler\vmap4_assembler.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
+  - cmd: msbuild src\tools\vmap_tools\vmap_extractor\vmap_extractor.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
+  - cmd: msbuild src\tools\vmap_tools\vmap_assembler\vmap_assembler.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
   - cmd: msbuild src\tools\mmaps_generator\mmaps_generator.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4
   - cmd: msbuild src\tools\connection\connection_patcher.vcxproj /m /v:m /p:Configuration=%CONFIGURATION% /p:Platform=%Platform% /p:WarningLevel=4

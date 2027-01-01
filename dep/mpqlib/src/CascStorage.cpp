@@ -83,6 +83,20 @@ namespace mpqlib
         return product.BuildNumber;
     }
 
+    // CascLib locks an archive itself while it reads from it. Only the lists of the storage are not
+    // safe, so threads can read at the same time when opening and closing is done one by one.
+    void* CascStorage::openLocked(char const* nameOrId, uint32_t localeMask, uint32_t openFlags) const
+    {
+        std::lock_guard<std::mutex> const lock(m_mutex);
+        return openFile(m_handle, nameOrId, localeMask, openFlags);
+    }
+
+    void CascStorage::closeLocked(void* file) const
+    {
+        std::lock_guard<std::mutex> const lock(m_mutex);
+        CascCloseFile(file);
+    }
+
     std::optional<std::vector<std::byte>> CascStorage::readOpenedFile(void* fileHandle) const
     {
         ULONGLONG size = 0;
@@ -106,39 +120,36 @@ namespace mpqlib
     std::optional<std::vector<std::byte>> CascStorage::readFile(std::string_view name, uint32_t localeMask) const
     {
         std::string const fileName(name);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        void* file = openFile(m_handle, fileName.c_str(), localeMask, CASC_OPEN_BY_NAME);
+        void* const file = openLocked(fileName.c_str(), localeMask, CASC_OPEN_BY_NAME);
         if (file == nullptr)
             return std::nullopt;
 
         auto data = readOpenedFile(file);
-        CascCloseFile(file);
+        closeLocked(file);
         return data;
     }
 
     std::optional<std::vector<std::byte>> CascStorage::readFile(uint32_t fileDataId, uint32_t localeMask) const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        void* file = openFile(m_handle, fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
+        void* const file = openLocked(fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
         if (file == nullptr)
             return std::nullopt;
 
         auto data = readOpenedFile(file);
-        CascCloseFile(file);
+        closeLocked(file);
         return data;
     }
 
     std::optional<std::vector<std::byte>> CascStorage::readFilePrefix(uint32_t fileDataId, size_t count, uint32_t localeMask) const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        void* file = openFile(m_handle, fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
+        void* const file = openLocked(fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
         if (file == nullptr)
             return std::nullopt;
 
         std::vector<std::byte> data(count);
         DWORD read = 0;
         bool const ok = CascReadFile(file, data.data(), static_cast<DWORD>(count), &read);
-        CascCloseFile(file);
+        closeLocked(file);
         if (!ok)
             return std::nullopt;
 
@@ -149,21 +160,19 @@ namespace mpqlib
     bool CascStorage::hasFile(std::string_view name, uint32_t localeMask) const
     {
         std::string const fileName(name);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        void* file = openFile(m_handle, fileName.c_str(), localeMask, CASC_OPEN_BY_NAME);
+        void* const file = openLocked(fileName.c_str(), localeMask, CASC_OPEN_BY_NAME);
         if (file == nullptr)
             return false;
-        CascCloseFile(file);
+        closeLocked(file);
         return true;
     }
 
     bool CascStorage::hasFile(uint32_t fileDataId, uint32_t localeMask) const
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        void* file = openFile(m_handle, fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
+        void* const file = openLocked(fileDataIdAsName(fileDataId), localeMask, CASC_OPEN_BY_FILEID);
         if (file == nullptr)
             return false;
-        CascCloseFile(file);
+        closeLocked(file);
         return true;
     }
 

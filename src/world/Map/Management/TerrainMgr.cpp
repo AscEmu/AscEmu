@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Map/Area/AreaStorage.hpp"
 #include "G3D/Plane.h"
 #include "TerrainMgr.hpp"
+#include "ClientDataVersion.hpp"
 
 #include "Utilities/LocationVector.hpp"
 #include "Storage/WDB/WDBStores.hpp"
@@ -47,6 +48,13 @@ void TileMap::load(char* filename)
 
     if (fread(&header, sizeof(header), 1, f) != 1)
     {
+        fclose(f);
+        return;
+    }
+
+    if (header.versionMagic != ClientData::MAP_VERSION)
+    {
+        sLogger.failure("{} is not of version {}, extract the maps again", filename, CLIENT_DATA_VERSION);
         fclose(f);
         return;
     }

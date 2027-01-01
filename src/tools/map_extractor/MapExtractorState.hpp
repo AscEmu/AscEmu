@@ -20,7 +20,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include <unordered_map>
 #include <vector>
 
-#define MAX_PATH_LENGTH 128
+#define MAX_PATH_LENGTH 1024
 
 struct LiquidMaterialEntry
 {

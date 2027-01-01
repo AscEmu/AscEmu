@@ -24,7 +24,8 @@ public:
     WDTFile(uint32_t fileDataId, std::string const& mapName);
     ~WDTFile();
 
-    bool init(std::string const& mapId, unsigned int mapID);
+    bool init(std::string const& mapId, unsigned int mapID, std::string& placements);
+    bool hasTile(int x, int z) const;
     ADTFile* getMap(int x, int z);
 
     std::string* m_wmoInstanceNames;

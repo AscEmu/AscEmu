@@ -56,6 +56,14 @@ void LoadGameObjectModelList(std::string const& dataPath)
         return;
     }
 
+    char magic[8];
+    if (!VMAP::readChunk(model_list_file, magic, VMAP::VMAP_MAGIC, 8))
+    {
+        sLogger.failure("File '{}' is not of version {}, objects have no collision. Extract the vmaps again.", VMAP::GAMEOBJECT_MODELS, CLIENT_DATA_VERSION);
+        fclose(model_list_file);
+        return;
+    }
+
     uint32_t name_length, displayId;
     uint8_t isWmo;
     char buff[500];
