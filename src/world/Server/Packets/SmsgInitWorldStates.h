@@ -47,7 +47,8 @@ namespace AscEmu::Packets
             {
                 packet << uint32_t(mapId);
                 packet << uint32_t(zone);
-                packet << uint32_t(area);
+                if (!m_protocol.isClassic())
+                    packet << uint32_t(area);
 
                 if (clear)
                 {

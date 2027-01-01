@@ -120,8 +120,8 @@ namespace AscEmu::Packets
             }
             else if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                // 128 faction slots before 5.x
-                constexpr size_t legacyFactionCount = 128;
+                // 128 faction slots before 5.x, 1.x has room for 64 and writes past its list otherwise
+                const size_t legacyFactionCount = m_protocol.isClassic() ? 64 : 128;
                 packet << uint32_t(legacyFactionCount);
 
                 for (size_t i = 0; i < legacyFactionCount; ++i)

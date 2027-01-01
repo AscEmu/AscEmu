@@ -62,7 +62,10 @@ namespace AscEmu::Packets
 
             if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                packet << guid;
+                if (m_protocol.isClassic())
+                    packet << guid.getRawGuid();
+                else
+                    packet << guid;
 
                 if (m_protocol.expansion > WoW::Expansion::_Vanilla)
                     packet << isGlobalCooldown;
