@@ -8654,6 +8654,14 @@ void Player::updateHonor()
     this->setHonorCurrency(this->m_honorPoints);
     this->setLifetimeHonorableKills(this->m_killsLifetime);
 
+    // 1.12 has its own values for kills and honor, dishonorable kills are the high half
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+    {
+        setField<uint32_t>(PlayerField::FieldSessionKills, m_killsToday & 0xFFFF);
+        setField<uint32_t>(PlayerField::FieldYesterdayKills, m_killsYesterday & 0xFFFF);
+        setField<uint32_t>(PlayerField::FieldYersterdayContribution, m_honorYesterday);
+    }
+
     this->updateKnownCurrencies(43308, true);
 }
 

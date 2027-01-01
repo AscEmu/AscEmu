@@ -54,11 +54,13 @@ void WorldSession::handleInspectHonorStatsOpcode(WorldPacket& recvPacket)
     // a field the client version lacks reads as 0
     const auto honorCurrency = static_cast<uint8_t>(player->getHonorCurrency());
     const uint32_t lifetimeKills = player->getLifetimeHonorableKills();
-    const uint32_t kills = player->getFieldKills();
+    const bool isClassic = _socket->getClientProtocol().isClassic();
+    const uint32_t kills = isClassic ? (player->getKillsToday() & 0xFFFF) | (player->getKillsYesterday() << 16) : player->getFieldKills();
     const uint32_t todayContrib = player->getContributionToday();
-    const uint32_t yesterdayContrib = player->getContributionYesterday();
+    const uint32_t yesterdayContrib = isClassic ? player->getHonorYesterday() : player->getContributionYesterday();
 
     MsgInspectHonorStats sendPacket(player->getGuid(), honorCurrency, kills, todayContrib, yesterdayContrib, lifetimeKills);
+    sendPacket.classicHighestRank = player->getPvpRank();
     sendManagedPacket(sendPacket);
 }
 
