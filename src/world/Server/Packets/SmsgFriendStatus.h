@@ -84,7 +84,8 @@ namespace AscEmu::Packets
             packet << status;
             packet << guid;
 
-            if (status == FRIEND_ADDED_OFFLINE || status == FRIEND_ADDED_ONLINE)
+            // 1.x has no notes
+            if (!m_protocol.isClassic() && (status == FRIEND_ADDED_OFFLINE || status == FRIEND_ADDED_ONLINE))
                 packet << note;
 
             if (status == FRIEND_ONLINE || status == FRIEND_ADDED_ONLINE)

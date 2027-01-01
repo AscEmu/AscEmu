@@ -181,6 +181,11 @@ namespace AscEmu::Packets
                 for (const auto& rank : ranks)
                 {
                     packet << uint32_t(rank.rights);
+
+                    // no guild bank in 1.x
+                    if (m_protocol.isClassic())
+                        continue;
+
                     if (rank.bankMoneyPerDay == sizeof(uint32_t))
                         packet << uint32_t(sizeof(uint32_t));
                     else
@@ -200,9 +205,12 @@ namespace AscEmu::Packets
                         << member.name
                         << uint32_t(member.rankId)
                         << uint8_t(member.level)
-                        << uint8_t(member.classId)
-                        << uint8_t(0)
-                        << uint32_t(member.zoneId);
+                        << uint8_t(member.classId);
+
+                    if (!m_protocol.isClassic())
+                        packet << uint8_t(0);
+
+                    packet << uint32_t(member.zoneId);
 
                     if (member.flags == 0)
                         packet << float(float(std::time(nullptr) - member.logoutTime) / static_cast<uint64_t>(DAY));

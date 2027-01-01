@@ -43,7 +43,8 @@ namespace AscEmu::Packets
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << uint8_t(tradeState ? 1 : 0);
-                packet << uint32_t(0); // unk
+                if (!m_protocol.isClassic())
+                    packet << uint32_t(0); // unk
                 packet << uint32_t(TRADE_SLOT_COUNT);
                 packet << uint32_t(TRADE_SLOT_COUNT);
                 packet << uint32_t(tradeData->getTradeMoney());
@@ -64,7 +65,7 @@ namespace AscEmu::Packets
                         packet << uint32_t(0);
                         packet << uint64_t(0);
                         packet << uint32_t(0);
-                        for (uint8_t ench = SOCK_ENCHANTMENT_SLOT1; ench < BONUS_ENCHANTMENT_SLOT; ++ench)
+                        for (uint8_t ench = SOCK_ENCHANTMENT_SLOT1; !m_protocol.isClassic() && ench < BONUS_ENCHANTMENT_SLOT; ++ench) // no sockets in 1.x
                             packet << uint32_t(0);
                         packet << uint64_t(0);
                         packet << uint32_t(0);
@@ -87,7 +88,7 @@ namespace AscEmu::Packets
                         // Enchantment stuff
                         packet << uint64_t(item->getGiftCreatorGuid());
                         packet << uint32_t(item->getEnchantmentId(PERM_ENCHANTMENT_SLOT));
-                        for (uint8_t ench = SOCK_ENCHANTMENT_SLOT1; ench < BONUS_ENCHANTMENT_SLOT; ++ench)
+                        for (uint8_t ench = SOCK_ENCHANTMENT_SLOT1; !m_protocol.isClassic() && ench < BONUS_ENCHANTMENT_SLOT; ++ench) // no sockets in 1.x
                             packet << uint32_t(item->getEnchantmentId(ench));
 
                         packet << uint64_t(item->getCreatorGuid()); // Item creator
