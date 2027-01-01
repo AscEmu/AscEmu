@@ -7,6 +7,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <list>
@@ -22,6 +23,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "VisibilityTypes.hpp"
 #include "ObjectPool.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 
 #include "Objects/Object.hpp"
 #include "Objects/Units/Unit.hpp"
@@ -136,7 +138,7 @@ namespace visibility
             if (!tryGet(h, slot))
                 return result;
 
-            ++m_performanceCounters.moves;
+            countPerformance(m_performanceCounters.moves);
             result.valid = true;
             result.oldPos = slot->pos;
             result.newPos = newPos;
@@ -147,7 +149,7 @@ namespace visibility
             result.gridChanged = result.oldGrid != result.newGrid;
             result.cellChanged = result.gridChanged || result.oldCell != result.newCell;
             if (result.cellChanged)
-                ++m_performanceCounters.cellMoves;
+                countPerformance(m_performanceCounters.cellMoves);
             result.moved = true;
 
             slot->pos = newPos;
@@ -159,6 +161,15 @@ namespace visibility
                 reindexWithinGrid(h, result.oldGrid, result.oldCell, result.newCell);
 
             return result;
+        }
+
+        /// Map Partitioning: moveObject() for a task, for a step into another cell of the same
+        /// grid. Both cells belong to the task.
+        void moveToCellOfGridInTask(ObjectHandle h, ObjectSlot& slot, const LocationVector& newPos, int gid, int oldLcid, int newLcid)
+        {
+            slot.pos = newPos;
+            slot.nearCache.invalidate();
+            reindexWithinGrid(h, gid, oldLcid, newLcid);
         }
 
         ObjectHandle handleByGuid(const WoWGuid& guid) const noexcept
@@ -179,12 +190,12 @@ namespace visibility
 
         bool tryGet(ObjectHandle h, ObjectSlot*& out)
         {
-            ++m_performanceCounters.tryGets;
+            countPerformance(m_performanceCounters.tryGets);
             return m_pool.tryGet(h, out);
         }
         bool tryGet(ObjectHandle h, const ObjectSlot*& out) const
         {
-            ++m_performanceCounters.tryGets;
+            countPerformance(m_performanceCounters.tryGets);
             return m_pool.tryGet(h, out);
         }
 
@@ -216,7 +227,7 @@ namespace visibility
             if (!slot)
             {
                 slot = std::make_unique<GridChunk>();
-                ++m_loadedGridCount;
+                m_loadedGridCount.fetch_add(1, std::memory_order_relaxed);
             }
             return *slot;
         }
@@ -262,7 +273,7 @@ namespace visibility
         std::vector<std::pair<int, GridChunk*>> gridPointersSnapshot()
         {
             std::vector<std::pair<int, GridChunk*>> out;
-            out.reserve(m_loadedGridCount);
+            out.reserve(m_loadedGridCount.load(std::memory_order_relaxed));
             for (std::size_t gid = 0; gid < m_grids.size(); ++gid)
             {
                 if (m_grids[gid])
@@ -274,7 +285,7 @@ namespace visibility
         std::vector<std::pair<int, const GridChunk*>> gridPointersSnapshot() const
         {
             std::vector<std::pair<int, const GridChunk*>> out;
-            out.reserve(m_loadedGridCount);
+            out.reserve(m_loadedGridCount.load(std::memory_order_relaxed));
             for (std::size_t gid = 0; gid < m_grids.size(); ++gid)
             {
                 if (m_grids[gid])
@@ -395,7 +406,7 @@ namespace visibility
         //////////////////////////////////////////////////////////////////////////////////////////
         void collectNearGuidsCached(const WoWGuid& centerGuid, int radiusCells, std::vector<WoWGuid>& out) const
         {
-            ++m_performanceCounters.queries;
+            countPerformance(m_performanceCounters.queries);
             auto h = handleByGuid(centerGuid);
             if (!h.id)
             {
@@ -486,7 +497,7 @@ namespace visibility
                 for (std::size_t container = 0; container < static_cast<std::size_t>(Container::Count); ++container)
                 {
                     const auto& list = cell->byContainer[container];
-                    m_performanceCounters.candidates += list.size();
+                    countPerformance(m_performanceCounters.candidates, list.size());
                     for (auto objectHandle : list)
                     {
                         const ObjectSlot* objectSlot = nullptr;
@@ -515,7 +526,7 @@ namespace visibility
         template<typename T>
         void collectGuidsInCell(int gid, int lcid, std::uint32_t entry, std::vector<WoWGuid>& out) const
         {
-            ++m_performanceCounters.queries;
+            countPerformance(m_performanceCounters.queries);
             const GridChunk* grid = tryGetGrid(gid);
             if (!grid)
                 return;
@@ -527,7 +538,7 @@ namespace visibility
             constexpr std::size_t idx = static_cast<std::size_t>(TypeMap<T>::container);
             const auto& list = cell->byContainer[idx];
             out.reserve(out.size() + list.size());
-            m_performanceCounters.candidates += list.size();
+            countPerformance(m_performanceCounters.candidates, list.size());
 
             for (auto h : list)
             {
@@ -744,10 +755,19 @@ namespace visibility
 
         std::size_t gridCount() const noexcept
         {
-            return m_loadedGridCount;
+            return m_loadedGridCount.load(std::memory_order_relaxed);
         }
 
     private:
+        /// The counters belong to the map thread. The tasks of a partitioned map do not count:
+        /// they would write the same memory from several threads.
+        template<typename Counter>
+        static void countPerformance(Counter& counter, std::uint64_t amount = 1) noexcept
+        {
+            if (MapPartitioning::currentTask() == nullptr)
+                counter += static_cast<Counter>(amount);
+        }
+
         bool eraseTracked(std::vector<ObjectHandle>& handles, ObjectHandle h, std::uint32_t& trackedIndex, bool cellBucket)
         {
             std::size_t removeIndex = trackedIndex;
@@ -930,17 +950,21 @@ namespace visibility
         template<std::size_t N, typename Fn>
         void forEachObjectInContainers(const LocationVector& centerPos, float maxSearchRange, const std::array<std::size_t, N>& containers, Fn&& fn) const
         {
-            ++m_performanceCounters.queries;
+            countPerformance(m_performanceCounters.queries);
             const float minX = centerPos.x - maxSearchRange;
             const float maxX = centerPos.x + maxSearchRange;
             const float minY = centerPos.y - maxSearchRange;
             const float maxY = centerPos.y + maxSearchRange;
 
             auto clampGrid = [](int g) { return std::clamp(g, 0, Terrain::TilesCount - 1); };
-            const int minGx = clampGrid(static_cast<int>(std::floor((minX - Terrain::MinX) / Terrain::TileSize)));
-            const int maxGx = clampGrid(static_cast<int>(std::floor((maxX - Terrain::MinX) / Terrain::TileSize)));
-            const int minGy = clampGrid(static_cast<int>(std::floor((minY - Terrain::MinY) / Terrain::TileSize)));
-            const int maxGy = clampGrid(static_cast<int>(std::floor((maxY - Terrain::MinY) / Terrain::TileSize)));
+            int minGx = clampGrid(static_cast<int>(std::floor((minX - Terrain::MinX) / Terrain::TileSize)));
+            int maxGx = clampGrid(static_cast<int>(std::floor((maxX - Terrain::MinX) / Terrain::TileSize)));
+            int minGy = clampGrid(static_cast<int>(std::floor((minY - Terrain::MinY) / Terrain::TileSize)));
+            int maxGy = clampGrid(static_cast<int>(std::floor((maxY - Terrain::MinY) / Terrain::TileSize)));
+
+            /// Map Partitioning: a task only reads the grids that belong to it
+            if (auto* task = MapPartitioning::currentTask())
+                task->clip(minGx, maxGx, minGy, maxGy);
 
             for (int gy = minGy; gy <= maxGy; ++gy)
             {
@@ -971,7 +995,7 @@ namespace visibility
                             for (std::size_t idx : containers)
                             {
                                 const auto& list = cell->byContainer[idx];
-                                m_performanceCounters.candidates += list.size();
+                                countPerformance(m_performanceCounters.candidates, list.size());
                                 for (auto h : list)
                                 {
                                     const ObjectSlot* slot = nullptr;
@@ -997,7 +1021,7 @@ namespace visibility
         template<typename Fn>
         void forEachAnyObjectInRange(const LocationVector& centerPos, float maxSearchRange, Fn&& fn) const
         {
-            ++m_performanceCounters.queries;
+            countPerformance(m_performanceCounters.queries);
             std::array<std::size_t, static_cast<std::size_t>(Container::Count)> containers{};
             for (std::size_t i = 0; i < containers.size(); ++i)
                 containers[i] = i;
@@ -1008,10 +1032,14 @@ namespace visibility
             const float maxY = centerPos.y + maxSearchRange;
 
             auto clampGrid = [](int g) { return std::clamp(g, 0, Terrain::TilesCount - 1); };
-            const int minGx = clampGrid(static_cast<int>(std::floor((minX - Terrain::MinX) / Terrain::TileSize)));
-            const int maxGx = clampGrid(static_cast<int>(std::floor((maxX - Terrain::MinX) / Terrain::TileSize)));
-            const int minGy = clampGrid(static_cast<int>(std::floor((minY - Terrain::MinY) / Terrain::TileSize)));
-            const int maxGy = clampGrid(static_cast<int>(std::floor((maxY - Terrain::MinY) / Terrain::TileSize)));
+            int minGx = clampGrid(static_cast<int>(std::floor((minX - Terrain::MinX) / Terrain::TileSize)));
+            int maxGx = clampGrid(static_cast<int>(std::floor((maxX - Terrain::MinX) / Terrain::TileSize)));
+            int minGy = clampGrid(static_cast<int>(std::floor((minY - Terrain::MinY) / Terrain::TileSize)));
+            int maxGy = clampGrid(static_cast<int>(std::floor((maxY - Terrain::MinY) / Terrain::TileSize)));
+
+            /// Map Partitioning: a task only reads the grids that belong to it
+            if (auto* task = MapPartitioning::currentTask())
+                task->clip(minGx, maxGx, minGy, maxGy);
 
             for (int gy = minGy; gy <= maxGy; ++gy)
             {
@@ -1042,7 +1070,7 @@ namespace visibility
                             for (std::size_t idx = 0; idx < static_cast<std::size_t>(Container::Count); ++idx)
                             {
                                 const auto& list = cell->byContainer[idx];
-                                m_performanceCounters.candidates += list.size();
+                                countPerformance(m_performanceCounters.candidates, list.size());
                                 for (auto h : list)
                                 {
                                     const ObjectSlot* slot = nullptr;
@@ -1061,7 +1089,8 @@ namespace visibility
         ObjectPool m_pool;
         mutable SpatialPerformanceCounters m_performanceCounters{};
         GridStorage m_grids{};
-        std::size_t m_loadedGridCount{ 0 };
+        /// atomic: the tasks of a partitioned map create grids at the same time (each its own)
+        std::atomic<std::size_t> m_loadedGridCount{ 0 };
         /// Keep the main spatial data map-thread-owned; only this lookup is shared.
         mutable std::shared_mutex m_guidToHandleMutex;
         std::unordered_map<std::uint64_t, ObjectHandle> m_guidToHandle;

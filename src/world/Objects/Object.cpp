@@ -4793,7 +4793,9 @@ int32_t Object::event_GetInstanceID()
 {
     // \return -1 for non-inworld.. so we get our shit moved to the right thread
     // \return default value is -1, if it's something else then we are/will be soon InWorld.
-    return m_instanceId;
+    // The holder of the map the object is on. m_instanceId does not tell the maps apart,
+    // it is 0 on every continent and also for an object that is not in world.
+    return m_WorldMap != nullptr ? m_WorldMap->getEventHolderId() : WORLD_INSTANCE;
 }
 
 void Object::activate()
@@ -5101,7 +5103,7 @@ bool Object::GetPoint(float angle, float rad, float& outx, float& outy, float& o
 
     MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
     dtNavMesh* nav = const_cast<dtNavMesh*>(mmap->GetNavMesh(GetMapId()));
-    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(GetMapId(), GetInstanceID()));
+    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(GetMapId(), GetInstanceID(), MapPartitioning::currentQuerySlot()));
     //NavMeshData* nav = CollideInterface.GetNavMesh(GetMapId());
 
     if (nav != nullptr)

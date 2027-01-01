@@ -134,6 +134,8 @@ protected:
     // backend hooks
     virtual void _beginTransaction(DatabaseConnection* conn) = 0;
     virtual void _endTransaction(DatabaseConnection* conn) = 0;
+    /// the last query of the connection failed for a reason that goes away when its transaction runs again
+    virtual bool _isTransactionRetryable(DatabaseConnection* /*conn*/) { return false; }
     virtual bool _sendQuery(DatabaseConnection* con, const char* Sql, bool Self) = 0;
     virtual std::unique_ptr<QueryResult> _storeQueryResult(DatabaseConnection* con) = 0;
 

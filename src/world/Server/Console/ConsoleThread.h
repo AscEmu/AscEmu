@@ -5,6 +5,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
+#include <atomic>
+
 namespace AscEmu::Threading
 {
     class AEThread;
@@ -17,6 +19,6 @@ public:
     void stopThread();
 
 protected:
-    bool mStopConsoleThread;
-    bool mIsConsoleThreadRunning;
+    std::atomic<bool> mStopConsoleThread = false;
+    std::atomic<bool> mIsConsoleThreadRunning = false;
 };

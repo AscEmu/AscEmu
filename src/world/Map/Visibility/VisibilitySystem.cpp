@@ -99,18 +99,71 @@ namespace visibility
 
     void VisibilitySystem::setDefaultSubscriptionRadius(int radiusCells) noexcept
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const int radius = std::max(1, radiusCells);
         m_config.defaultViewerRadius = radius;
         m_config.defaultActivatorRadius = radius;
     }
 
+    namespace
+    {
+        // The marks of "this candidate was looked at in this query" belong to the thread that
+        // asks: a mark on the object itself would be written by every thread that meets it.
+        // One counter and one list per thread serve all maps, a stamp is never given twice.
+        thread_local std::uint64_t t_candidateQueryStamp = 0;
+        thread_local std::vector<std::uint64_t> t_candidateMarks;
+
+        CellRef cellRefOf(int globalX, int globalY)
+        {
+            return { packGridId(globalX / Cell::CellsPerTile, globalY / Cell::CellsPerTile),
+                     packCellId(globalX % Cell::CellsPerTile, globalY % Cell::CellsPerTile) };
+        }
+
+        void addUniqueCell(std::vector<CellRef>& cells, CellRef ref)
+        {
+            if (std::find(cells.begin(), cells.end(), ref) == cells.end())
+                cells.push_back(ref);
+        }
+
+        // The cells a ring leaves and the cells it enters when its centre goes one cell
+        // further (global cell coordinates, the ring away from the edge of the map).
+        void collectStepStrips(int oldX, int oldY, int newX, int newY, int radius, std::vector<CellRef>& left, std::vector<CellRef>& entered)
+        {
+            const std::size_t stripReserve = static_cast<std::size_t>(4 * radius + 2);
+            left.reserve(stripReserve);
+            entered.reserve(stripReserve);
+
+            const int dx = newX - oldX;
+            const int dy = newY - oldY;
+
+            if (dx != 0)
+            {
+                const int oldStripX = dx > 0 ? oldX - radius : oldX + radius;
+                const int newStripX = dx > 0 ? newX + radius : newX - radius;
+
+                for (int y = oldY - radius; y <= oldY + radius; ++y)
+                    addUniqueCell(left, cellRefOf(oldStripX, y));
+                for (int y = newY - radius; y <= newY + radius; ++y)
+                    addUniqueCell(entered, cellRefOf(newStripX, y));
+            }
+
+            if (dy != 0)
+            {
+                const int oldStripY = dy > 0 ? oldY - radius : oldY + radius;
+                const int newStripY = dy > 0 ? newY + radius : newY - radius;
+
+                for (int x = oldX - radius; x <= oldX + radius; ++x)
+                    addUniqueCell(left, cellRefOf(x, oldStripY));
+                for (int x = newX - radius; x <= newX + radius; ++x)
+                    addUniqueCell(entered, cellRefOf(x, newStripY));
+            }
+        }
+    }
+
     std::uint64_t VisibilitySystem::nextCandidateQueryStamp() const
     {
-        ++m_candidateQueryStamp;
-        if (m_candidateQueryStamp == 0)
-            m_candidateQueryStamp = 1;
-
-        return m_candidateQueryStamp;
+        return ++t_candidateQueryStamp;
     }
 
     bool VisibilitySystem::markCandidateOnce(ObjectHandle h, std::uint64_t stamp) const
@@ -119,11 +172,24 @@ namespace visibility
         if (!m_spatialIndex.tryGet(h, slot))
             return false;
 
-        if (slot->visibilityQueryStamp == stamp)
+        if (h.id >= t_candidateMarks.size())
+            t_candidateMarks.resize(std::max<std::size_t>(static_cast<std::size_t>(h.id) + 1, t_candidateMarks.size() * 2), 0);
+
+        std::uint64_t& mark = t_candidateMarks[h.id];
+        if (mark == stamp)
             return false;
 
-        slot->visibilityQueryStamp = stamp;
+        mark = stamp;
         return true;
+    }
+
+    void VisibilitySystem::forgetVisibleObjectsOf(std::uint64_t viewerRaw, std::vector<std::uint64_t>& objects)
+    {
+        if (!m_visibleNow.take(viewerRaw, objects))
+            return;
+
+        for (const std::uint64_t objectRaw : objects)
+            m_seenBy.erase(objectRaw, viewerRaw);
     }
 
     void VisibilitySystem::hideObjectFromKnownViewers(const WoWGuid& objectGuid)
@@ -132,19 +198,11 @@ namespace visibility
         if (!objectRaw)
             return;
 
-        std::vector<WoWGuid> viewers;
-        {
-            auto it = m_seenBy.find(objectRaw);
-            if (it != m_seenBy.end())
-            {
-                viewers.reserve(it->second.size());
-                for (uint64_t viewerRaw : it->second)
-                    viewers.emplace_back(viewerRaw);
-            }
-        }
+        std::vector<std::uint64_t> viewers;
+        m_seenBy.copyTo(objectRaw, viewers);
 
-        for (const WoWGuid& viewerGuid : viewers)
-            emitHiddenOnce(viewerGuid, objectGuid);
+        for (const std::uint64_t viewerRaw : viewers)
+            emitHiddenOnce(WoWGuid(viewerRaw), objectGuid);
     }
 
     bool VisibilitySystem::isWithinInterestReach(const ObjectSlot& viewer, const ObjectSlot& obj, int objGid, int objLcid) const
@@ -370,7 +428,10 @@ namespace visibility
 
     void VisibilitySystem::updateVisibilityPair(ObjectHandle viewerH, ObjectHandle objH)
     {
-        ++m_performanceCounters.pairChecks;
+        if (MapPartitioning::currentTask() != nullptr)
+            m_taskPairChecks.fetch_add(1, std::memory_order_relaxed);
+        else
+            ++m_performanceCounters.pairChecks;
         const ObjectSlot* viewer = nullptr;
         const ObjectSlot* obj = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, viewer) || !m_spatialIndex.tryGet(objH, obj))
@@ -479,6 +540,8 @@ namespace visibility
         if (!isBucketedPublisher(obj))
             return;
 
+        std::unique_lock<std::shared_mutex> bucketGuard(m_publishBucketMutex);
+
         if (obj.pub.mode == PublishMode::GridWide)
         {
             addUnique(m_gridWidePublishers, who);
@@ -502,6 +565,8 @@ namespace visibility
             if (std::find(v.begin(), v.end(), who) != v.end())
                 sLogger.warning("vis sanity: handle remained in {} publish bucket after removal id={} gen={}", name, who.id, who.gen);
         };
+
+        std::unique_lock<std::shared_mutex> bucketGuard(m_publishBucketMutex);
 
         removeFrom(m_gridWidePublishers, "gridWide");
         removeFrom(m_cellRadiusPublishers, "cellRadius");
@@ -618,54 +683,46 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Visible tracking helpers
     //////////////////////////////////////////////////////////////////////////////////////////
+    // The two tables below have locks of their own (GuidSetTable), so reading them needs no
+    // structure gate: every packet that goes to the players around an object asks here.
     void VisibilitySystem::collectViewersOf(const WoWGuid& object, std::vector<WoWGuid>& out) const
     {
-        const uint64_t oraw = object.getRawGuid();
-        auto it = m_seenBy.find(oraw);
-        if (it == m_seenBy.end())
-            return;
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t vraw : it->second)
+        thread_local std::vector<std::uint64_t> s_raws;
+        s_raws.clear();
+        m_seenBy.copyTo(object.getRawGuid(), s_raws);
+
+        out.reserve(out.size() + s_raws.size());
+        for (const std::uint64_t vraw : s_raws)
             out.emplace_back(WoWGuid(vraw));
     }
 
     void VisibilitySystem::collectVisibleObjectsForViewer(const WoWGuid& viewer, std::vector<WoWGuid>& out) const
     {
-        const uint64_t vraw = viewer.getRawGuid();
-        auto it = m_visibleNow.find(vraw);
-        if (it == m_visibleNow.end())
-            return;
+        thread_local std::vector<std::uint64_t> s_raws;
+        s_raws.clear();
+        m_visibleNow.copyTo(viewer.getRawGuid(), s_raws);
 
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t oraw : it->second)
+        out.reserve(out.size() + s_raws.size());
+        for (const std::uint64_t oraw : s_raws)
             out.emplace_back(WoWGuid(oraw));
     }
 
     void VisibilitySystem::clearVisibleObjectsForViewer(const WoWGuid& viewer, std::vector<WoWGuid>& out)
     {
-        const uint64_t vraw = viewer.getRawGuid();
-        auto it = m_visibleNow.find(vraw);
-        if (it == m_visibleNow.end())
-            return;
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
 
-        out.reserve(out.size() + it->second.size());
-        for (uint64_t raw : it->second)
-        {
+        std::vector<std::uint64_t> objects;
+        forgetVisibleObjectsOf(viewer.getRawGuid(), objects);
+
+        out.reserve(out.size() + objects.size());
+        for (const std::uint64_t raw : objects)
             out.emplace_back(WoWGuid(raw));
-
-            if (auto jt = m_seenBy.find(raw); jt != m_seenBy.end())
-            {
-                jt->second.erase(vraw);
-                if (jt->second.empty())
-                    m_seenBy.erase(jt);
-            }
-        }
-
-        m_visibleNow.erase(it);
     }
 
     void VisibilitySystem::resetViewerForRelocation(ObjectHandle who, std::vector<WoWGuid>& out)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s) || !s)
             return;
@@ -702,6 +759,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     VisSnapshot VisibilitySystem::snapshot() const
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         VisSnapshot s;
         s.grids = m_spatialIndex.gridCount();
         s.poolLive = m_spatialIndex.liveCount();
@@ -751,13 +810,8 @@ namespace visibility
         }
 
         {
-            s.visibleViewers = m_visibleNow.size();
-            for (auto const& [viewer, objects] : m_visibleNow)
-                s.visiblePairs += objects.size();
-
-            s.seenObjects = m_seenBy.size();
-            for (auto const& [object, viewers] : m_seenBy)
-                s.seenPairs += viewers.size();
+            m_visibleNow.count(s.visibleViewers, s.visiblePairs);
+            m_seenBy.count(s.seenObjects, s.seenPairs);
         }
 
         return s;
@@ -765,6 +819,8 @@ namespace visibility
 
     void VisibilitySystem::logMemoryDiagnostics(const char* reason) const
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const auto s = snapshot();
         const auto idx = [](Container c) { return static_cast<std::size_t>(c); };
 
@@ -806,6 +862,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::onObjectAdded(ObjectHandle h)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         const ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(h, s))
             return;
@@ -815,6 +873,8 @@ namespace visibility
 
     void VisibilitySystem::onObjectRemoving(ObjectHandle h)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(h, s))
             return;
@@ -834,20 +894,8 @@ namespace visibility
                 emitPublishedForViewer(h, /*isSubscribe*/false);
                 unsubscribeRing(h, s->sub.gid, s->sub.lcx, s->sub.lcy, s->sub.radius, /*asPlayer*/true);
 
-                const uint64_t vraw = s->meta.guid.getRawGuid();
-                if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                {
-                    for (uint64_t oraw : it->second)
-                    {
-                        if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                        {
-                            jt->second.erase(vraw);
-                            if (jt->second.empty())
-                                m_seenBy.erase(jt);
-                        }
-                    }
-                    m_visibleNow.erase(it);
-                }
+                std::vector<std::uint64_t> objects;
+                forgetVisibleObjectsOf(s->meta.guid.getRawGuid(), objects);
             }
 
             if (s->sub.activator)
@@ -866,8 +914,399 @@ namespace visibility
             sLogger.warning("vis sanity: handle still in publish bucket after onObjectRemoving guid={} id={} gen={}", s->meta.guid.getRawGuid(), h.id, h.gen);
     }
 
+    bool VisibilitySystem::tryEnterMoveInTask(ObjectHandle h, const LocationVector& newPos, const TaskCells& cells)
+    {
+        ObjectSlot* s = nullptr;
+        if (!m_spatialIndex.tryGet(h, s))
+            return false;
+
+        // the same cell: nothing of the structure of the map changes. The next cell of the
+        // same grid: see tryEnterCellStepInTask().
+        const int gid = SpatialIndex::packGridFromPos(newPos);
+        const int lcid = SpatialIndex::packCellFromPos(newPos);
+        if (SpatialIndex::packGridFromPos(s->pos) != gid)
+            return false;
+
+        if (SpatialIndex::packCellFromPos(s->pos) != lcid)
+            return tryEnterCellStepInTask(h, *s, newPos, cells);
+
+        SpatialMoveResult move;
+        move.handle = h;
+        move.valid = true;
+        move.moved = true;
+        move.oldPos = s->pos;
+        move.newPos = newPos;
+
+        const bool refreshObject = shouldRefreshMovedObjectInterest(*s, move);
+        const bool refreshViewer = s->sub.active && s->sub.viewer && shouldRefreshViewerInterest(*s, move);
+
+        // below the distances that make onObjectMoved() look at the visibility again: only
+        // what SpatialIndex::moveObject() does for a move inside a cell
+        if (!refreshObject && !refreshViewer)
+        {
+            s->pos = newPos;
+            s->nearCache.invalidate();
+            return true;
+        }
+
+        // The look at the visibility. First everything is checked, without a change: every
+        // object the two refreshes read or write has to stand in the cells of this task. Then
+        // no other task works on them, and the map thread waits for the tasks.
+        const auto [gridX, gridY] = unpackGridId(gid);
+        const auto [localX, localY] = unpackCellId2(lcid);
+        const int cellX = gridX * Cell::CellsPerTile + localX;
+        const int cellY = gridY * Cell::CellsPerTile + localY;
+
+        thread_local std::vector<ObjectHandle> s_viewers;
+        thread_local std::vector<ObjectHandle> s_publishers;
+        s_viewers.clear();
+        s_publishers.clear();
+
+        if (refreshViewer)
+        {
+            // only a unit that looks with its own eyes, from the cell it stands on
+            auto* viewpoint = static_cast<Object*>(s->native);
+            Unit* ownUnit = viewpoint != nullptr ? viewpoint->ToUnit() : nullptr;
+            if (ownUnit == nullptr || resolveVisibilityRuleUnit(s) != ownUnit)
+                return false;
+
+            if (s->sub.gid != gid || s->sub.lcx != localX || s->sub.lcy != localY)
+                return false;
+
+            // the ring it sweeps, and the players that are announced to a player further out
+            const int reach = std::max(s->sub.radius, ownUnit->isPlayer() ? m_config.playerPublishCells : 0);
+            if (!cells.containsRing(cellX, cellY, reach))
+                return false;
+
+            // The publishers of the two lists stand anywhere on the map. One that is out of
+            // reach is left out: for it nothing changes while neither of the two leaves its
+            // cell. One in reach has to stand in the cells of this task.
+            {
+                std::shared_lock<std::shared_mutex> bucketGuard(m_publishBucketMutex);
+                s_publishers.insert(s_publishers.end(), m_gridWidePublishers.begin(), m_gridWidePublishers.end());
+                s_publishers.insert(s_publishers.end(), m_cellRadiusPublishers.begin(), m_cellRadiusPublishers.end());
+            }
+
+            std::size_t kept = 0;
+            for (const ObjectHandle publisherH : s_publishers)
+            {
+                const ObjectSlot* publisher = nullptr;
+                if (!m_spatialIndex.tryGet(publisherH, publisher))
+                    continue;
+
+                const int publisherGid = SpatialIndex::packGridFromPos(publisher->pos);
+                const int publisherLcid = SpatialIndex::packCellFromPos(publisher->pos);
+                if (!isWithinInterestReach(*s, *publisher, publisherGid, publisherLcid))
+                    continue;
+
+                const auto [publisherGridX, publisherGridY] = unpackGridId(publisherGid);
+                const auto [publisherLocalX, publisherLocalY] = unpackCellId2(publisherLcid);
+                if (!cells.containsRing(publisherGridX * Cell::CellsPerTile + publisherLocalX, publisherGridY * Cell::CellsPerTile + publisherLocalY, 0))
+                    return false;
+
+                s_publishers[kept++] = publisherH;
+            }
+            s_publishers.resize(kept);
+        }
+
+        if (refreshObject)
+        {
+            // who may see the object: read from its cell, or from the ring it is announced in
+            int announceCells = 0;
+            if (isPublishActive(s->pub))
+            {
+                if (s->pub.mode == PublishMode::GridWide)
+                    announceCells = m_config.gridWidePublishCells;
+                else if (s->pub.mode == PublishMode::CellRadius)
+                    announceCells = s->pub.extraCells;
+            }
+
+            if (!cells.containsRing(cellX, cellY, std::max(0, announceCells)))
+                return false;
+
+            collectCandidateViewersForObject(h, s_viewers);
+
+            for (const ObjectHandle viewerH : s_viewers)
+            {
+                const ObjectSlot* viewer = nullptr;
+                if (!m_spatialIndex.tryGet(viewerH, viewer))
+                    continue;
+
+                // the viewer stands in the cells of this task, and looks with its own eyes
+                const auto [viewerGridX, viewerGridY] = unpackGridId(viewer->sub.gid);
+                if (!cells.containsRing(viewerGridX * Cell::CellsPerTile + viewer->sub.lcx, viewerGridY * Cell::CellsPerTile + viewer->sub.lcy, 0))
+                    return false;
+
+                auto* viewpoint = static_cast<Object*>(viewer->native);
+                Unit* ownUnit = viewpoint != nullptr ? viewpoint->ToUnit() : nullptr;
+                if (ownUnit == nullptr || resolveVisibilityRuleUnit(viewer) != ownUnit)
+                    return false;
+            }
+        }
+
+        // Now the move, in the order of SpatialIndex::moveObject() and onObjectMoved().
+        s->pos = newPos;
+        s->nearCache.invalidate();
+
+        if (refreshViewer)
+        {
+            sweepViewerRing(h);
+            emitPublishedForViewer(h, /*isSubscribe*/true, &s_publishers);
+            markViewerInterestRefreshed(*s, s->pos);
+        }
+
+        if (refreshObject)
+        {
+            // (the sweep above asked for candidates too, it used other lists)
+            for (const ObjectHandle viewerH : s_viewers)
+                updateVisibilityPair(viewerH, h);
+
+            markMovedObjectInterestRefreshed(*s, s->pos);
+        }
+
+        return true;
+    }
+
+    bool VisibilitySystem::tryEnterCellStepInTask(ObjectHandle h, ObjectSlot& s, const LocationVector& newPos, const TaskCells& cells)
+    {
+        constexpr int cellsPerGrid = Cell::CellsPerTile;
+        constexpr int totalCellsPerAxis = Terrain::TilesCount * cellsPerGrid;
+
+        const int gid = SpatialIndex::packGridFromPos(newPos);
+        const int oldLcid = SpatialIndex::packCellFromPos(s.pos);
+        const int newLcid = SpatialIndex::packCellFromPos(newPos);
+        const auto [gridX, gridY] = unpackGridId(gid);
+        const auto [oldLocalX, oldLocalY] = unpackCellId2(oldLcid);
+        const auto [newLocalX, newLocalY] = unpackCellId2(newLcid);
+        const int oldX = gridX * cellsPerGrid + oldLocalX;
+        const int oldY = gridY * cellsPerGrid + oldLocalY;
+        const int newX = gridX * cellsPerGrid + newLocalX;
+        const int newY = gridY * cellsPerGrid + newLocalY;
+
+        // one cell further, not a jump
+        if (std::abs(newX - oldX) > 1 || std::abs(newY - oldY) > 1)
+            return false;
+
+        const auto globalCell = [](int cellGid, int localX, int localY)
+        {
+            const auto [cellGridX, cellGridY] = unpackGridId(cellGid);
+            return std::pair{ cellGridX * Cell::CellsPerTile + localX, cellGridY * Cell::CellsPerTile + localY };
+        };
+
+        // a viewer the task may look at: it stands in the cells of the task, with its own eyes
+        const auto isOwnViewerInCells = [&](const ObjectSlot& viewer)
+        {
+            const auto [viewerX, viewerY] = globalCell(viewer.sub.gid, viewer.sub.lcx, viewer.sub.lcy);
+            if (!cells.containsRing(viewerX, viewerY, 0))
+                return false;
+
+            auto* viewpoint = static_cast<Object*>(viewer.native);
+            Unit* ownUnit = viewpoint != nullptr ? viewpoint->ToUnit() : nullptr;
+            return ownUnit != nullptr && resolveVisibilityRuleUnit(&viewer) == ownUnit;
+        };
+
+        thread_local std::vector<CellRef> s_left;
+        thread_local std::vector<CellRef> s_entered;
+        thread_local std::vector<ObjectHandle> s_viewers;
+        thread_local std::vector<ObjectHandle> s_publishers;
+        s_left.clear();
+        s_entered.clear();
+        s_viewers.clear();
+        s_publishers.clear();
+
+        // First everything is checked, without a change (as in tryEnterMoveInTask()).
+
+        // 1. The ring of cells the object itself is entered in, as viewer or as activator.
+        if (s.sub.active)
+        {
+            if (s.sub.gid != gid || s.sub.lcx != oldLocalX || s.sub.lcy != oldLocalY)
+                return false;
+
+            const int radius = s.sub.radius;
+            int reach = radius;
+
+            if (s.sub.viewer)
+            {
+                if (!isOwnViewerInCells(s))
+                    return false;
+
+                if (static_cast<Object*>(s.native)->isPlayer())
+                    reach = std::max(reach, m_config.playerPublishCells);
+            }
+
+            if (!cells.containsRing(oldX, oldY, reach) || !cells.containsRing(newX, newY, reach))
+                return false;
+
+            if (oldX - radius < 0 || oldX + radius >= totalCellsPerAxis || oldY - radius < 0 || oldY + radius >= totalCellsPerAxis ||
+                newX - radius < 0 || newX + radius >= totalCellsPerAxis || newY - radius < 0 || newY + radius >= totalCellsPerAxis)
+                return false;
+
+            collectStepStrips(oldX, oldY, newX, newY, radius, s_left, s_entered);
+
+            // A grid that is not there yet, or one that wakes up with this step, loads
+            // terrain and spawns: that is for the map thread.
+            for (const auto& [cellGid, cellLcid] : s_entered)
+            {
+                const GridChunk* grid = m_spatialIndex.tryGetGrid(cellGid);
+                if (grid == nullptr || (s.sub.activator && grid->activeCells <= 0))
+                    return false;
+            }
+
+            if (s.sub.viewer)
+            {
+                // The publishers of the two lists stand anywhere on the map. One that is out
+                // of reach before and after the step is left out, one in reach has to stand in
+                // the cells of this task.
+                {
+                    std::shared_lock<std::shared_mutex> bucketGuard(m_publishBucketMutex);
+                    s_publishers.insert(s_publishers.end(), m_gridWidePublishers.begin(), m_gridWidePublishers.end());
+                    s_publishers.insert(s_publishers.end(), m_cellRadiusPublishers.begin(), m_cellRadiusPublishers.end());
+                }
+
+                std::size_t kept = 0;
+                for (const ObjectHandle publisherH : s_publishers)
+                {
+                    const ObjectSlot* publisher = nullptr;
+                    if (!m_spatialIndex.tryGet(publisherH, publisher))
+                        continue;
+
+                    int publisherReach = radius;
+                    if (publisher->pub.mode == PublishMode::GridWide)
+                        publisherReach = std::max(publisherReach, m_config.gridWidePublishCells);
+                    else if (publisher->pub.mode == PublishMode::CellRadius)
+                        publisherReach = std::max(publisherReach, publisher->pub.extraCells);
+
+                    const int publisherGid = SpatialIndex::packGridFromPos(publisher->pos);
+                    const auto [publisherLocalX, publisherLocalY] = unpackCellId2(SpatialIndex::packCellFromPos(publisher->pos));
+                    const auto [publisherX, publisherY] = globalCell(publisherGid, publisherLocalX, publisherLocalY);
+
+                    const int oldDistance = std::max(std::abs(publisherX - oldX), std::abs(publisherY - oldY));
+                    const int newDistance = std::max(std::abs(publisherX - newX), std::abs(publisherY - newY));
+                    if (std::min(oldDistance, newDistance) > publisherReach)
+                        continue;
+
+                    if (!cells.containsRing(publisherX, publisherY, 0))
+                        return false;
+
+                    s_publishers[kept++] = publisherH;
+                }
+                s_publishers.resize(kept);
+            }
+        }
+
+        // 2. Who looks at the object: the viewers of the cell it leaves, and the viewers of
+        // the cells it is announced in from its new cell.
+        int announceCells = 0;
+        if (isPublishActive(s.pub))
+        {
+            if (s.pub.mode == PublishMode::GridWide)
+                announceCells = m_config.gridWidePublishCells;
+            else if (s.pub.mode == PublishMode::CellRadius)
+                announceCells = std::max(0, s.pub.extraCells);
+
+            // the players of the grids around are asked when a publisher changes its cell
+            const int gridsAround = (announceCells + cellsPerGrid - 1) / cellsPerGrid;
+            if (!cells.containsRing(gridX * cellsPerGrid, gridY * cellsPerGrid, gridsAround * cellsPerGrid) ||
+                !cells.containsRing(gridX * cellsPerGrid + cellsPerGrid - 1, gridY * cellsPerGrid + cellsPerGrid - 1, gridsAround * cellsPerGrid))
+                return false;
+        }
+
+        if (!cells.containsRing(oldX, oldY, 0) || !cells.containsRing(newX, newY, announceCells))
+            return false;
+
+        {
+            const auto stamp = nextCandidateQueryStamp();
+            bool allInCells = true;
+
+            const auto checkCellViewers = [&](int cellGid, int cellLcid)
+            {
+                if (!allInCells)
+                    return;
+
+                const GridChunk* grid = m_spatialIndex.tryGetGrid(cellGid);
+                if (grid == nullptr)
+                    return;
+
+                const CellChunk* cell = m_spatialIndex.tryGetCell(*grid, cellLcid);
+                if (cell == nullptr)
+                    return;
+
+                for (const ObjectHandle viewerH : cell->viewers)
+                {
+                    if (viewerH == h || !markCandidateOnce(viewerH, stamp))
+                        continue;
+
+                    const ObjectSlot* viewer = nullptr;
+                    if (!m_spatialIndex.tryGet(viewerH, viewer))
+                        continue;
+
+                    if (!isOwnViewerInCells(*viewer))
+                    {
+                        allInCells = false;
+                        return;
+                    }
+                }
+            };
+
+            checkCellViewers(gid, oldLcid);
+            m_spatialIndex.forEachRingCell(gid, newLocalX, newLocalY, announceCells, checkCellViewers);
+
+            if (!allInCells)
+                return false;
+        }
+
+        // Now the move, in the order of SpatialIndex::moveObject() and onObjectMoved().
+        m_spatialIndex.moveToCellOfGridInTask(h, s, newPos, gid, oldLcid, newLcid);
+
+        if (s.sub.active)
+        {
+            // new cells first, then the old ones (see onObjectMoved())
+            for (const auto& [cellGid, cellLcid] : s_entered)
+            {
+                if (s.sub.activator)
+                    cellSubscribe(h, cellGid, cellLcid, false);
+                if (s.sub.viewer)
+                    cellSubscribe(h, cellGid, cellLcid, true);
+            }
+
+            for (const auto& [cellGid, cellLcid] : s_left)
+            {
+                if (s.sub.viewer)
+                    cellUnsubscribe(h, cellGid, cellLcid, true);
+                if (s.sub.activator)
+                    cellUnsubscribe(h, cellGid, cellLcid, false);
+            }
+
+            s.sub.lcx = newLocalX;
+            s.sub.lcy = newLocalY;
+
+            if (s.sub.viewer)
+            {
+                hideObjectsInCellsForViewer(h, s_left);
+
+                sweepViewerRing(h);
+                emitPublishedForViewer(h, /*isSubscribe*/true, &s_publishers);
+                markViewerInterestRefreshed(s, s.pos);
+
+                reconcilePublishedForViewerMove(h, gid, oldLcid, gid, newLcid, &s_publishers);
+            }
+        }
+
+        notifyCrossCellMove(h, gid, oldLcid, gid, newLcid);
+        emitPublishedForPublisherMove(h, gid, oldLcid, gid, newLcid);
+
+        collectCandidateViewersForObject(h, s_viewers);
+        for (const ObjectHandle viewerH : s_viewers)
+            updateVisibilityPair(viewerH, h);
+
+        markMovedObjectInterestRefreshed(s, s.pos);
+        return true;
+    }
+
     void VisibilitySystem::onObjectMoved(ObjectHandle h, const SpatialMoveResult& move)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (!move.valid)
             return;
 
@@ -910,46 +1349,7 @@ namespace visibility
 
                 if (singleCellStep && awayFromMapEdge)
                 {
-                    const std::size_t stripReserve = static_cast<std::size_t>(4 * radius + 2);
-                    toUnsub.reserve(stripReserve);
-                    toSub.reserve(stripReserve);
-
-                    auto makeCellRef = [](int globalX, int globalY) -> CellRef
-                    {
-                        const int gx = globalX / Cell::CellsPerTile;
-                        const int gy = globalY / Cell::CellsPerTile;
-                        const int cx = globalX % Cell::CellsPerTile;
-                        const int cy = globalY % Cell::CellsPerTile;
-                        return { packGridId(gx, gy), packCellId(cx, cy) };
-                    };
-
-                    auto addUniqueCell = [](std::vector<CellRef>& cells, CellRef ref)
-                    {
-                        if (std::find(cells.begin(), cells.end(), ref) == cells.end())
-                            cells.push_back(ref);
-                    };
-
-                    if (dx != 0)
-                    {
-                        const int oldStripX = dx > 0 ? oldCenterX - radius : oldCenterX + radius;
-                        const int newStripX = dx > 0 ? newCenterX + radius : newCenterX - radius;
-
-                        for (int y = oldCenterY - radius; y <= oldCenterY + radius; ++y)
-                            addUniqueCell(toUnsub, makeCellRef(oldStripX, y));
-                        for (int y = newCenterY - radius; y <= newCenterY + radius; ++y)
-                            addUniqueCell(toSub, makeCellRef(newStripX, y));
-                    }
-
-                    if (dy != 0)
-                    {
-                        const int oldStripY = dy > 0 ? oldCenterY - radius : oldCenterY + radius;
-                        const int newStripY = dy > 0 ? newCenterY + radius : newCenterY - radius;
-
-                        for (int x = oldCenterX - radius; x <= oldCenterX + radius; ++x)
-                            addUniqueCell(toUnsub, makeCellRef(x, oldStripY));
-                        for (int x = newCenterX - radius; x <= newCenterX + radius; ++x)
-                            addUniqueCell(toSub, makeCellRef(x, newStripY));
-                    }
+                    collectStepStrips(oldCenterX, oldCenterY, newCenterX, newCenterY, radius, toUnsub, toSub);
                 }
                 else
                 {
@@ -1040,6 +1440,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::subscribeViewer(ObjectHandle who, int radiusCells)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1122,6 +1524,8 @@ namespace visibility
 
     void VisibilitySystem::subscribeActivator(ObjectHandle who, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1193,6 +1597,8 @@ namespace visibility
 
     void VisibilitySystem::unsubscribe(ObjectHandle who)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s) || !s->sub.active)
             return;
@@ -1214,6 +1620,8 @@ namespace visibility
 
     void VisibilitySystem::setViewerRole(ObjectHandle who, bool enabled, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (enabled)
         {
             subscribeViewer(who, radiusCells);
@@ -1237,6 +1645,8 @@ namespace visibility
 
     void VisibilitySystem::setActivatorRole(ObjectHandle who, bool enabled, int radiusCells)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (enabled)
         {
             subscribeActivator(who, radiusCells);
@@ -1259,6 +1669,8 @@ namespace visibility
 
     void VisibilitySystem::ensureGridMaterialized(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1311,6 +1723,8 @@ namespace visibility
 
     void VisibilitySystem::activateGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         auto& g = m_spatialIndex.getOrCreateGrid(gid);
         if (g.activeCells > 0 || isGridPinned(gid))
             return;
@@ -1323,6 +1737,8 @@ namespace visibility
 
     void VisibilitySystem::pinGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1342,6 +1758,8 @@ namespace visibility
 
     void VisibilitySystem::unpinGrid(int gid)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return;
 
@@ -1367,6 +1785,8 @@ namespace visibility
 
     bool VisibilitySystem::isGridPinned(int gid) const
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         if (gid < 0 || gid >= Terrain::TilesCount * Terrain::TilesCount)
             return false;
 
@@ -1378,6 +1798,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     InterestProfile VisibilitySystem::buildInterestProfile(Object* obj) const
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         InterestProfile profile;
 
         profile.viewerSubscribeCells = m_config.defaultViewerRadius;
@@ -1491,6 +1913,8 @@ namespace visibility
 
     void VisibilitySystem::applyInterestProfile(ObjectHandle who, const InterestProfile& profile)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1579,6 +2003,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::publish(ObjectHandle who, int extraCells, bool playersOnly)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1609,6 +2035,8 @@ namespace visibility
 
     void VisibilitySystem::unpublish(ObjectHandle who)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* s = nullptr;
         if (!m_spatialIndex.tryGet(who, s))
             return;
@@ -1626,6 +2054,8 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::tick(std::chrono::milliseconds /*dt*/)
     {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         /// Idle/unload grids after extended inactivity.
         /// This scan is O(gridCount), so run it periodically instead of every map tick.
         auto now = std::chrono::steady_clock::now();
@@ -1722,20 +2152,8 @@ namespace visibility
             const ObjectSlot* s = nullptr;
             if (m_spatialIndex.tryGet(who, s) && s)
             {
-                const uint64_t vraw = s->meta.guid.getRawGuid();
-                if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                {
-                    for (uint64_t oraw : it->second)
-                    {
-                        if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                        {
-                            jt->second.erase(vraw);
-                            if (jt->second.empty())
-                                m_seenBy.erase(jt);
-                        }
-                    }
-                    m_visibleNow.erase(it);
-                }
+                std::vector<std::uint64_t> objects;
+                forgetVisibleObjectsOf(s->meta.guid.getRawGuid(), objects);
             }
         }
     }
@@ -1761,7 +2179,7 @@ namespace visibility
             activatorAdded = !asPlayer && added;
         }
 
-        if (added)
+        if (added && MapPartitioning::currentTask() == nullptr)
             ++m_performanceCounters.ringSubscribes;
 
         if (activatorAdded && activatorsWasEmpty)
@@ -1810,7 +2228,7 @@ namespace visibility
                 activatorsNowEmpty = cb.activators.empty();
         }
 
-        if (removed)
+        if (removed && MapPartitioning::currentTask() == nullptr)
             ++m_performanceCounters.ringUnsubscribes;
 
         if (!asPlayer && removed && activatorsWasNonEmpty && activatorsNowEmpty)
@@ -1843,7 +2261,7 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     /// Publishing implementation
     //////////////////////////////////////////////////////////////////////////////////////////
-    void VisibilitySystem::emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe)
+    void VisibilitySystem::emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe, const std::vector<ObjectHandle>* bucketed)
     {
         const ObjectSlot* viewer = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, viewer))
@@ -1897,6 +2315,13 @@ namespace visibility
         }
 
         /// Rare custom publishers are kept in small buckets.
+        if (bucketed != nullptr)
+        {
+            for (auto objH : *bucketed)
+                processOnce(objH);
+            return;
+        }
+
         for (auto objH : m_gridWidePublishers)
             processOnce(objH);
 
@@ -2086,7 +2511,7 @@ namespace visibility
     }
 
     void VisibilitySystem::reconcilePublishedForViewerMove(ObjectHandle viewerH,
-        int oldGid, int oldLcid, int newGid, int newLcid)
+        int oldGid, int oldLcid, int newGid, int newLcid, const std::vector<ObjectHandle>* bucketed)
     {
         const ObjectSlot* viewer = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, viewer) || !viewer->sub.active || !viewer->sub.viewer)
@@ -2117,6 +2542,13 @@ namespace visibility
                 reconcilePublishedCandidateForViewerMove(viewerH, *viewer, objH, oldGid, oldLcid, newGid, newLcid);
         }
 
+        if (bucketed != nullptr)
+        {
+            for (auto objH : *bucketed)
+                processOnce(objH);
+            return;
+        }
+
         for (auto objH : m_gridWidePublishers)
             processOnce(objH);
 
@@ -2129,17 +2561,13 @@ namespace visibility
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::emitVisibleOnce(const WoWGuid& viewer, const WoWGuid& object)
     {
-        bool shouldEmit = false;
-        {
-            const uint64_t vraw = viewer.getRawGuid();
-            const uint64_t oraw = object.getRawGuid();
-            auto& set = m_visibleNow[vraw];
-            if (set.insert(oraw).second)
-            {
-                m_seenBy[oraw].insert(vraw);
-                shouldEmit = true;
-            }
-        }
+        const uint64_t vraw = viewer.getRawGuid();
+        const uint64_t oraw = object.getRawGuid();
+
+        // the table of the viewer decides, the reverse table follows it
+        const bool shouldEmit = m_visibleNow.insert(vraw, oraw);
+        if (shouldEmit)
+            m_seenBy.insert(oraw, vraw);
 
         if (shouldEmit)
         {
@@ -2150,23 +2578,12 @@ namespace visibility
 
     void VisibilitySystem::emitHiddenOnce(const WoWGuid& viewer, const WoWGuid& object)
     {
-        bool shouldEmit = false;
-        {
-            const uint64_t vraw = viewer.getRawGuid();
-            const uint64_t oraw = object.getRawGuid();
-            if (auto it = m_visibleNow.find(vraw); it != m_visibleNow.end())
-                shouldEmit = it->second.erase(oraw) > 0;
+        const uint64_t vraw = viewer.getRawGuid();
+        const uint64_t oraw = object.getRawGuid();
 
-            if (shouldEmit)
-            {
-                if (auto jt = m_seenBy.find(oraw); jt != m_seenBy.end())
-                {
-                    jt->second.erase(vraw);
-                    if (jt->second.empty())
-                        m_seenBy.erase(jt);
-                }
-            }
-        }
+        const bool shouldEmit = m_visibleNow.erase(vraw, oraw);
+        if (shouldEmit)
+            m_seenBy.erase(oraw, vraw);
 
         if (shouldEmit)
         {
@@ -2179,6 +2596,13 @@ namespace visibility
     /// Proximity sweeps
     //////////////////////////////////////////////////////////////////////////////////////////
     void VisibilitySystem::proximitySweepViewer(ObjectHandle viewerH)
+    {
+        const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
+        sweepViewerRing(viewerH);
+    }
+
+    void VisibilitySystem::sweepViewerRing(ObjectHandle viewerH)
     {
         const ObjectSlot* vs = nullptr;
         if (!m_spatialIndex.tryGet(viewerH, vs))
@@ -2229,6 +2653,8 @@ namespace visibility
 
     void VisibilitySystem::proximityAffectViewersForObject(ObjectHandle objH)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         std::vector<ObjectHandle> viewers;
         collectCandidateViewersForObject(objH, viewers);
 
@@ -2238,6 +2664,8 @@ namespace visibility
 
     void VisibilitySystem::refreshObjectVisibility(ObjectHandle objH)
     {
+    const MapPartitioning::GateGuard structureGuard(*m_structureGate);
+
         ObjectSlot* slot = nullptr;
         if (!m_spatialIndex.tryGet(objH, slot) || !slot->native)
             return;

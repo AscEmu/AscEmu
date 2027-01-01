@@ -183,6 +183,24 @@ WorldConfig::WorldConfig() : mFloatRates{}, mIntRates{}
     instance.relativeDailyHeroicInstanceResetHour = 5;
     instance.checkTriggerPrerequisitesOnEnter = true;
 
+    // world.conf - World Layering
+    layering.isEnabled = false;
+    layering.maxPlayersPerLayer = 400;
+    layering.minPlayersPerLayer = 80;
+    layering.changeCooldown = 1800;
+    layering.mergeInterval = 300;
+    layering.mapIds.clear();
+    layering.testLayers = 0;
+
+    // world.conf - Map Partitioning
+    partitioning.isEnabled = false;
+    partitioning.mapIds.clear();
+    partitioning.minPopulationForFanout = 50;
+    partitioning.tileGrids = 2;
+    partitioning.workerThreads = 0;
+    partitioning.testAllGridsActive = false;
+    partitioning.updatePlayers = true;
+
     // world.conf - BattleGround settings
     bg.minPlayerCountAlteracValley = 10;
     bg.maxPlayerCountAlteracValley = 40;
@@ -536,6 +554,45 @@ void WorldConfig::loadWorldConfigValues(bool reload /*false*/)
     if (instance.relativeDailyHeroicInstanceResetHour > 23)
         instance.relativeDailyHeroicInstanceResetHour = 23;
     Config.MainConfig.tryGetBool("InstanceHandling", "CheckTriggerPrerequisites", &instance.checkTriggerPrerequisitesOnEnter);
+
+    // world.conf - World Layering
+    Config.MainConfig.tryGetBool("Layering", "Enabled", &layering.isEnabled);
+    Config.MainConfig.tryGetInt("Layering", "MaxPlayersPerLayer", &layering.maxPlayersPerLayer);
+    Config.MainConfig.tryGetInt("Layering", "MinPlayersPerLayer", &layering.minPlayersPerLayer);
+    Config.MainConfig.tryGetInt("Layering", "ChangeCooldown", &layering.changeCooldown);
+    Config.MainConfig.tryGetInt("Layering", "MergeInterval", &layering.mergeInterval);
+    Config.MainConfig.tryGetString("Layering", "MapIds", &layering.mapIds);
+    Config.MainConfig.tryGetInt("Layering", "TestLayers", &layering.testLayers);
+    if (layering.testLayers > 8)
+        layering.testLayers = 8;
+    if (layering.maxPlayersPerLayer == 0)
+    {
+        sLogger.failure("Layering MaxPlayersPerLayer is set to 0. Overriding it to the default value of 400");
+        layering.maxPlayersPerLayer = 400;
+    }
+    if (layering.minPlayersPerLayer >= layering.maxPlayersPerLayer)
+    {
+        sLogger.failure("Layering MinPlayersPerLayer must be lower than MaxPlayersPerLayer. Overriding it to {}", layering.maxPlayersPerLayer / 5);
+        layering.minPlayersPerLayer = layering.maxPlayersPerLayer / 5;
+    }
+    if (layering.mergeInterval < 10)
+        layering.mergeInterval = 10;
+
+    // world.conf - Map Partitioning
+    Config.MainConfig.tryGetBool("Partitioning", "Enabled", &partitioning.isEnabled);
+    Config.MainConfig.tryGetString("Partitioning", "MapIds", &partitioning.mapIds);
+    Config.MainConfig.tryGetInt("Partitioning", "MinPopulationForFanout", &partitioning.minPopulationForFanout);
+    Config.MainConfig.tryGetInt("Partitioning", "TileGrids", &partitioning.tileGrids);
+    if (partitioning.tileGrids < 2)
+        partitioning.tileGrids = 2;
+    if (partitioning.tileGrids > 16)
+        partitioning.tileGrids = 16;
+    Config.MainConfig.tryGetInt("Partitioning", "WorkerThreads", &partitioning.workerThreads);
+    if (partitioning.workerThreads > 32)
+        partitioning.workerThreads = 32;
+    Config.MainConfig.tryGetBool("Partitioning", "TestAllGridsActive", &partitioning.testAllGridsActive);
+    // added later: a world.conf from before it has no such line, and a missing setting stops the server
+    partitioning.updatePlayers = Config.MainConfig.getBoolDefault("Partitioning", "UpdatePlayers", true);
 
     // world.conf - BattleGround settings
     Config.MainConfig.tryGetInt("Battleground", "AV_MIN", &bg.minPlayerCountAlteracValley);

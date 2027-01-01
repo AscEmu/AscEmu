@@ -71,6 +71,9 @@ Transporter::Transporter(uint64_t guid) : GameObject(guid), _passengerTeleportIt
 
 Transporter::~Transporter()
 {
+    // the handler keeps raw pointers by guid, they may not outlive the transporter
+    sTransportHandler.removeTransport(this);
+
     ASSERT(_passengers.empty());
     _passengers.clear();
 }

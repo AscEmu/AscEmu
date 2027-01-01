@@ -81,6 +81,23 @@ void RandomMovementGenerator<Creature>::doInitialize(Creature* owner)
 
     _timer->resetInterval(0);
     _path = nullptr;
+    _failedAttempts = 0;
+}
+
+// A creature that stands where hardly any point around it can be walked to (a cave with a
+// thin navigation mesh, a ledge) fails again and again. Every attempt is a collision probe,
+// a line of sight check and a path search, so the wait doubles with each failure in a row,
+// up to 32 times the base. The first success brings it back to the base.
+template<class T>
+uint32_t RandomMovementGenerator<T>::retryInterval(uint32_t baseInterval)
+{
+    constexpr uint8_t MaxDoublings = 5;
+
+    const uint32_t interval = baseInterval << _failedAttempts;
+    if (_failedAttempts < MaxDoublings)
+        ++_failedAttempts;
+
+    return interval;
 }
 
 template<class T>
@@ -120,7 +137,7 @@ void RandomMovementGenerator<Creature>::setRandomLocation(Creature* owner)
     if (!owner->IsWithinLOS(position))
     {
         // Retry later on
-        _timer->resetInterval(200);
+        _timer->resetInterval(retryInterval(200));
         return;
     }
 
@@ -136,9 +153,11 @@ void RandomMovementGenerator<Creature>::setRandomLocation(Creature* owner)
                 || (_path->getPathType() & PATHFIND_SHORTCUT)
                 /*|| (_path->GetPathType() & PATHFIND_FARFROMPOLY)*/)
     {
-        _timer->resetInterval(100);
+        _timer->resetInterval(retryInterval(100));
         return;
     }
+
+    _failedAttempts = 0;
 
     removeFlag(MOVEMENTGENERATOR_FLAG_TRANSITORY | MOVEMENTGENERATOR_FLAG_TIMED_PAUSED);
 

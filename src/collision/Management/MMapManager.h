@@ -33,7 +33,8 @@
 namespace MMAP
 {
     typedef std::unordered_map<uint32_t, dtTileRef> MMapTileSet;
-    typedef std::unordered_map<uint32_t, dtNavMeshQuery*> NavMeshQuerySet;
+    // key: instance id and thread slot, see MMapManager::GetNavMeshQuery
+    typedef std::unordered_map<uint64_t, dtNavMeshQuery*> NavMeshQuerySet;
 
     // One GM-captured off-mesh connection (".debug offmesh"): a straight-
     // line traversable link between two points, used as-is by
@@ -65,7 +66,7 @@ namespace MMAP
         dtNavMesh* navMesh;
 
         // we have to use single dtNavMeshQuery for every instance, since those are not thread safe
-        NavMeshQuerySet navMeshQueries;     // instanceId to query
+        NavMeshQuerySet navMeshQueries;     // [instanceId, thread slot] to query
         MMapTileSet mmapLoadedTiles;        // maps [map grid coords] to [dtTile]
 
         // Runtime off-mesh connections (".debug offmesh"), keyed by the same
@@ -94,8 +95,11 @@ namespace MMAP
             bool unloadMap(uint32_t mapId);
             bool unloadMapInstance(uint32_t mapId, uint32_t instanceId);
 
-            // the returned [dtNavMeshQuery const*] is NOT threadsafe
-            dtNavMeshQuery const* GetNavMeshQuery(uint32_t mapId, uint32_t instanceId);
+            // the returned [dtNavMeshQuery const*] is NOT threadsafe: one thread at a time may use it.
+            // Every instance (and layer) of a map has its own queries, and a map that is updated
+            // by more than one thread (Map Partitioning) asks with the slot of the calling thread,
+            // 0 is the map thread.
+            dtNavMeshQuery const* GetNavMeshQuery(uint32_t mapId, uint32_t instanceId, uint32_t threadSlot = 0);
             dtNavMesh const* GetNavMesh(uint32_t mapId);
 
             uint32_t getLoadedTilesCount() const { return loadedTiles; }
@@ -154,6 +158,15 @@ namespace MMAP
             // feature keeps its own lock rather than assuming it's covered.
             std::mutex m_offMeshMutex;
             bool m_offMeshFileCacheLoaded;
+
+            // Guards navMeshQueries of every MMapData: the instances and layers of one map
+            // run on different threads and all of them look up (and create) their query here.
+            std::mutex m_navMeshQueryMutex;
+
+            static uint64_t packQueryKey(uint32_t instanceId, uint32_t threadSlot)
+            {
+                return (static_cast<uint64_t>(instanceId) << 8) | (threadSlot & 0xFF);
+            }
             std::unordered_map<uint64_t, std::vector<RuntimeOffMeshConnection>> m_offMeshFileCache;
     };
 }

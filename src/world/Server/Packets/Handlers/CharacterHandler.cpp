@@ -60,6 +60,9 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Script/ScriptMgr.hpp"
 #include "Storage/WDB/WDBStructures.hpp"
 #include "Utilities/Strings.hpp"
+#include "Map/Management/MapMgr.hpp"
+#include "Map/Maps/BaseMap.hpp"
+#include "Map/Maps/WorldMap.hpp"
 #include "Utilities/utf8.hpp"
 
 #include <algorithm>
@@ -1043,6 +1046,20 @@ void WorldSession::fullLogin(Player* player)
         }
 
         WorldMap* map = sMapMgr.findWorldMap(player->GetMapId(), player->GetInstanceID());
+
+        // A continent never fails on the instance id: the layer the player was resolved to
+        // can be gone (merged, or a login that returned from a battleground to a stored
+        // layer id), the client does not know layers, so it is assigned again here.
+        if (map == nullptr)
+        {
+            const BaseMap* loginBaseMap = sMapMgr.findBaseMap(player->GetMapId());
+            if (loginBaseMap && !loginBaseMap->isInstanceableMap())
+            {
+                map = sMapMgr.resolveContinentForPlayer(player->GetMapId(), player);
+                if (map)
+                    player->SetInstanceID(static_cast<int32_t>(map->getInstanceId()));
+            }
+        }
 
         // The final login destination must already be resolved before
         // LOGIN_VERIFY_WORLD. Never switch maps here after loading started.

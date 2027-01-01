@@ -180,7 +180,7 @@ void HonorHandler::OnPlayerKilled(Player* pPlayer, Player* pVictim)
                             if (!gm)
                                 continue;
 
-                            if (gm->isInRange(pVictim, 100.0f))
+                            if (gm->IsInMap(pVictim) && gm->isInRange(pVictim, 100.0f))
                                 contributors.insert(gm);
                         }
                     }

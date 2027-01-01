@@ -368,6 +368,7 @@ private:
     Unit* m_Unit = nullptr;
     Unit* m_PetOwner = nullptr;
     Unit* m_currentTarget = nullptr;
+    uint64_t m_currentTargetGuid = 0;       // to find out that the target is gone (logged out, deleted)
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Combat
@@ -505,6 +506,7 @@ public:
 
 private:
     CreatureAISpellsArray mCreatureAISpells;
+    CreatureAISpellsArray mUnusedAISpells;     // spells of scripts that this client version does not have, never cast
 
     bool _cleanUpExpiredAISpell(CreatureAISpells const* aiSpell) const;
 
@@ -639,7 +641,19 @@ private:
 public:
     void sendStoredText(definedEmoteVector& store, Unit* target);
 
-    Unit* mCurrentSpellTarget = nullptr;
+    // A unit pointer that also remembers the guid, so that its owner can ask the map whether
+    // the unit is still there before it uses the pointer in a later update.
+    struct TrackedUnit
+    {
+        Unit* ptr = nullptr;
+        uint64_t guid = 0;
+
+        TrackedUnit& operator=(Unit* unit);
+        operator Unit*() const { return ptr; }
+        Unit* operator->() const { return ptr; }
+    };
+
+    TrackedUnit mCurrentSpellTarget;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // target

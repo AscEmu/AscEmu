@@ -16,6 +16,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Storage/MySQLDataStore.hpp"
 #include "Storage/MySQLStructures.h"
 #include "Map/Management/MapMgr.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 #include "Map/Management/SpawnManager.hpp"
 #include "Map/Visibility/SpatialIndex.hpp"
 #include "Spell/SpellMgr.hpp"
@@ -391,6 +392,11 @@ void AIInterface::update(unsigned long time_passed)
     if (m_Unit->isPlayer() || !m_Unit->IsInWorld())
         return;
 
+    // The target is kept as a pointer. A player that logs out, or any unit that is deleted,
+    // is not always taken out of here on its way: ask the map whether it is still the same one.
+    if (m_currentTarget != nullptr && m_Unit->getWorldMapUnit(m_currentTargetGuid) != m_currentTarget)
+        setCurrentTarget(nullptr);
+
     // Call AIUpdate
     m_Unit->ToCreature()->CallScriptUpdate(time_passed);
 
@@ -515,6 +521,11 @@ void AIInterface::updateAIScript(unsigned long time_passed)
 
 void AIInterface::updateEmotes(unsigned long time_passed)
 {
+    // A creature without timed emotes has no next one. Its timer only keeps it out of the code
+    // below while it has not run down, which a long or broken update interval undoes.
+    if (timed_emotes == nullptr || timed_emotes->empty())
+        return;
+
     if (!m_Unit->getThreatManager().getCurrentVictim() && m_Unit->isAlive())
     {
         if (timed_emote_expire <= time_passed)    // note that creature might go idle and time_passed might get big next time ...We do not skip emotes because of lost time
@@ -648,6 +659,13 @@ void AIInterface::onHostileAction(Unit* pUnit, SpellInfo const* spellInfo/* = nu
     if (m_Unit == pUnit)
         return;
 
+    // The one who did it can be gone: an aura that ends after its caster has logged out or left
+    // the map reports a hostile action without a caster. A unit that is on its way out of the
+    // world (logout, change of map) is still found by its guid for a moment: it has no threat
+    // lists any more.
+    if (pUnit == nullptr || !pUnit->IsInWorld() || pUnit->getWorldMap() != m_Unit->getWorldMap())
+        return;
+
     // setAllowedToEnterCombat(false) only gated our own proactive target-acquisition tick
     // (see update() above) - a hostile spell landing on this unit still reached here and started
     // combat regardless. Scripts that mark an NPC as never-attackable (e.g. a quest-flavor NPC a
@@ -684,7 +702,18 @@ void AIInterface::onHostileAction(Unit* pUnit, SpellInfo const* spellInfo/* = nu
         handleEvent(EVENT_HOSTILEACTION, pUnit, 0);
 }
 
-void AIInterface::setCurrentTarget(Unit* pUnit) { m_currentTarget = pUnit; }
+AIInterface::TrackedUnit& AIInterface::TrackedUnit::operator=(Unit* unit)
+{
+    ptr = unit;
+    guid = unit != nullptr ? unit->getGuid() : 0;
+    return *this;
+}
+
+void AIInterface::setCurrentTarget(Unit* pUnit)
+{
+    m_currentTarget = pUnit;
+    m_currentTargetGuid = pUnit != nullptr ? pUnit->getGuid() : 0;
+}
 
 void AIInterface::setAwarenessWarmup(uint32_t delayMs)
 {
@@ -1160,9 +1189,15 @@ void AIInterface::setDefaultBoundary()
     if (m_disableDynamicBoundary)
         return;
 
+    // A unit that is hit in the pass it leaves the world has no map any more (crash under load:
+    // Player::_eventAttack -> Unit::strike -> eventHostileAction on a creature being removed).
+    const WorldMap* map = m_Unit->IsInWorld() ? m_Unit->getWorldMap() : nullptr;
+    if (map == nullptr)
+        return;
+
     // Do net set default boundaries to creatures in raids or dungeons
     // Mobs and bosses will chase players to instance portal unless custom boundaries are set
-    if (m_Unit->getWorldMap()->getBaseMap()->isInstanceMap())
+    if (map->getBaseMap()->isInstanceMap())
         return;
 
     if (m_Unit->isSummon())
@@ -1444,7 +1479,7 @@ void AIInterface::attackStartUnsafe(Unit* target)
         }
     }
 
-    m_currentTarget = target;
+    setCurrentTarget(target);
     m_Unit->setTargetGuid(target->getGuid());
 
     // updateAgent will set this correctly later
@@ -1697,7 +1732,12 @@ CreatureAISpells* AIInterface::addAISpell(uint32_t spellId, float castChance, ui
     if (spellInfo == nullptr)
     {
         sLogger.failure("AIInterface::addAISpell : Tried to create AI spell with invalid spell id {}", spellId);
-        return nullptr;
+
+        // Scripts set up what they get back without a check (range, emotes, timers). A spell
+        // that this client version does not have must not crash the map that loads the
+        // creature: the script gets a spell that is never cast.
+        return mUnusedAISpells.emplace_back(std::make_unique<CreatureAISpells>(
+            nullptr, 0.0f, targetType, 0, 0, forceRemove, isTriggered)).get();
     }
 
     auto spellDuration = durationInSec * 1000;
@@ -1835,6 +1875,10 @@ SpellCastResult AIInterface::castAISpell(CreatureAISpells* aiSpell)
             break;
         case TARGET_DESTINATION:
         {
+            // a script can ask for this before there is a target (or after it is gone)
+            if (target == nullptr)
+                break;
+
             castResult = getUnit()->castSpellLoc(target->GetPosition(), aiSpell->mSpellInfo, aiSpell->mIsTriggered);
             mCurrentSpellTarget = target;
             mLastCastedSpell = aiSpell;
@@ -2522,7 +2566,7 @@ void AIInterface::updateTotem(uint32_t p_time)
                 SpellCastTargets targets(0);
                 pSpell->GenerateTargets(&targets);
                 if (targets.getTargetMask() & TARGET_FLAG_UNIT)
-                    m_currentTarget = getUnit()->getWorldMapUnit(targets.getUnitTargetGuid());
+                    setCurrentTarget(getUnit()->getWorldMapUnit(targets.getUnitTargetGuid()));
             }
             nextTarget = getCurrentTarget();
             if (nextTarget)
@@ -3465,7 +3509,7 @@ bool AIInterface::canCreatePath(float x, float y, float z)
     //make sure current spline is updated
     MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
     dtNavMesh* nav = const_cast<dtNavMesh*>(mmap->GetNavMesh(m_Unit->GetMapId()));
-    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(m_Unit->GetMapId(), m_Unit->GetInstanceID()));
+    dtNavMeshQuery* nav_query = const_cast<dtNavMeshQuery*>(mmap->GetNavMeshQuery(m_Unit->GetMapId(), m_Unit->GetInstanceID(), MapPartitioning::currentQuerySlot()));
     //NavMeshData* nav = CollideInterface.GetNavMesh(m_Unit->GetMapId());
 
     if (nav == nullptr)
@@ -3913,6 +3957,10 @@ void AIInterface::UpdateAISpells()
             // spell has a min/max range
             if (!getUnit()->isCastingSpell() && (mLastCastedSpell->mMaxPositionRangeToCast > 0.0f || mLastCastedSpell->mMinPositionRangeToCast > 0.0f))
             {
+                // the target of the last cast can be gone by now (logged out, deleted)
+                if (mCurrentSpellTarget != nullptr && getUnit()->getWorldMapUnit(mCurrentSpellTarget.guid) != mCurrentSpellTarget.ptr)
+                    mCurrentSpellTarget = nullptr;
+
                 // if we have a current target and spell is not triggered
                 if (mCurrentSpellTarget != nullptr && !mLastCastedSpell->mIsTriggered)
                 {

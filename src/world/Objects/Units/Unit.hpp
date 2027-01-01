@@ -77,6 +77,7 @@ enum SpellCastResult : uint16_t;
 struct HealthBatchEvent
 {
     Unit* caster = nullptr; // the unit who created this damage or healing event
+    uint64_t casterGuid = 0; // set when the event is queued: the caster can be gone when it is applied
     DamageInfo damageInfo = DamageInfo();
 
     bool isPeriodic = false;
@@ -690,6 +691,10 @@ public:
     Unit* m_controledUnit = this;
     Player* m_playerControler = nullptr;
 
+    /// where the creatures around were last told about a move of this unit (WorldMap::queueUnitAwareness)
+    LocationVector m_awarenessPosition{};
+    bool m_awarenessPositionValid = false;
+
     //////////////////////////////////////////////////////////////////////////////////////////
     // AI Stuff
 protected:
@@ -914,6 +919,7 @@ private:
     uint32_t m_transformAura = 0;
 
     AuraVector m_auraList;
+    uint16_t m_auraCount = 0;   // used slots of m_auraList, kept by _addAura() and _removeAura()
     AuraEffectListArray m_auraEffectList;
     VisualAuraVector m_auraVisualList;
 

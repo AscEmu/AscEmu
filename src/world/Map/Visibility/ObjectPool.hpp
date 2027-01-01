@@ -5,13 +5,17 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
+#include <memory>
+#include <shared_mutex>
 #include <limits>
 #include <tuple>
 #include <vector>
 
 #include "VisibilityTypes.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 
 namespace visibility
 {
@@ -91,9 +95,6 @@ namespace visibility
         bool lastObjectInterestRefreshValid{false};
         LocationVector lastObjectInterestRefreshPos{};
 
-        /// Scratch stamp used to dedupe visibility candidates.
-        mutable std::uint64_t visibilityQueryStamp{0};
-
         /// Indices used for O(1) removal from spatial buckets.
         inline static constexpr std::uint32_t InvalidSpatialBucketIndex = std::numeric_limits<std::uint32_t>::max();
         std::uint32_t cellBucketIndex{InvalidSpatialBucketIndex};
@@ -120,7 +121,6 @@ namespace visibility
             interest = other.interest;
             lastObjectInterestRefreshValid = other.lastObjectInterestRefreshValid;
             lastObjectInterestRefreshPos = other.lastObjectInterestRefreshPos;
-            visibilityQueryStamp = 0;
             cellBucketIndex = other.cellBucketIndex;
             gridOwnerBucketIndex = other.gridOwnerBucketIndex;
             /// nearCache intentionally not moved to avoid stale references
@@ -141,7 +141,6 @@ namespace visibility
                 interest = other.interest;
                 lastObjectInterestRefreshValid = other.lastObjectInterestRefreshValid;
                 lastObjectInterestRefreshPos = other.lastObjectInterestRefreshPos;
-                visibilityQueryStamp = 0;
                 cellBucketIndex = other.cellBucketIndex;
                 gridOwnerBucketIndex = other.gridOwnerBucketIndex;
                 /// nearCache intentionally not moved to avoid stale references
@@ -165,6 +164,40 @@ namespace visibility
         std::uint32_t m_freeHead{0};
         std::uint32_t m_liveCount{0};
 
+        /// Map Partitioning: the tasks of a map look up a slot for every object of every
+        /// spatial query. With the shared lock all of them wrote to one cache line each time
+        /// and waited for each other, the more threads the worse. A task reads the address of
+        /// the slot from this table instead: it is replaced as a whole when the pool grows
+        /// (the slots themselves never move), so a reader always has a complete one.
+        /// Outside of a task nothing changes, there the lock is taken as before.
+        struct Index
+        {
+            std::uint32_t size{0};
+            std::unique_ptr<ObjectSlot*[]> slots;
+        };
+        std::atomic<const Index*> m_index{nullptr};
+        std::vector<std::unique_ptr<Index>> m_indexes;  // the current one last; older ones may still be read
+
+        /// m_mutex has to be held (not in the constructor)
+        void publishIndex()
+        {
+            auto index = std::make_unique<Index>();
+            index->size = static_cast<std::uint32_t>(m_slots.size());
+            index->slots = std::make_unique<ObjectSlot*[]>(index->size);
+            for (std::uint32_t i = 0; i < index->size; ++i)
+                index->slots[i] = &m_slots[i];
+
+            m_index.store(index.get(), std::memory_order_release);
+            m_indexes.push_back(std::move(index));
+        }
+
+        /// the slot for a task, nullptr if the id is not in the pool
+        [[nodiscard]] ObjectSlot* slotForTask(std::uint32_t id) const noexcept
+        {
+            const Index* index = m_index.load(std::memory_order_acquire);
+            return id < index->size ? index->slots[id] : nullptr;
+        }
+
     public:
         /// Create an empty object pool.
         ///
@@ -177,6 +210,8 @@ namespace visibility
 
             if (initialCapacity > 0)
                 grow(initialCapacity);
+            else
+                publishIndex();
         }
 
         ObjectPool(const ObjectPool&) = delete;
@@ -254,6 +289,16 @@ namespace visibility
         /// Try to obtain a mutable pointer to the slot for a valid handle.
         bool tryGet(ObjectHandle h, ObjectSlot*& out)
         {
+            if (MapPartitioning::currentTask() != nullptr)
+            {
+                ObjectSlot* slot = h.id != 0 ? slotForTask(h.id) : nullptr;
+                if (slot == nullptr || !slot->inUse || slot->gen != h.gen)
+                    return false;
+
+                out = slot;
+                return true;
+            }
+
             std::shared_lock lock(m_mutex);
 
             if (h.id == 0 || h.id >= m_slots.size())
@@ -274,6 +319,16 @@ namespace visibility
         /// Try to obtain a const pointer to the slot for a valid handle.
         bool tryGet(ObjectHandle h, const ObjectSlot*& out) const
         {
+            if (MapPartitioning::currentTask() != nullptr)
+            {
+                const ObjectSlot* slot = h.id != 0 ? slotForTask(h.id) : nullptr;
+                if (slot == nullptr || !slot->inUse || slot->gen != h.gen)
+                    return false;
+
+                out = slot;
+                return true;
+            }
+
             std::shared_lock lock(m_mutex);
 
             if (h.id == 0 || h.id >= m_slots.size())
@@ -311,7 +366,6 @@ namespace visibility
             slot->interest = {};
             slot->lastObjectInterestRefreshValid = false;
             slot->lastObjectInterestRefreshPos = {};
-            slot->visibilityQueryStamp = 0;
             slot->cellBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot->gridOwnerBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot->nearCache = {};
@@ -325,6 +379,9 @@ namespace visibility
         /// Caller must guarantee that the handle is valid.
         ObjectMeta& meta(ObjectHandle h)
         {
+            if (MapPartitioning::currentTask() != nullptr)
+                return slotForTask(h.id)->meta;
+
             std::shared_lock lock(m_mutex);
             return m_slots[h.id].meta;
         }
@@ -334,6 +391,9 @@ namespace visibility
         /// Caller must guarantee that the handle is valid.
         const ObjectMeta& meta(ObjectHandle h) const
         {
+            if (MapPartitioning::currentTask() != nullptr)
+                return slotForTask(h.id)->meta;
+
             std::shared_lock lock(m_mutex);
             return m_slots[h.id].meta;
         }
@@ -343,6 +403,9 @@ namespace visibility
         /// Caller must guarantee that the handle is valid.
         LocationVector& pos(ObjectHandle h)
         {
+            if (MapPartitioning::currentTask() != nullptr)
+                return slotForTask(h.id)->pos;
+
             std::shared_lock lock(m_mutex);
             return m_slots[h.id].pos;
         }
@@ -352,6 +415,9 @@ namespace visibility
         /// Caller must guarantee that the handle is valid.
         const LocationVector& pos(ObjectHandle h) const
         {
+            if (MapPartitioning::currentTask() != nullptr)
+                return slotForTask(h.id)->pos;
+
             std::shared_lock lock(m_mutex);
             return m_slots[h.id].pos;
         }
@@ -419,6 +485,8 @@ namespace visibility
                 m_next.push_back(m_freeHead);
                 m_freeHead = id;
             }
+
+            publishIndex();
         }
 
         /// Reset all non-handle state of a released slot.
@@ -430,7 +498,6 @@ namespace visibility
             slot.interest = {};
             slot.lastObjectInterestRefreshValid = false;
             slot.lastObjectInterestRefreshPos = {};
-            slot.visibilityQueryStamp = 0;
             slot.cellBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot.gridOwnerBucketIndex = ObjectSlot::InvalidSpatialBucketIndex;
             slot.nearCache.clearAndRelease();
@@ -456,6 +523,20 @@ namespace visibility
 
             if (newSize == m_slots.size())
                 return;
+
+            // Before the slots go: no task runs while the map thread tidies up (that is the
+            // only caller), so nothing reads an older table any more and they can go as well.
+            {
+                auto index = std::make_unique<Index>();
+                index->size = static_cast<std::uint32_t>(newSize);
+                index->slots = std::make_unique<ObjectSlot*[]>(index->size);
+                for (std::uint32_t i = 0; i < index->size; ++i)
+                    index->slots[i] = &m_slots[i];
+
+                m_index.store(index.get(), std::memory_order_release);
+                m_indexes.clear();
+                m_indexes.push_back(std::move(index));
+            }
 
             while (m_slots.size() > newSize)
                 m_slots.pop_back();

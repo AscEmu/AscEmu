@@ -192,6 +192,14 @@ std::string MySQLDatabase::escapeString(const char* esc, DatabaseConnection* con
     return escaped;
 }
 
+bool MySQLDatabase::_isTransactionRetryable(DatabaseConnection* conn)
+{
+    // 1213: deadlock, this transaction was chosen to be rolled back
+    // 1205: lock wait timeout
+    const uint32_t error = mysql_errno(static_cast<MySQLDatabaseConnection*>(conn)->MySql);
+    return error == 1213 || error == 1205;
+}
+
 bool MySQLDatabase::_sendQuery(DatabaseConnection* con, const char* sql, bool self)
 {
     auto* dbConnection = static_cast<MySQLDatabaseConnection*>(con);

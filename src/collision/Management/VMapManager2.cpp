@@ -108,6 +108,8 @@ namespace VMAP
     // load one tile (internal use only)
     bool VMapManager2::_loadMap(uint32_t mapId, const std::string& basePath, uint32_t tileX, uint32_t tileY)
     {
+        std::lock_guard<std::mutex> loadGuard(MapLoadLock);
+
         InstanceTreeMap::iterator instanceTree = iInstanceMapTrees.find(mapId);
         if (instanceTree == iInstanceMapTrees.end())
         {
@@ -115,8 +117,9 @@ namespace VMAP
                 instanceTree = iInstanceMapTrees.insert(InstanceTreeMap::value_type(mapId, nullptr)).first;
             else
             {
+                // the other map threads read the list without a lock, it may not grow any more
                 sLogger.failure("Invalid mapId {} tile [{}, {}] passed to VMapManager2 after startup in thread unsafe environment", mapId, tileX, tileY);
-                ASSERT(false);
+                return false;
             }
         }
 
@@ -136,6 +139,8 @@ namespace VMAP
 
     void VMapManager2::unloadMap(unsigned int mapId)
     {
+        std::lock_guard<std::mutex> loadGuard(MapLoadLock);
+
         InstanceTreeMap::iterator instanceTree = iInstanceMapTrees.find(mapId);
         if (instanceTree != iInstanceMapTrees.end() && instanceTree->second)
         {
@@ -149,6 +154,8 @@ namespace VMAP
 
     void VMapManager2::unloadMap(unsigned int mapId, int x, int y)
     {
+        std::lock_guard<std::mutex> loadGuard(MapLoadLock);
+
         InstanceTreeMap::iterator instanceTree = iInstanceMapTrees.find(mapId);
         if (instanceTree != iInstanceMapTrees.end() && instanceTree->second)
         {

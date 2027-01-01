@@ -29,6 +29,7 @@
 #include "Chat/ChatCommandHandler.hpp"
 #include "Management/LFG/LFGMgr.hpp"
 #include "Map/Management/MapMgr.hpp"
+#include "Map/Management/LayerMgr.hpp"
 #include "Spell/SpellAura.hpp"
 #include "Management/ObjectMgr.hpp"
 #include "Map/Maps/InstanceMap.hpp"
@@ -176,6 +177,28 @@ bool Group::AddMember(CachedCharacterInfo* info, int32_t subgroupid/* =-1 */)
                 ++m_MemberCount;
                 m_dirty = true;
                 Update(); // Send group update
+
+                // World Layering: a new member joins the layer of the leader when both stand
+                // on the same continent. Only a join moves somebody, a leader change does not.
+                if (pPlayer != nullptr && m_Leader != nullptr && m_Leader != info && sLayerMgr.isLayeredMap(pPlayer->GetMapId()))
+                {
+                    Player* leader = sObjectMgr.getPlayer(m_Leader->guid);
+                    WorldMap* memberMap = pPlayer->getWorldMap();
+                    if (leader && leader->IsInWorld() && memberMap && leader->GetMapId() == pPlayer->GetMapId() &&
+                        leader->GetInstanceID() != pPlayer->GetInstanceID())
+                    {
+                        const uint32_t memberGuid = info->guid;
+                        const uint32_t leaderLayer = static_cast<uint32_t>(leader->GetInstanceID());
+
+                        // the member is moved by its own map thread
+                        memberMap->queueMapTask([memberGuid, leaderLayer, memberMap]()
+                        {
+                            Player* member = sObjectMgr.getPlayer(memberGuid);
+                            if (member && member->getWorldMap() == memberMap)
+                                sMapMgr.migratePlayerToLayer(member, leaderLayer);
+                        });
+                    }
+                }
 
                 return true;
             }
@@ -807,15 +830,10 @@ void Group::SaveToDB()
     //uint32_t fillers = 8 - m_SubGroupCount;
 
 
-    ss << "DELETE FROM `groups` WHERE `group_id` = ";
-    ss << m_Id;
-    ss << ";";
+    // One statement: a delete and an insert as two statements run on different database
+    // threads, and two saves in a row then collide on the primary key.
 
-    CharacterDatabase.execute(ss.str().c_str());
-
-    ss.rdbuf()->str("");
-
-    ss << "INSERT INTO `groups` (group_id, group_type, subgroup_count, loot_method, loot_threshold, difficulty, raiddifficulty, assistant_leader, main_tank, main_assist,\
+    ss << "REPLACE INTO `groups` (group_id, group_type, subgroup_count, loot_method, loot_threshold, difficulty, raiddifficulty, assistant_leader, main_tank, main_assist,\
           group1member1, group1member2, group1member3, group1member4, group1member5,\
           group2member1, group2member2, group2member3, group2member4, group2member5,\
           group3member1, group3member2, group3member3, group3member4, group3member5,\

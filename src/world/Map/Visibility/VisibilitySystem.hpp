@@ -14,8 +14,12 @@ This file is released under the MIT license. See README-MIT for more information
 #include <vector>
 #include <chrono>
 #include <cstdint>
+#include <atomic>
+#include <shared_mutex>
 #include "VisibilityTypes.hpp"
+#include "GuidSetTable.hpp"
 #include "SpatialIndex.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 
 #include "Objects/Units/Creatures/Creature.h"
 #include "Objects/GameObject.h"
@@ -80,13 +84,18 @@ namespace visibility
         /// Metrics
         //////////////////////////////////////////////////////////////////////////////////////////
         /// Returns a diagnostic snapshot of relevant metrics.
+        /// Map Partitioning: while the tasks of the map run, the calls below are serialized by
+        /// the structure gate of the map. Without a map (tests) the system uses a gate of its own.
+        void setStructureGate(MapPartitioning::StructureGate* gate) noexcept { m_structureGate = gate ? gate : &m_ownStructureGate; }
+
         VisSnapshot snapshot() const;
         /// Logs the diagnostic snapshot with a reason label.
         void logMemoryDiagnostics(const char* reason) const;
 
         VisibilityPerformanceCounters takePerformanceCounters() noexcept
         {
-            const auto counters = m_performanceCounters;
+            auto counters = m_performanceCounters;
+            counters.pairChecks += m_taskPairChecks.exchange(0, std::memory_order_relaxed);
             m_performanceCounters = {};
             return counters;
         }
@@ -100,6 +109,29 @@ namespace visibility
         void onObjectRemoving(ObjectHandle h);
         /// Called after SpatialIndex::moveObject() updated position/cell membership.
         void onObjectMoved(ObjectHandle h, const SpatialMoveResult& move);
+
+        /// Map Partitioning: the cells a task may read and write (global cell coordinates,
+        /// both ends included).
+        struct TaskCells
+        {
+            int minX = 0;
+            int minY = 0;
+            int maxX = -1;
+            int maxY = -1;
+
+            [[nodiscard]] bool containsRing(int cellX, int cellY, int radius) const noexcept
+            {
+                return cellX - radius >= minX && cellX + radius <= maxX && cellY - radius >= minY && cellY + radius <= maxY;
+            }
+        };
+
+        /// Map Partitioning: a step inside the cell of the object, or into the next cell of the
+        /// same grid, is entered here, by the task itself. When the step is long
+        /// enough for a look at the visibility (what the object sees, who sees the object),
+        /// the task does that too, if every object it has to look at stands in its cells.
+        /// False if the move needs the map thread (moveObject + onObjectMoved): nothing was
+        /// changed then.
+        bool tryEnterMoveInTask(ObjectHandle h, const LocationVector& newPos, const TaskCells& cells);
 
         //////////////////////////////////////////////////////////////////////////////////////////
         /// Visibility subscriptions
@@ -191,6 +223,9 @@ namespace visibility
         void resetViewerForRelocation(ObjectHandle who, std::vector<WoWGuid>& out);
 
     private:
+        mutable MapPartitioning::StructureGate m_ownStructureGate;
+        MapPartitioning::StructureGate* m_structureGate = &m_ownStructureGate;
+
         Config m_config{};
         SpatialIndex& m_spatialIndex;
         VisibilityPerformanceCounters m_performanceCounters{};
@@ -199,9 +234,11 @@ namespace visibility
         /// Rare non-player publishers are kept in small buckets.
         std::vector<ObjectHandle> m_gridWidePublishers;
         std::vector<ObjectHandle> m_cellRadiusPublishers;
+        /// Held to change the two lists, and by a task that copies them without the gate.
+        mutable std::shared_mutex m_publishBucketMutex;
 
-        /// Scratch stamp used to dedupe candidates without allocations.
-        mutable std::uint64_t m_candidateQueryStamp{0};
+        /// pair checks of the tasks, added to the counters when they are taken
+        std::atomic<std::uint64_t> m_taskPairChecks{0};
 
         /// Grid unload checks only need to run from time to time.
         std::chrono::steady_clock::time_point m_lastGridUnloadScan{};
@@ -218,7 +255,10 @@ namespace visibility
         void moveAutonomousResidency(ObjectHandle who, int oldGid, int newGid);
 
         /// Publish
-        void emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe);
+        /// `bucketed`: the publishers of the two lists to look at, nullptr for all of them
+        void emitPublishedForViewer(ObjectHandle viewerH, bool isSubscribe, const std::vector<ObjectHandle>* bucketed = nullptr);
+        /// proximitySweepViewer() without the structure gate
+        void sweepViewerRing(ObjectHandle viewerH);
         void emitPublishedForPublisherMove(ObjectHandle pubH, int oldGid, int oldLcid, int newGid, int newLcid);
 
         bool isPlayerSpatialPublisher(const ObjectSlot& obj) const;
@@ -240,7 +280,14 @@ namespace visibility
         void notifyPublished(ObjectHandle objH, bool isSpawn);
         void notifyCrossCellMove(ObjectHandle objH, int oldGid, int oldLcid, int newGid, int newLcid);
 
-        void reconcilePublishedForViewerMove(ObjectHandle viewerH, int oldGid, int oldLcid, int newGid, int newLcid);
+        /// `bucketed`: as for emitPublishedForViewer()
+        void reconcilePublishedForViewerMove(ObjectHandle viewerH, int oldGid, int oldLcid, int newGid, int newLcid,
+                                             const std::vector<ObjectHandle>* bucketed = nullptr);
+
+        /// Map Partitioning: the step of tryEnterMoveInTask() into the next cell of the same
+        /// grid. The lists of the cells change with it, so every cell and every viewer the
+        /// step touches has to be in the cells of the task, and no grid may wake up.
+        bool tryEnterCellStepInTask(ObjectHandle h, ObjectSlot& s, const LocationVector& newPos, const TaskCells& cells);
 
         /// Central visibility rule / candidate helpers
         bool isWithinInterestReach(const ObjectSlot& viewer, const ObjectSlot& obj, int objGid, int objLcid) const;
@@ -269,8 +316,11 @@ namespace visibility
         void refreshMovedObjectInterest(ObjectHandle objectH, ObjectSlot& object);
 
         /// "visibleNow" tracking (viewer GUID -> set of object GUIDs)
-        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> m_visibleNow;
+        GuidSetTable m_visibleNow;
         /// reverse index (object GUID -> set of viewer GUIDs)
-        std::unordered_map<uint64_t, std::unordered_set<uint64_t>> m_seenBy;
+        GuidSetTable m_seenBy;
+
+        /// takes a viewer out of both tables
+        void forgetVisibleObjectsOf(std::uint64_t viewerRaw, std::vector<std::uint64_t>& objects);
     };
 } /// namespace visibility

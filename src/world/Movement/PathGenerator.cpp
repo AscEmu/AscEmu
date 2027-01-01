@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "PathGenerator.h"
 #include "Map/Maps/BaseMap.hpp"
 #include "Map/Maps/WorldMap.hpp"
+#include "Map/Management/MapPartitioning.hpp"
 #include "Objects/Units/Creatures/Creature.h"
 #include "MMapFactory.h"
 #include "MMapManager.h"
@@ -29,7 +30,9 @@ PathGenerator::PathGenerator(Object* owner) :
     {
         MMAP::MMapManager* mmap = MMAP::MMapFactory::createOrGetMMapManager();
         _navMesh = mmap->GetNavMesh(mapId);
-        _navMeshQuery = mmap->GetNavMeshQuery(mapId, _source->GetInstanceID());
+        _navMeshQuerySlot = MapPartitioning::currentQuerySlot();
+        _navMeshQueryInstance = _source->GetInstanceID();
+        _navMeshQuery = mmap->GetNavMeshQuery(mapId, _navMeshQueryInstance, _navMeshQuerySlot);
     }
 
     createFilter();
@@ -47,6 +50,16 @@ bool PathGenerator::calculatePath(float destX, float destY, float destZ, bool fo
     setStartPosition(start);
 
     _forceDestination = forceDest;
+
+    // A movement generator keeps its PathGenerator for many updates. A navmesh query serves
+    // one thread at a time, so take the query of the thread (Map Partitioning) and of the
+    // map instance that calculates now, not the one this object was created with.
+    if (_navMesh != nullptr && (_navMeshQuerySlot != MapPartitioning::currentQuerySlot() || _navMeshQueryInstance != _source->GetInstanceID()))
+    {
+        _navMeshQuerySlot = MapPartitioning::currentQuerySlot();
+        _navMeshQueryInstance = _source->GetInstanceID();
+        _navMeshQuery = MMAP::MMapFactory::createOrGetMMapManager()->GetNavMeshQuery(_source->GetMapId(), _navMeshQueryInstance, _navMeshQuerySlot);
+    }
 
     // make sure navMesh works - we can run on map w/o mmap
     // check if the start and end point have a .mmtile loaded (can we pass via not loaded tile on the way?)

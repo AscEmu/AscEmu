@@ -70,8 +70,10 @@ public:
     {
         WPCount = 7;
 
-        for (uint8_t i = 0; i <= WPCount; ++i)
-            addWaypoint(1, createWaypoint(i, 0, WAYPOINT_MOVE_TYPE_RUN, WaypointsMiran[i]));
+        // seven points, numbered 1 to 7 (OnReachWP ends the escort at 7). The loop used to read
+        // an eighth point behind the end of the array.
+        for (uint8_t i = 0; i < WPCount; ++i)
+            addWaypoint(1, createWaypoint(i + 1, 0, WAYPOINT_MOVE_TYPE_RUN, WaypointsMiran[i]));
     }
 
     void OnReachWP(uint32_t type, uint32_t iWaypointId) override

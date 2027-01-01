@@ -157,6 +157,9 @@ public:
     void loadTransportForPlayers(Player* player);
     void removeInstancedTransport(Transporter* transport, uint32_t instanceID);
 
+    /// forgets a transporter that is being deleted (its instance or layer was removed)
+    void removeTransport(Transporter* transport);
+
     // Creates a transport using given GameObject template entry
     Transporter* createTransport(uint32_t entry, WorldMap* map = nullptr);
 

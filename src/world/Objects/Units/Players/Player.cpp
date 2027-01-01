@@ -3,6 +3,7 @@ Copyright (c) 2014-2026 AscEmu Team <http://www.ascemu.org>
 This file is released under the MIT license. See README-MIT for more information.
 */
 
+#include "Map/Management/MapPartitioning.hpp"
 #include <charconv>
 #include <array>
 #include <zlib.h>
@@ -451,6 +452,20 @@ Player::Player(uint32_t guid) :
 
 Player::~Player()
 {
+    // Only a logout takes a player out of its chat channels. A player that goes another way
+    // (a login that did not finish, a session that ends between two maps) would stay in their
+    // member lists as a dangling pointer.
+    {
+        std::set<Channel*> stillJoined;
+        {
+            std::lock_guard<std::mutex> guard(m_mutexChannel);
+            stillJoined = m_channels;
+        }
+
+        for (Channel* channel : stillJoined)
+            channel->leaveChannel(this, false);
+    }
+
     if (!m_isReadyToBeRemoved)
     {
         sLogger.failure("Player deleted from non-logout player!");
@@ -531,8 +546,11 @@ void Player::collectVisibleObjectGuidsForRelocation(std::vector<WoWGuid>& out) c
 {
     std::set<uint64_t> unique;
 
-    for (uint64_t raw : visible_.any)
-        unique.insert(raw);
+    {
+        const std::shared_lock lock(m_visibleMutex);
+        for (uint64_t raw : visible_.any)
+            unique.insert(raw);
+    }
 
 
     out.reserve(out.size() + unique.size());
@@ -554,7 +572,9 @@ void Player::Update(unsigned long time_passed)
     {
         // Lost connection: save like the session's own logout paths do, otherwise the character keeps
         // online = 1 in the database and loses everything since its last save.
-        getSession()->LogoutPlayer(true);
+        // (Map Partitioning: not from a task. The map thread updates this player itself next time.)
+        if (MapPartitioning::currentTask() == nullptr)
+            getSession()->LogoutPlayer(true);
         return;
     }
 
@@ -806,7 +826,7 @@ void Player::onPreAttachToWorld()
     }
 
     _visReset();
-    visible().reserve(256);
+    _visReserve(256);
 
     Object::onPreAttachToWorld();
 }
@@ -1922,6 +1942,21 @@ void Player::handleKnockback(Object* object, float horizontal, float vertical)
 
 bool Player::teleport(const LocationVector& vec, WorldMap* map)
 {
+    // Map Partitioning: see safeTeleport()
+    if (map && MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        WorldMap* current = getWorldMap();
+        const WoWGuid guid = GetNewGUID();
+        const uint32_t targetMapId = map->getBaseMap()->getMapId();
+        const uint32_t targetInstanceId = map->getInstanceId();
+        current->queueMapTask([current, guid, vec, targetMapId, targetInstanceId]()
+        {
+            if (Player* player = current->getPlayer(guid))
+                player->safeTeleport(targetMapId, targetInstanceId, vec);
+        });
+        return true;
+    }
+
     if (map)
     {
         resetPossessionBeforeRelocation();
@@ -1956,6 +1991,21 @@ void Player::eventTeleport(uint32_t mapId, LocationVector position, uint32_t ins
 
 bool Player::safeTeleport(uint32_t mapId, uint32_t instanceId, const LocationVector& vec)
 {
+    // Map Partitioning: a teleport takes the player out of the grids of the task that is
+    // updating it (or the creature that casts on it), often out of the map: leaving a map
+    // walks over all its creatures. The map thread does it at the start of its next pass.
+    if (MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        WorldMap* current = getWorldMap();
+        const WoWGuid guid = GetNewGUID();
+        current->queueMapTask([current, guid, mapId, instanceId, vec]()
+        {
+            if (Player* player = current->getPlayer(guid))
+                player->safeTeleport(mapId, instanceId, vec);
+        });
+        return true;
+    }
+
     const bool changesWorld = mapId != m_mapId ||
         (instanceId && static_cast<uint32_t>(m_instanceId) != instanceId);
 
@@ -2073,6 +2123,14 @@ void Player::safeTeleport(WorldMap* mgr, const LocationVector& vec)
 {
     if (!mgr)
         return;
+
+    // Map Partitioning: see safeTeleport() above. The target is named by its ids, the map
+    // itself could be gone by the next pass.
+    if (MapPartitioning::currentTask() != nullptr && IsInWorld() && getWorldMap() != nullptr)
+    {
+        safeTeleport(mgr->getBaseMap()->getMapId(), mgr->getInstanceId(), vec);
+        return;
+    }
 
     // Use the already resolved map and keep transport data during the transfer.
     const uint32_t mapId = mgr->getBaseMap()->getMapId();
@@ -11839,7 +11897,7 @@ void Player::onKillUnitCurrency(Unit* unit, bool innerLoop)
             for (uint32_t i = 0; i < m_Group->GetSubGroupCount(); ++i)
                 for (const auto* groupMember : m_Group->GetSubGroup(i)->getGroupMembers())
                     if (auto* player = sObjectMgr.getPlayer(groupMember->guid))
-                        if (player->isInRange(this, 100.0f))
+                        if (player->IsInMap(this) && player->isInRange(this, 100.0f))
                             player->onKillUnitCurrency(unit, true);
 
             m_Group->getLock().unlock();
@@ -11869,7 +11927,7 @@ void Player::onKillUnitReputation(Unit* unit, bool innerLoop)
             for (uint32_t i = 0; i < m_Group->GetSubGroupCount(); ++i)
                 for (const auto* groupMember : m_Group->GetSubGroup(i)->getGroupMembers())
                     if (auto* player = sObjectMgr.getPlayer(groupMember->guid))
-                        if (player->isInRange(this, 100.0f))
+                        if (player->IsInMap(this) && player->isInRange(this, 100.0f))
                             player->onKillUnitReputation(unit, true);
 
             m_Group->getLock().unlock();
@@ -14657,8 +14715,13 @@ void Player::saveToDB(bool newCharacter /* =false */)
     ss << uint32_t(m_deathState) << ", " << m_talentResetsCount << ", " << m_firstLogin << ", " << m_loginFlag << ", " << m_arenaPoints << ", " << (uint32_t)m_stableSlotCount << ", ";
 
     // instances
+    // A continent is always stored with instance id 0: the layer of a continent is assigned
+    // again at login, its id means nothing after a restart.
+    const BaseMap* savedBaseMap = sMapMgr.findBaseMap(m_mapId);
     if (in_arena)
         ss << getBGEntryInstanceId() << ", ";
+    else if (savedBaseMap && !savedBaseMap->isInstanceableMap())
+        ss << 0 << ", ";
     else
         ss << m_instanceId << ", ";
 
@@ -15684,7 +15747,16 @@ void Player::resolveLoginDestination()
 {
     // Resolve before fullLogin() sends LOGIN_VERIFY_WORLD so rejected instances never trigger a loading screen.
     BaseMap* baseMap = sMapMgr.findBaseMap(GetMapId());
-    if (!baseMap || !baseMap->isInstanceableMap() || baseMap->isBattlegroundOrArena())
+    if (baseMap && !baseMap->isInstanceableMap())
+    {
+        // Continent: with World Layering the player is put on a layer here, without it this
+        // is the continent map and the instance id is 0 as it always was.
+        const WorldMap* continent = sMapMgr.resolveContinentForPlayer(GetMapId(), this);
+        SetInstanceID(continent ? static_cast<int32_t>(continent->getInstanceId()) : 0);
+        return;
+    }
+
+    if (!baseMap || baseMap->isBattlegroundOrArena())
         return;
 
     const uint32_t storedMapId = GetMapId();
@@ -15736,7 +15808,12 @@ void Player::resolveLoginDestination()
         SetPosition(fallbackPosition);
         obj_movement_info.clearTransportData();
 
-        sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId);
+        if (const WorldMap* fallbackMap = sMapMgr.createMap(fallbackMapId, this, fallbackInstanceId))
+        {
+            // a continent fallback may be a layer
+            fallbackInstanceId = fallbackMap->getInstanceId();
+            SetInstanceID(static_cast<int32_t>(fallbackInstanceId));
+        }
 
         sLogger.info(
             "Player '{}' ({}) cannot restore stored instance {}:{} (reason {}); login destination changed to map {}:{} before world verification.",

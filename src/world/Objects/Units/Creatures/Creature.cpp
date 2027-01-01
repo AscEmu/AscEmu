@@ -605,9 +605,17 @@ void Creature::registerDatabaseGossip()
 {
     if (isGossip())
     {
-        if (GetCreatureProperties()->gossipId)
+        // A menu id without options in gossip_menu_items cannot offer training, the bank, a flight...
+        // Such a creature keeps the built-in menu of its role (class trainers of the starting zones
+        // name menus that are not in the database).
+        const uint32_t gossipId = GetCreatureProperties()->gossipId;
+        const bool menuHasOptions = gossipId != 0 && sMySQLStore._gossipMenuItemsStores.contains(gossipId);
+        const bool hasBuiltInRole = isSpiritHealer() || isInnkeeper() || isBanker() || isClassTrainer() || isTrainer() ||
+            isTabardDesigner() || isTaxi() || isStableMaster() || isBattleMaster() || isAuctioneer() || isCharterGiver() || isVendor();
+
+        if (gossipId != 0 && (menuHasOptions || !hasBuiltInRole))
         {
-            sScriptMgr.register_creature_gossip(getEntry(), new DatabaseGossip(GetCreatureProperties()->gossipId));
+            sScriptMgr.register_creature_gossip(getEntry(), new DatabaseGossip(gossipId));
         }
         else
         {
@@ -852,14 +860,14 @@ void Creature::Update(unsigned long time_passed)
         m_movementFlagUpdateTimer -= static_cast<uint16_t>(time_passed);
     }
 
-    const auto now = Util::getTimeNow();
-
     // Update DeathState
     switch (m_deathState)
     {
         case CORPSE:
             {
-                if (m_corpseRemoveTime <= now)
+                // only a corpse needs the time: asking for it on every update of every
+                // creature was a tenth of the server's CPU time under load
+                if (m_corpseRemoveTime <= Util::getTimeNow())
                     OnRemoveCorpse();
             } break;
         default:

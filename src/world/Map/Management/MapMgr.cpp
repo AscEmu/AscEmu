@@ -5,6 +5,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "WoWGuid.hpp"
 #include "MapMgr.hpp"
+#include "LayerMgr.hpp"
+#include "MapPartitioning.hpp"
 #include "Objects/DynamicObject.hpp"
 #include "Map/Area/AreaStorage.hpp"
 #include "Objects/Units/Unit.hpp"
@@ -29,6 +31,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/DatabaseDefinition.hpp"
 #include "Storage/WDB/WDBStructures.hpp"
 
+#include <ranges>
+
 MapMgr::MapMgr() = default;
 MapMgr::~MapMgr() = default;
 
@@ -40,6 +44,24 @@ MapMgr& MapMgr::getInstance()
 
 void MapMgr::initialize()
 {
+    // World Layering has to know its settings before the first continent is created
+    sLayerMgr.configure(worldConfig.layering.isEnabled, worldConfig.layering.maxPlayersPerLayer, worldConfig.layering.minPlayersPerLayer,
+        worldConfig.layering.changeCooldown, worldConfig.layering.mergeInterval, worldConfig.layering.mapIds);
+
+    sMapPartitioning.setUpdatePlayers(worldConfig.partitioning.updatePlayers);
+    sMapPartitioning.configure(worldConfig.partitioning.isEnabled, worldConfig.partitioning.mapIds,
+        worldConfig.partitioning.minPopulationForFanout, worldConfig.partitioning.tileGrids, worldConfig.partitioning.workerThreads);
+
+    // The collision manager keeps one tree per map in a list that every map thread reads
+    // without a lock. All maps are entered now: a map that was added by the thread of the
+    // first dungeon of its kind moved the list under the readers and crashed them.
+    {
+        std::vector<uint32_t> mapIds;
+        for (const auto& mapId : sMapStore | std::views::keys)
+            mapIds.push_back(mapId);
+        VMAP::VMapFactory::createOrGetVMapManager()->InitializeThreadUnsafe(mapIds);
+    }
+
     // Generate Instances based on WorldMapInfo Table
     const auto mapInfoStore = sMySQLStore.getWorldMapInfoStore();
     for (auto mapInfo = mapInfoStore->begin(); mapInfo != mapInfoStore->end(); ++mapInfo)
@@ -69,14 +91,52 @@ void MapMgr::loadContinentScripts()
     }
 }
 
+void MapMgr::startContinentThreads()
+{
+    std::scoped_lock<std::mutex> lock(m_mapsLock);
+
+    if (m_continentThreadsStarted)
+        return;
+
+    m_continentThreadsStarted = true;
+    for (const auto& [mapId, map] : m_WorldMaps)
+    {
+        if (map != nullptr)
+            map->startMapThread();
+    }
+}
+
 void MapMgr::initializeInstanceIds()
 {
     // Initialize Instance Id Pool
     instanceIdPool.fill(1, 10000);
 }
 
+void MapMgr::stopMapThreads()
+{
+    // Tell all map threads to end and wait for every one of them, before the first map is
+    // deleted: a map thread that still runs may look up another map (a ship changing
+    // continents) or wait for m_mapsLock, so the lock is not held while waiting.
+    std::vector<WorldMap*> running;
+    {
+        std::scoped_lock<std::mutex> lock(m_mapsLock);
+        for (const auto& [mapId, map] : m_WorldMaps)
+            running.push_back(map.get());
+        for (const auto& [instanceId, map] : m_InstancedMaps)
+            running.push_back(map.get());
+
+        for (WorldMap* map : running)
+            map->shutdownMapThread();
+    }
+
+    for (WorldMap* map : running)
+        map->unsafeKillMapThread();
+}
+
 void MapMgr::shutdown()
 {
+    stopMapThreads();
+
     std::scoped_lock<std::mutex> lock(m_mapsLock);
 
     // Continents
@@ -94,6 +154,9 @@ void MapMgr::shutdown()
     }
 
     m_pendingRemoveMaps.clear();
+
+    // Map Partitioning: no map is left that could hand out work
+    sPartitionWorkers.stop();
 }
 
 void MapMgr::removeInstance(uint32_t instanceId)
@@ -139,13 +202,56 @@ void MapMgr::addMapToRemovePool(WorldMap const* map)
 
 void MapMgr::update()
 {
-    std::scoped_lock<std::mutex> lock(m_mapsLock);
-    for (auto itr = m_pendingRemoveMaps.cbegin(); itr != m_pendingRemoveMaps.cend();)
     {
-        if ((*itr)->isMapReadyForDelete())
-            itr = m_pendingRemoveMaps.erase(itr);
-        else
-            ++itr;
+        std::scoped_lock<std::mutex> lock(m_mapsLock);
+        for (auto itr = m_pendingRemoveMaps.cbegin(); itr != m_pendingRemoveMaps.cend();)
+        {
+            if ((*itr)->isMapReadyForDelete())
+            {
+                // the id of a layer is free again once its map (and event holder) is gone
+                const bool wasLayer = (*itr)->isLayer();
+                const uint32_t instanceId = (*itr)->getInstanceId();
+
+                itr = m_pendingRemoveMaps.erase(itr);
+
+                if (wasLayer)
+                    instanceIdPool.freeUsedId(static_cast<int32_t>(instanceId));
+            }
+            else
+            {
+                ++itr;
+            }
+        }
+    }
+
+    if (sLayerMgr.isEnabled())
+    {
+        const uint32_t now = Util::getMSTime();
+        if (now - m_lastLayerMerge >= sLayerMgr.getMergeIntervalSecs() * 1000)
+        {
+            m_lastLayerMerge = now;
+            processLayerMerges();
+
+            // testing only: new layers nobody asked for, the next check removes them again
+            if (worldConfig.layering.testLayers != 0)
+            {
+                std::vector<uint32_t> layeredMaps;
+                {
+                    std::scoped_lock<std::mutex> lock(m_mapsLock);
+                    for (const auto& [mapId, map] : m_WorldMaps)
+                    {
+                        if (sLayerMgr.isLayeredMap(mapId))
+                            layeredMaps.push_back(mapId);
+                    }
+                }
+
+                for (const uint32_t mapId : layeredMaps)
+                {
+                    for (uint32_t i = 0; i < worldConfig.layering.testLayers; ++i)
+                        createLayer(mapId, true);
+                }
+            }
+        }
     }
 }
 
@@ -171,6 +277,10 @@ void MapMgr::createBaseMap(uint32_t mapId)
         if (!mapEntry->isInstanceableMap())
         {
             m_WorldMaps.insert_or_assign(mapId, createWorldMap(mapId, worldConfig.server.mapUnloadTime * 1000));
+
+            // the continent itself is layer 0
+            if (sLayerMgr.isLayeredMap(mapId))
+                sLayerMgr.registerLayer(mapId, 0);
         }
     }
 }
@@ -201,8 +311,11 @@ std::unique_ptr<WorldMap> MapMgr::createWorldMap(uint32_t mapId, uint32_t unload
     // their passengers and insert collision models, none of which is safe against a running update
     sTransportHandler.spawnContinentTransports(map.get());
 
-    // Scheduling the new map for running
-    map->startMapThread();
+    // Scheduling the new map for running. At server start the map threads wait until the
+    // scripts are loaded (startContinentThreads): a running map already uses the script
+    // tables that the main thread is still filling.
+    if (m_continentThreadsStarted)
+        map->startMapThread();
 
     return map;
 }
@@ -261,7 +374,242 @@ WorldMap* MapMgr::findWorldMap(uint32_t mapId, uint32_t instanceId) const
     if (instanceId == 0)
         return findWorldMap(mapId);
 
-    return nullptr;
+    // a layer of the continent, its instance id is the layer id
+    const auto iter = m_InstancedMaps.find(instanceId);
+    if (iter == m_InstancedMaps.end())
+        return nullptr;
+
+    WorldMap* map = iter->second.get();
+    if (!map || !map->isLayer() || map->getBaseMap()->getMapId() != mapId)
+        return nullptr;
+
+    return map;
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// World Layering
+
+std::vector<WorldMap*> MapMgr::findWorldMaps(uint32_t mapId) const
+{
+    std::vector<WorldMap*> maps;
+
+    if (WorldMap* continent = findWorldMap(mapId))
+        maps.push_back(continent);
+
+    if (sLayerMgr.isEnabled())
+    {
+        for (const auto& layer : sLayerMgr.getLayers(mapId))
+        {
+            if (layer.layerId == 0)
+                continue;
+
+            if (WorldMap* map = findWorldMap(mapId, layer.layerId))
+                maps.push_back(map);
+        }
+    }
+
+    return maps;
+}
+
+WorldMap* MapMgr::resolveContinentForPlayer(uint32_t mapId, Player* player, uint32_t requestedLayerId /*= 0*/)
+{
+    WorldMap* continent = findWorldMap(mapId);
+    if (!continent || !player || !sLayerMgr.isLayeredMap(mapId))
+        return continent;
+
+    WorldMap* map = nullptr;
+
+    // an explicit layer is a wish, not a guarantee: it may have been merged away meanwhile
+    if (requestedLayerId)
+        map = findWorldMap(mapId, requestedLayerId);
+
+    // a ghost has to come back to the layer its body lies on, or it can not be reclaimed
+    if (!map && !player->isAlive() && player->hasCorpseData() && player->getCorpseMapId() == mapId)
+    {
+        for (WorldMap* candidate : findWorldMaps(mapId))
+        {
+            if (candidate->getRegistry().getCorpseByOwner(player->getGuidLow()))
+            {
+                map = candidate;
+                break;
+            }
+        }
+    }
+
+    if (!map)
+    {
+        const uint32_t layerId = sLayerMgr.assignLayer(mapId, player);
+        if (layerId == LayerMgr::NewLayer)
+            map = createLayer(mapId);
+        else if (layerId)
+            map = findWorldMap(mapId, layerId);
+    }
+
+    if (!map)
+        map = continent;
+
+    sLayerMgr.recordPlayerLayer(player->getGuidLow(), mapId, map->getInstanceId());
+    return map;
+}
+
+WorldMap* MapMgr::createLayer(uint32_t mapId, bool force /*= false*/)
+{
+    std::scoped_lock<std::mutex> lock(m_mapsLock);
+
+    const auto& baseMap = findBaseMap(mapId);
+    if (baseMap == nullptr || baseMap->isInstanceableMap())
+        return nullptr;
+
+    // two players can ask for a new layer at the same time, the second one takes the layer
+    // the first one just created
+    for (const auto& layer : sLayerMgr.getLayers(mapId))
+    {
+        if (force)
+            break;
+
+        if (layer.playerCount < sLayerMgr.getMaxPlayersPerLayer())
+        {
+            if (WorldMap* existing = findWorldMap(mapId, layer.layerId))
+                return existing;
+        }
+    }
+
+    const uint32_t layerId = instanceIdPool.generateId();
+    if (!layerId)
+    {
+        sLogger.failure("MapMgr::createLayer: no free instance id for a new layer of map {}", mapId);
+        return nullptr;
+    }
+
+    auto map = std::make_unique<WorldMap>(baseMap, mapId, worldConfig.server.mapUnloadTime * 1000, layerId, InstanceDifficulty::Difficulties::DUNGEON_NORMAL);
+
+    // Transporters are looked up by guid across all maps, so the layers of one continent may
+    // not hand out the same transporter guids. 0x100000 leaves the low values to layer 0.
+    ++m_layerCounter;
+    map->setLayer(0x100000u + (m_layerCounter % 0xE000u) * 0x100u);
+
+    // Respawn times of a layer are not persisted, there is nothing to load.
+
+    // Initialize Map Script and Load Static Spawns
+    map->initialize();
+
+    // Elevators and other transports that stay on this map; ships and zeppelins to other
+    // continents only run on layer 0
+    sTransportHandler.spawnContinentTransports(map.get());
+
+    auto* layerMap = map.get();
+    const auto [_, emplaced] = m_InstancedMaps.try_emplace(layerId, std::move(map));
+    if (!emplaced)
+    {
+        instanceIdPool.freeUsedId(static_cast<int32_t>(layerId));
+        return nullptr;
+    }
+
+    sLayerMgr.registerLayer(mapId, layerId);
+
+    sLogger.info("MapMgr : created layer {} of map {} ({})", layerId, mapId, baseMap->getMapName());
+
+    // Scheduling the new map for running
+    layerMap->startMapThread();
+
+    return layerMap;
+}
+
+void MapMgr::removeLayer(uint32_t mapId, uint32_t layerId)
+{
+    std::scoped_lock<std::mutex> lock(m_mapsLock);
+
+    const auto itr = m_InstancedMaps.find(layerId);
+    if (itr == m_InstancedMaps.end())
+    {
+        sLayerMgr.unregisterLayer(mapId, layerId);
+        return;
+    }
+
+    WorldMap* map = itr->second.get();
+    if (!map->isLayer() || map->getBaseMap()->getMapId() != mapId || map->getPlayerCount() != 0)
+        return;
+
+    // nobody can be assigned to it from here on
+    sLayerMgr.unregisterLayer(mapId, layerId);
+
+    auto node = m_InstancedMaps.extract(itr);
+    auto mapPtr = std::move(node.mapped());
+
+    mapPtr->requestObjectTeardown();
+    mapPtr->shutdownMapThread();
+
+    sLogger.info("MapMgr : removed empty layer {} of map {}", layerId, mapId);
+
+    // Wait for thread to finish its work before freeing memory, update() frees the layer id
+    m_pendingRemoveMaps.emplace_back(std::move(mapPtr));
+}
+
+bool MapMgr::migratePlayerToLayer(Player* player, uint32_t targetLayerId)
+{
+    if (!player || !player->IsInWorld() || !player->getSession())
+        return false;
+
+    WorldMap* current = player->getWorldMap();
+    if (current->getBaseMap()->isInstanceableMap() || current->getInstanceId() == targetLayerId)
+        return false;
+
+    // Moving somebody in one of these states would break the state, the next merge sweep or
+    // the next map change picks the player up.
+    if (player->isTransferPending() || player->isInCombat() || player->isOnTaxi() || player->GetTransport() ||
+        player->isOnVehicle() || player->getDuelPlayer() || (player->isDead() && player->hasCorpseData()))
+    {
+        return false;
+    }
+
+    const uint32_t mapId = current->getBaseMap()->getMapId();
+    WorldMap* target = findWorldMap(mapId, targetLayerId);
+    if (!target)
+        return false;
+
+    sLogger.debugMap("MapMgr : player {} moves from layer {} to layer {} of map {}", player->getGuidLow(), current->getInstanceId(), targetLayerId, mapId);
+
+    sLayerMgr.recordPlayerLayer(player->getGuidLow(), mapId, targetLayerId);
+    player->safeTeleport(target, player->GetPosition());
+    return true;
+}
+
+void MapMgr::processLayerMerges()
+{
+    // 1. layers nobody stands on any more
+    for (const auto& empty : sLayerMgr.getEmptyLayers())
+        removeLayer(empty.mapId, empty.sourceLayerId);
+
+    // 2. at most one thin layer per sweep is folded into another layer of its map. The
+    // players are moved by their own map thread, the emptied layer is removed by a later sweep.
+    LayerMergeCandidate candidate;
+    if (!sLayerMgr.getNextMergeCandidate(candidate))
+        return;
+
+    WorldMap* source = findWorldMap(candidate.mapId, candidate.sourceLayerId);
+    if (!source || !findWorldMap(candidate.mapId, candidate.targetLayerId))
+        return;
+
+    sLogger.info("MapMgr : merging layer {} into layer {} of map {} ({} players)", candidate.sourceLayerId, candidate.targetLayerId,
+        candidate.mapId, sLayerMgr.getPlayerCount(candidate.mapId, candidate.sourceLayerId));
+
+    const uint32_t mapId = candidate.mapId;
+    const uint32_t sourceLayerId = candidate.sourceLayerId;
+    const uint32_t targetLayerId = candidate.targetLayerId;
+
+    source->queueMapTask([mapId, sourceLayerId, targetLayerId]()
+    {
+        WorldMap* map = sMapMgr.findWorldMap(mapId, sourceLayerId);
+        if (!map)
+            return;
+
+        // snapshot first: a transfer takes the player out of the map
+        for (const auto& [guid, player] : map->getPlayers())
+        {
+            if (player)
+                sMapMgr.migratePlayerToLayer(player, targetLayerId);
+        }
+    });
 }
 
 bool MapMgr::isBattlegroundLoginValid(uint32_t mapId, uint32_t instanceId, PlayerTeam team)
@@ -520,7 +868,8 @@ WorldMap* MapMgr::createMap(uint32_t mapId, Player* player, uint32_t instanceId)
         }
         else
         {
-            map = findWorldMap(mapId);
+            // continent: the only map of it, or the layer the player belongs on
+            map = resolveContinentForPlayer(mapId, player, instanceId);
         }
     }
     return map;
@@ -684,4 +1033,37 @@ EnterState MapMgr::canPlayerEnter(uint32_t mapid, uint32_t minLevel, Player* pla
     }
 
     return CAN_ENTER;
+}
+
+std::vector<MapMgr::MapLoad> MapMgr::takeMapLoads()
+{
+    std::vector<MapLoad> loads;
+
+    std::scoped_lock<std::mutex> lock(m_mapsLock);
+
+    const auto add = [&loads](uint32_t instanceId, WorldMap* map)
+    {
+        if (map == nullptr)
+            return;
+
+        const WorldMap::UpdateStats stats = map->takeUpdateStats();
+
+        MapLoad load;
+        load.mapId = map->getBaseMap()->getMapId();
+        load.instanceId = instanceId;
+        load.players = map->getPlayerCount();
+        load.updates = stats.updates;
+        load.avgMs = stats.avgMs;
+        load.maxMs = stats.maxMs;
+        static_assert(WorldMap::STAGE_COUNT == 17);
+        load.stageMs = stats.stageMs;
+        loads.push_back(load);
+    };
+
+    for (const auto& [mapId, map] : m_WorldMaps)
+        add(0, map.get());
+    for (const auto& [instanceId, map] : m_InstancedMaps)
+        add(instanceId, map.get());
+
+    return loads;
 }

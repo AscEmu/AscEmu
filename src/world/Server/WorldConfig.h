@@ -346,6 +346,30 @@ public:
         bool checkTriggerPrerequisitesOnEnter;
     } instance;
 
+    // world.conf - World Layering
+    struct LayeringSettings
+    {
+        bool isEnabled;
+        uint32_t maxPlayersPerLayer;
+        uint32_t minPlayersPerLayer;
+        uint32_t changeCooldown;        // seconds
+        uint32_t mergeInterval;         // seconds
+        std::string mapIds;             // "" = every continent
+        uint32_t testLayers;            // testing: extra layers created and removed without players
+    } layering;
+
+    // world.conf - Map Partitioning
+    struct PartitioningSettings
+    {
+        bool isEnabled;
+        std::string mapIds;             // "mapId:ColumnsxRows,..."
+        uint32_t minPopulationForFanout;
+        uint32_t tileGrids;             // grids on one side of a tile (one task)
+        uint32_t workerThreads;         // 0 = three quarters of the cores
+        bool testAllGridsActive;        // testing: every grid of a partitioned map stays active
+        bool updatePlayers;             // the players of a partitioned map are updated in the tasks too
+    } partitioning;
+
     // world.conf - BattleGround settings
     struct BattleGroundSettings
     {

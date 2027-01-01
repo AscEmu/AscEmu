@@ -23,7 +23,7 @@ std::string MovementGenerator::getDebugInfo() const
     sstr << std::boolalpha
         << "Mode: " << std::to_string(Mode)
         << " Priority: " << std::to_string(Priority)
-        << " Flags: " << Flags
+        << " Flags: " << Flags.load()
         << " BaseUniteState: " << BaseUnitState;
     return sstr.str();
 }

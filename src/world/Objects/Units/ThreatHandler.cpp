@@ -187,9 +187,15 @@ void ThreatManager::update(uint32_t tdiff)
 
 Unit* ThreatManager::getCurrentVictim()
 {
-    if (!_currentVictimRef || _currentVictimRef->shouldBeOffline())
+    // The stored state of the reference can lag behind the victim (it went offline and came back
+    // between two updates): select again, and have no victim over taking the server down. This was
+    // an ASSERT and stopped a server with 5000 players after nine minutes.
+    if (!_currentVictimRef || _currentVictimRef->shouldBeOffline() || !_currentVictimRef->isAvailable())
         updateVictim();
-    ASSERT(!_currentVictimRef || _currentVictimRef->isAvailable());
+
+    if (_currentVictimRef && !_currentVictimRef->isAvailable())
+        return nullptr;
+
     return _currentVictimRef ? _currentVictimRef->getVictim() : nullptr;
 }
 

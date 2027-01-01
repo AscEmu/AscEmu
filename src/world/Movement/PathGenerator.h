@@ -84,6 +84,8 @@ private:
     Object* _source;                            // the object that is moving
     dtNavMesh const* _navMesh;                  // the nav mesh
     dtNavMeshQuery const* _navMeshQuery;        // the nav mesh query used to find the path
+    uint32_t _navMeshQuerySlot = 0;         // the thread slot _navMeshQuery belongs to
+    int32_t _navMeshQueryInstance = 0;      // and the map instance
 
     dtQueryFilter _filter;                      // use single filter for all movements, update it when needed
 

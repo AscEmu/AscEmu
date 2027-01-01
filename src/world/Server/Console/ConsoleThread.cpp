@@ -15,6 +15,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #ifndef _WIN32
 #include <poll.h>
+#include <unistd.h>
 #endif
 
 void ConsoleThread::run(AscEmu::Threading::AEThread& thread)
@@ -25,8 +26,22 @@ void ConsoleThread::run(AscEmu::Threading::AEThread& thread)
 
     while (!mStopConsoleThread && !thread.isKilled())
     {
+#ifndef _WIN32
+        // Only read when there is input. A blocking read never returns when nobody types,
+        // and stopThread() would wait for this thread forever (server shutdown).
+        pollfd input{ STDIN_FILENO, POLLIN, 0 };
+        if (poll(&input, 1, 200) <= 0)
+            continue;
+#endif
+
         std::string cmd;
-        std::getline(std::cin, cmd);
+        if (!std::getline(std::cin, cmd))
+        {
+            // the input was closed (service, pipe): nothing more to read, wait for the stop
+            std::cin.clear();
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+            continue;
+        }
 
         if (mStopConsoleThread || thread.isKilled())
             break;

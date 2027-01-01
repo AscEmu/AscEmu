@@ -4790,23 +4790,71 @@ void Unit::removeAllAurasByAuraEffect(AuraEffect effect, uint32_t skipSpell/* = 
     if (!hasAuraWithAuraEffect(effect))
         return;
 
+    // Removing an aura takes all its effects out of this list, and can take other auras with it:
+    // an iterator kept over the removal dangles when the next entry belongs to the same aura
+    // (crash in Vehicle::deactivate with a control aura of two such effects). Search again from
+    // the start after every removal.
     const auto& aurEffList = m_auraEffectList[effect];
-    for (auto itr = aurEffList.cbegin(); itr != aurEffList.cend();)
+    for (uint32_t guard = 0; guard < 1000; ++guard)
     {
-        const auto aurEff = *itr;
-        auto* const aur = aurEff->getAura();
-        ++itr;
+        AuraEffectModifier const* found = nullptr;
+        AuraEffectModifier const* stale = nullptr;
+        for (const auto aurEff : aurEffList)
+        {
+            // An effect is a part of its aura. Is that aura still one of this unit? Compared by
+            // address only, nothing of the entry is read: entries of destroyed auras were found
+            // here (crash when a vehicle creature despawned under load, cause not known yet).
+            bool live = false;
+            for (const auto& held : m_auraList)
+            {
+                if (held == nullptr)
+                    continue;
 
-        if (skipSpell == aur->getSpellId())
+                const auto* const first = held->getAuraEffect(0);
+                if (aurEff >= first && aurEff < first + MAX_SPELL_EFFECTS)
+                {
+                    live = true;
+                    break;
+                }
+            }
+
+            if (!live)
+            {
+                stale = aurEff;
+                break;
+            }
+
+            const auto* const aur = aurEff->getAura();
+            if (aur == nullptr || skipSpell == aur->getSpellId())
+                continue;
+
+            if (casterGuid != 0 && aur->getCasterGuid() != casterGuid)
+                continue;
+
+            found = aurEff;
+            break;
+        }
+
+        if (stale != nullptr)
+        {
+            sLogger.failure("Unit::removeAllAurasByAuraEffect : unit {} (entry {}) has an effect of a destroyed aura in its list of aura effect {}, dropped", getGuid(), getEntry(), static_cast<uint32_t>(effect));
+            const_cast<Unit*>(this)->m_auraEffectList[effect].remove(stale);
             continue;
+        }
 
-        if (casterGuid != 0 && aur->getCasterGuid() != casterGuid)
-            continue;
+        if (found == nullptr)
+            return;
 
+        const size_t sizeBefore = aurEffList.size();
+        auto* const aur = found->getAura();
         if (removeOnlyEffect)
-            aur->removeAuraEffect(aurEff->getEffectIndex());
+            aur->removeAuraEffect(found->getEffectIndex());
         else
             aur->removeAura(mode);
+
+        // nothing left the list: the same entry would be found for ever
+        if (aurEffList.size() >= sizeBefore)
+            return;
     }
 }
 
@@ -5409,7 +5457,25 @@ void Unit::_addAura(std::unique_ptr<Aura> aur)
         _addAuraEffect(aurEff);
     }
 
-    m_auraList[aur->getAuraSlot()] = std::move(aur);
+    auto& slot = m_auraList[aur->getAuraSlot()];
+    if (slot == nullptr)
+    {
+        ++m_auraCount;
+    }
+    else if (slot.get() != aur.get())
+    {
+        // The slot is taken: the aura in it is destroyed by the assignment below. Its effects
+        // are part of it, so they leave the effect lists first. They stayed there as dangling
+        // pointers (crash in removeAllAurasByAuraEffect when a vehicle despawned).
+        for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            const auto oldEff = slot->getAuraEffect(i);
+            if (oldEff != nullptr && oldEff->getAuraEffectType() != SPELL_AURA_NONE)
+                _removeAuraEffect(oldEff);
+        }
+    }
+
+    slot = std::move(aur);
 }
 
 void Unit::_addAuraEffect(AuraEffectModifier const* aurEff)
@@ -5425,8 +5491,18 @@ std::unique_ptr<Aura> Unit::_removeAura(Aura const* aur)
     if (aur == nullptr)
         return nullptr;
 
-    auto&& tmp = std::move(m_auraList[aur->getAuraSlot()]);
-    return tmp;
+    auto& slot = m_auraList[aur->getAuraSlot()];
+
+    // another aura sits in that slot: it is not the one to take out (and to destroy)
+    if (slot != nullptr && slot.get() != aur)
+        return nullptr;
+
+    if (slot != nullptr && m_auraCount > 0)
+        --m_auraCount;
+
+    std::unique_ptr<Aura> removed = std::move(slot);
+    slot = nullptr;
+    return removed;
 }
 
 void Unit::_removeAuraEffect(AuraEffectModifier const* aurEff)
@@ -5439,6 +5515,12 @@ void Unit::_removeAuraEffect(AuraEffectModifier const* aurEff)
 
 void Unit::_updateAuras(unsigned long diff) const
 {
+    // most creatures have no aura at all, and the list has a slot for every possible one:
+    // walking through it for every unit ten times a second was the largest single cost of
+    // the creature update
+    if (m_auraCount == 0)
+        return;
+
     for (const auto& aur : m_auraList)
     {
         if (aur != nullptr)
@@ -7002,6 +7084,9 @@ void Unit::addSimpleHealingBatchEvent(uint32_t heal, Unit* healer/* = nullptr*/,
 
 void Unit::addHealthBatchEvent(std::unique_ptr<HealthBatchEvent> batch)
 {
+    if (batch != nullptr && batch->caster != nullptr)
+        batch->casterGuid = batch->caster->getGuid();
+
     if (batch == nullptr)
         return;
 
@@ -7305,6 +7390,11 @@ void Unit::_updateHealth()
     while (batchItr != m_healthBatch.end())
     {
         const auto& batch = *batchItr;
+
+        // The event waited for this update. Its caster may have logged out or been deleted in
+        // between, and is not always taken out of the queued events on its way.
+        if (batch->caster != nullptr && batch->caster != this && getWorldMapUnit(batch->casterGuid) != batch->caster)
+            batch->caster = nullptr;
 
         if (batch->isHeal)
         {
@@ -8984,7 +9074,7 @@ void Unit::removeReflect(uint32_t spellId, bool apply)
                             if (member == nullptr || member == player || !member->IsInWorld() || !member->isAlive() || member->hasAurasWithId(59725))
                                 continue;
 
-                            if (!member->isInRange(player, 20))
+                            if (!member->IsInMap(player) || !member->isInRange(player, 20))
                                 continue;
 
                             player->castSpell(member, 59725, true);

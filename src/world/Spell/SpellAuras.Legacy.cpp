@@ -3553,11 +3553,16 @@ void Aura::SpellAuraModUnderwaterBreathing(AuraEffectModifier* aurEff, bool appl
 {
     if (p_target != nullptr)
     {
+        // both can be zero (a breath time of zero, an effect of -100 percent): no division then
+        const int32_t factor = 1 + aurEff->getEffectDamage() / 100;
         uint32_t m_UnderwaterMaxTimeSaved = p_target->m_underwaterMaxTime;
+        if (factor == 0 || m_UnderwaterMaxTimeSaved == 0)
+            return;
+
         if (apply)
-            p_target->m_underwaterMaxTime *= (1 + aurEff->getEffectDamage() / 100);
+            p_target->m_underwaterMaxTime *= factor;
         else
-            p_target->m_underwaterMaxTime /= (1 + aurEff->getEffectDamage() / 100);
+            p_target->m_underwaterMaxTime /= factor;
         p_target->m_underwaterTime *= p_target->m_underwaterMaxTime / m_UnderwaterMaxTimeSaved;
     }
 }

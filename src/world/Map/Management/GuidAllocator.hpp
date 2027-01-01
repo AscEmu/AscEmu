@@ -24,6 +24,10 @@ public:
     uint64_t allocCorpse(bool canReuse = true);
 
     void release(const uint64_t& guid);
+
+    /// first low guid of a high guid type. Layers of one continent start their transporters
+    /// at different values, the transport handler looks transporters up by guid for all maps.
+    void setLowBase(uint32_t highTypeMasked, uint32_t base);
     void reserve(const uint64_t& guid);
 
     uint32_t allocateLow(uint32_t highTypeMasked, bool canReuse);

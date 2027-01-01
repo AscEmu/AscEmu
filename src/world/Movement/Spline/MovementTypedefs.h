@@ -7,6 +7,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 #include "Platform/SymbolVisibility.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <vector>
 #include <G3D/Vector3.h>
@@ -41,20 +42,26 @@ class counter
 public:
     counter() { init(); }
 
-    void Increase()
+    void Increase() { NewId(); }
+
+    // the ids are handed out to all map threads
+    T NewId()
     {
-        if (m_counter == limit)
-            init();
-        else
-            ++m_counter;
+        T current = m_counter.load(std::memory_order_relaxed);
+        T next;
+        do
+        {
+            next = current == limit ? T(0) : static_cast<T>(current + 1);
+        } while (!m_counter.compare_exchange_weak(current, next, std::memory_order_relaxed));
+
+        return next;
     }
 
-    T NewId() { Increase(); return m_counter; }
-    T getCurrent() const { return m_counter; }
+    T getCurrent() const { return m_counter.load(std::memory_order_relaxed); }
 
 private:
-    void init() { m_counter = 0; }
-    T m_counter;
+    void init() { m_counter.store(0, std::memory_order_relaxed); }
+    std::atomic<T> m_counter;
 };
 
 typedef counter<uint32_t, 0xFFFFFFFF> UInt32Counter;

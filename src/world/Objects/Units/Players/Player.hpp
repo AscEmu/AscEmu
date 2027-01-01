@@ -16,6 +16,7 @@ This file is released under the MIT license. See README-MIT for more information
 // todo include header for now struct InstancePlayerBind definition
 #include "Map/Maps/InstanceMgr.hpp"
 
+#include <shared_mutex>
 #include <Utilities/utf8.hpp>
 
 #include <mutex>
@@ -113,6 +114,7 @@ public:
     //////////////////////////////////////////////////////////////////////////////////////////
     // Essential functions
     void Update(unsigned long time_passed) override;
+
     void onPreAttachToWorld() override;
     void onAttachToWorld() override;
 
@@ -785,23 +787,33 @@ protected:
 public:
     void _visAdd(const WoWGuid& g)
     {
+        const std::unique_lock lock(m_visibleMutex);
         visible_.any.insert(g.getRawGuid());
     }
 
     void _visRemove(const WoWGuid& g)
     {
+        const std::unique_lock lock(m_visibleMutex);
         visible_.any.erase(g.getRawGuid());
     }
 
     void _visReset()
     {
+        const std::unique_lock lock(m_visibleMutex);
         visible_.clear();
     }
 
-    visibility::VisibleCache& visible() noexcept { return visible_; }
-    const visibility::VisibleCache& visible() const noexcept { return visible_; }
+    void _visReserve(std::size_t count)
+    {
+        const std::unique_lock lock(m_visibleMutex);
+        visible_.reserve(count);
+    }
 
-    bool seesGuid(const WoWGuid& g) const { return visible_.any.count(g.getRawGuid()) != 0; }
+    bool seesGuid(const WoWGuid& g) const
+    {
+        const std::shared_lock lock(m_visibleMutex);
+        return visible_.any.count(g.getRawGuid()) != 0;
+    }
     bool seesPlayer(const WoWGuid& g) const { return g.getHighType() == HighGuid::Player && seesGuid(g); }
 
     bool seesCreature(const WoWGuid& g) const
@@ -812,6 +824,8 @@ public:
 
 private:
     visibility::VisibleCache visible_;
+    // an object that sends a packet asks every player around it, from the thread it is updated on
+    mutable std::shared_mutex m_visibleMutex;
 
     //////////////////////////////////////////////////////////////////////////////////////////
     // Stats
