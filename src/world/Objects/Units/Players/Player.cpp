@@ -403,7 +403,8 @@ Player::Player(uint32_t guid) :
     m_TradeData(nullptr),
     m_groupUpdateFlags(GROUP_UPDATE_FLAG_NONE),
     m_speedCheatDetector(std::make_unique<SpeedCheatDetector>()),
-    m_nextSave(Util::getMSTime() + worldConfig.getIntRate(INTRATE_SAVE)),
+    // players that log in together do not save together
+    m_nextSave(Util::getMSTime() + Util::getRandomUInt(worldConfig.getIntRate(INTRATE_SAVE))),
     m_mailBox(std::make_unique<Mailbox>(guid)),
     m_cufProfiles(std::make_unique<CUFProfileMgr>(guid))
 {
