@@ -10641,7 +10641,7 @@ bool Player::canTrainAt(Trainer const* trainer)
     if ((trainer->RequiredClass && this->getClass() != trainer->RequiredClass) ||
         ((trainer->RequiredRace && this->getRace() != trainer->RequiredRace) &&
             ((trainer->RequiredRepFaction && trainer->RequiredRepValue) &&
-                this->getFactionStanding(trainer->RequiredRepFaction) != static_cast<int32_t>(trainer->RequiredRepValue))) ||
+                this->getFactionStanding(trainer->RequiredRepFaction) < static_cast<int32_t>(trainer->RequiredRepValue))) ||
         (trainer->RequiredSkill && !this->hasSkillLine(trainer->RequiredSkill)) ||
         (trainer->RequiredSkillLine && this->getSkillLineCurrent(trainer->RequiredSkill) < trainer->RequiredSkillLine))
     {
