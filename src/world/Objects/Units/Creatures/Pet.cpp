@@ -1725,8 +1725,18 @@ void Pet::ApplyPetLevelAbilities()
     MySQLStructure::PetLevelAbilities const* pet_abilities = sMySQLStore.getPetLevelAbilities(level);
     if (pet_abilities == nullptr)
     {
-        sLogger.failure("No abilities for level {} in table pet_level_abilities! Auto apply abilities of level 80!", level);
-        pet_abilities = sMySQLStore.getPetLevelAbilities(WoW::getExpansionMaxLevel(WoW::getServerExpansion()));
+        // The table can end below the level cap, the closest lower level is the best match then
+        uint32_t knownLevel = level;
+        while (pet_abilities == nullptr && knownLevel > 1)
+            pet_abilities = sMySQLStore.getPetLevelAbilities(--knownLevel);
+
+        if (pet_abilities == nullptr)
+        {
+            sLogger.failure("No abilities for level {} or below in table pet_level_abilities!", level);
+            return;
+        }
+
+        sLogger.debug("No abilities for level {} in table pet_level_abilities, level {} is used", level, knownLevel);
     }
 
     m_baseResistance[0] = pet_abilities->armor;
