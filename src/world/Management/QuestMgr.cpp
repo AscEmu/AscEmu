@@ -773,7 +773,8 @@ void QuestMgr::GiveQuestRewardReputation(Player* plr, QuestProperties const* qst
         int32_t amt = Util::float2int32(GenerateQuestXP(plr, qst) * 0.1f);      // guess
         if (!qst->reward_repfaction[z])
         {
-            if (z >= 1)
+            // the quests of 1.x name every reputation they give
+            if (z >= 1 || WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                 break;
 
             // Let's do this properly. Determine the faction of the creature, and give reputation to his faction.
