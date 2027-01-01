@@ -2425,29 +2425,32 @@ void Object::buildMovementUpdateClassic(ByteBuffer* data, uint16_t updateFlags, 
         *data << float(m_position.z);
         *data << float(m_position.o);
 
-        if (obj_movement_info.hasMovementFlag(MOVEFLAG_TRANSPORT)) //0x0200
+        if (obj_movement_info.hasMovementFlag(MOVEFLAG_TRANSPORT))
         {
-            FastGUIDPack(*data, obj_movement_info.transport_guid);
+            *data << uint64_t(obj_movement_info.transport_guid.getRawGuid()); // not packed, and no time behind the offsets
             *data << float(GetTransOffsetX());
             *data << float(GetTransOffsetY());
             *data << float(GetTransOffsetZ());
             *data << float(GetTransOffsetO());
         }
 
-        if (obj_movement_info.hasMovementFlag(MOVEFLAG_SWIMMING)) // 0x2000000+0x0200000 flying/swimming, || sflags & SMOVE_FLAG_ENABLE_PITCH
+        if (obj_movement_info.hasMovementFlag(MOVEFLAG_SWIMMING))
         {
             *data << obj_movement_info.pitch_rate;
         }
 
         *data << obj_movement_info.fall_time;
 
-        if (obj_movement_info.hasMovementFlag(MOVEFLAG_FALLING)) // 0x00001000
+        if (obj_movement_info.hasMovementFlag(MOVEFLAG_FALLING))
         {
             *data << obj_movement_info.jump_info.velocity;
-            *data << obj_movement_info.jump_info.cosAngle;
             *data << obj_movement_info.jump_info.sinAngle;
+            *data << obj_movement_info.jump_info.cosAngle;
             *data << obj_movement_info.jump_info.xyspeed;
         }
+
+        if (obj_movement_info.hasMovementFlag(MOVEFLAG_SPLINE_ELEVATION))
+            *data << float(obj_movement_info.spline_elevation);
 
         if (Unit* unit = dynamic_cast<Unit*>(this))
         {
@@ -2466,6 +2469,12 @@ void Object::buildMovementUpdateClassic(ByteBuffer* data, uint16_t updateFlags, 
             *data << float(4.722222f);
             *data << float(2.5f);
             *data << float(3.141594f);
+        }
+
+        if (obj_movement_info.hasMovementFlag(MOVEFLAG_SPLINE_ENABLED))
+        {
+            if (Unit* unit = dynamic_cast<Unit*>(this))
+                MovementMgr::PacketBuilder::WriteCreate(*unit->movespline, *data);
         }
     }
     else // No UPDATEFLAG_LIVING
@@ -2491,6 +2500,9 @@ void Object::buildMovementUpdateClassic(ByteBuffer* data, uint16_t updateFlags, 
 
     if (updateFlags & UPDATEFLAG_LEGACY_GUID)
         *data << uint32_t(0x1);
+
+    if (updateFlags & UPDATEFLAG_HAS_TARGET) // 0x4
+        FastGUIDPack(*data, isCreatureOrPlayer() ? static_cast<Unit*>(this)->getTargetGuid() : 0);
 
     if (updateFlags & UPDATEFLAG_TRANSPORT) // 0x2
     {
