@@ -8,6 +8,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Utilities/Util.hpp"
 #include "Threading/ThreadPool.hpp"
 #include "Realm/RealmFlag.hpp"
+#include <algorithm>
 #include <Logging/Logger.hpp>
 #include "Server/Master.hpp"
 #include <Network/WorldPacket.hpp>
@@ -175,15 +176,22 @@ namespace AscEmu::Realm
         data << uint16_t(0);
         data << uint32_t(0);
 
-        if (authSocket->GetChallenge()->build == 5875)
-            data << uint8_t(this->realms.size());
+        // a client only gets the realms of its own version, it can not join the other ones
+        uint32_t const clientBuild = authSocket->GetChallenge()->build;
+        auto const realmCount = std::count_if(this->realms.begin(), this->realms.end(), [clientBuild](auto const& realm)
+        {
+            return realm->gameBuild == clientBuild;
+        });
+
+        if (clientBuild == 5875)
+            data << uint8_t(realmCount);
         else
-            data << uint16_t(this->realms.size());
+            data << uint16_t(realmCount);
 
         std::unordered_map<uint32_t, uint8_t>::iterator it;
         for (const auto& realm : this->realms)
         {
-            if (realm->gameBuild == authSocket->GetChallenge()->build)
+            if (realm->gameBuild == clientBuild)
             {
                 if (realm->gameBuild == 5875)
                 {
@@ -222,20 +230,6 @@ namespace AscEmu::Realm
                         data << authSocket->GetChallenge()->build;
                     }
                 }
-            }
-            else // send empty packet for other gameserver which not supports client_build
-            {
-                data << uint8_t(0);
-                data << uint8_t(0);
-                data << uint8_t(0);
-
-                data << "";
-                data << "";
-                data << float(0);
-
-                data << uint8_t(0);
-                data << uint8_t(0);
-                data << uint8_t(realm->id);
             }
         }
         data << uint8_t(0x17);
