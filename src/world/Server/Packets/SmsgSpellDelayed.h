@@ -37,7 +37,10 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            packet << casterGuid << delay;
+            if (m_protocol.isClassic())
+                packet << casterGuid.getRawGuid() << delay;
+            else
+                packet << casterGuid << delay;
             return true;
         }
 

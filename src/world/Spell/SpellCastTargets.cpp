@@ -55,7 +55,12 @@ void SpellCastTargets::read(WorldPacket& data)
 {
     reset();
 
-    data >> m_targetMask;
+    // the 1.x client has 16 bits for the mask and no transport in front of the positions
+    const bool isClassic = WoW::isServerExpansion(WoW::Expansion::_Vanilla);
+    if (isClassic)
+        m_targetMask = data.read<uint16_t>();
+    else
+        data >> m_targetMask;
 
     if (m_targetMask == TARGET_FLAG_SELF)
         return;
@@ -77,7 +82,8 @@ void SpellCastTargets::read(WorldPacket& data)
 
     if (m_targetMask & TARGET_FLAG_SOURCE_LOCATION)
     {
-        data >> m_transportSourceGuid;
+        if (!isClassic)
+            data >> m_transportSourceGuid;
         data >> m_source.x;
         data >> m_source.y;
         data >> m_source.z;
@@ -85,7 +91,8 @@ void SpellCastTargets::read(WorldPacket& data)
 
     if (m_targetMask & TARGET_FLAG_DEST_LOCATION)
     {
-        data >> m_transportDestinationGuid;
+        if (!isClassic)
+            data >> m_transportDestinationGuid;
         data >> m_destination.x;
         data >> m_destination.y;
         data >> m_destination.z;
@@ -102,7 +109,11 @@ void SpellCastTargets::read(WorldPacket& data)
 
 void SpellCastTargets::write(WorldPacket& data) const
 {
-    data << m_targetMask;
+    const bool isClassic = WoW::isServerExpansion(WoW::Expansion::_Vanilla);
+    if (isClassic)
+        data << static_cast<uint16_t>(m_targetMask);
+    else
+        data << m_targetMask;
 
     if (m_targetMask & (TARGET_FLAG_OBJECT | TARGET_FLAG_OPEN_LOCK))
     {
@@ -121,13 +132,15 @@ void SpellCastTargets::write(WorldPacket& data) const
 
     if (m_targetMask & TARGET_FLAG_SOURCE_LOCATION)
     {
-        data << m_transportSourceGuid;
+        if (!isClassic)
+            data << m_transportSourceGuid;
         data << m_source;
     }
 
     if (m_targetMask & TARGET_FLAG_DEST_LOCATION)
     {
-        data << m_transportDestinationGuid;
+        if (!isClassic)
+            data << m_transportDestinationGuid;
         data << m_destination;
     }
 

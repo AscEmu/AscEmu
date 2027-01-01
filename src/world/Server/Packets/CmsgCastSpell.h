@@ -66,7 +66,11 @@ namespace AscEmu::Packets
 
             if (m_protocol.expansion != WoW::Expansion::_Mop)
             {
-                if (m_protocol.expansion <= WoW::Expansion::_TBC)
+                if (m_protocol.isClassic())
+                {
+                    packet >> spellId;
+                }
+                else if (m_protocol.expansion <= WoW::Expansion::_TBC)
                 {
                     packet >> spellId >> castCount;
                 }

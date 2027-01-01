@@ -59,6 +59,12 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isClassic())
+            {
+                packet << casterGuid.getRawGuid() << spellId;
+                return true;
+            }
+
             packet << casterGuid;
 
             if (m_protocol.expansion > WoW::Expansion::_TBC)

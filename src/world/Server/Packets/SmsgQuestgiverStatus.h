@@ -118,6 +118,12 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isClassic())
+            {
+                packet << questgiverGuid << uint32_t(clientStatus);
+                return true;
+            }
+
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << questgiverGuid << static_cast<uint8_t>(clientStatus);
