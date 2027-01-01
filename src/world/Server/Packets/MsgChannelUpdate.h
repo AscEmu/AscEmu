@@ -43,7 +43,10 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            packet << casterGuid << time;
+            // 1.x: the message is about the own channel only
+            if (!m_protocol.isClassic())
+                packet << casterGuid;
+            packet << time;
             return true;
         }
 

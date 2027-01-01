@@ -118,7 +118,7 @@ namespace Version::Tables
         { SMSG_FRIEND_STATUS, 0x0068 },
         { CMSG_ADD_FRIEND, 0x0069 },
         { CMSG_DEL_FRIEND, 0x006A },
-        { CMSG_SET_CONTACT_NOTES, 0x006B },
+        { SMSG_IGNORE_LIST, 0x006B },
         { CMSG_ADD_IGNORE, 0x006C },
         { CMSG_DEL_IGNORE, 0x006D },
         { CMSG_GROUP_INVITE, 0x006E },

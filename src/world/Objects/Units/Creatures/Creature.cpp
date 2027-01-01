@@ -1470,7 +1470,8 @@ void Creature::CalcResistance(uint8_t type)
     else
         pos = (m_baseResistance[type] * BaseResistanceModPct[type]) / 100;
 
-    if (isPet() && isAlive() && IsInWorld())
+    // pets share in the stats of their owner since 2.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && isPet() && isAlive() && IsInWorld())
     {
         Player* owner = static_cast<Pet*>(this)->getPlayerOwner();
         if (type == 0 && owner)
@@ -1507,7 +1508,8 @@ void Creature::CalcStat(uint8_t type)
     else
         pos = (m_baseStats[type] * StatModPct[type]) / 100;
 
-    if (isPet())
+    // pets share in the stats of their owner since 2.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && isPet())
     {
         Player* owner = static_cast<Pet*>(this)->getPlayerOwner();
         if (type == STAT_STAMINA && owner)
@@ -1559,13 +1561,9 @@ void Creature::CalcStat(uint8_t type)
         break;
         case STAT_STAMINA:
         {
-            // 1.x creatures have no stat modifier fields
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-                break;
-
             //Health
             uint32_t hp = getBaseHealth();
-            uint32_t stat_bonus = getPosStat(STAT_STAMINA)- getNegStat(STAT_STAMINA);
+            uint32_t stat_bonus = pos - neg;
             if (static_cast<int32_t>(stat_bonus) < 0) stat_bonus = 0;
 
             uint32_t bonus = stat_bonus * 10 + m_healthfromspell;
@@ -1580,10 +1578,10 @@ void Creature::CalcStat(uint8_t type)
         break;
         case STAT_INTELLECT:
         {
-            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && getPowerType() == POWER_TYPE_MANA)
+            if (getPowerType() == POWER_TYPE_MANA)
             {
                 uint32_t mana = getBaseMana();
-                uint32_t stat_bonus = getPosStat(STAT_INTELLECT) - getNegStat(STAT_INTELLECT);
+                uint32_t stat_bonus = pos - neg;
                 if (static_cast<int32_t>(stat_bonus) < 0) stat_bonus = 0;
 
                 uint32_t bonus = stat_bonus * 15;

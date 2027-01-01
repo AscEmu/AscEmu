@@ -1793,7 +1793,8 @@ void Pet::UpdateAP()
 
     uint32_t str = getStat(STAT_STRENGTH);
     uint32_t AP = (str * 2 - 20);
-    if (m_unitOwner != nullptr)
+    // pets share in the attack power of their owner since 2.x
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
         AP += m_unitOwner->getCalculatedRangedAttackPower() * 22 / 100;
 
     if (static_cast<int32_t>(AP) < 0)

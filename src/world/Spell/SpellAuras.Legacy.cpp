@@ -1094,9 +1094,6 @@ void Aura::SpellAuraReflectSpells(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModStat(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -1690,9 +1687,6 @@ void Aura::SpellAuraTrackResources(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModParryPerc(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -1712,9 +1706,6 @@ void Aura::SpellAuraModParryPerc(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModDodgePerc(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -1758,9 +1749,6 @@ void Aura::SpellAuraModBlockPerc(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModCritPerc(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-        return;
-
     if (aurEff == nullptr || p_target == nullptr)
         return;
 
@@ -2411,9 +2399,6 @@ void Aura::SpellAuraModDamagePercDone(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModPercStat(AuraEffectModifier* aurEff,bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -3284,9 +3269,6 @@ void Aura::SpellAuraModManaRegInterrupt(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModTotalStatPerc(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -3835,9 +3817,6 @@ void Aura::SpellAuraModSpellDamageByAP(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraIncreaseHealingByAttribute(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-        return;
-
     if (aurEff == nullptr)
         return;
 
@@ -3914,9 +3893,6 @@ void Aura::SpellAuraModHealingByAP(AuraEffectModifier* aurEff, bool apply)
 
 void Aura::SpellAuraModHealingDone(AuraEffectModifier* aurEff, bool apply)
 {
-    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-        return;
-
     if (aurEff == nullptr || m_target == nullptr)
         return;
 
@@ -3931,7 +3907,7 @@ void Aura::SpellAuraModHealingDone(AuraEffectModifier* aurEff, bool apply)
 
     //\todo: Restrict this TBC 2.3 +Healing/SpellPower conversion (1.88x) to TBC players only; WotLK+ unified Spell Power and creatures can have CLASS_PALADIN
     const uint8_t targetClass = m_target->getClass();
-    if (targetClass == DRUID || targetClass == PALADIN || targetClass == SHAMAN || targetClass == PRIEST)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && (targetClass == DRUID || targetClass == PALADIN || targetClass == SHAMAN || targetClass == PRIEST))
         val = Util::float2int32(static_cast<float>(val) * 1.88f);
 
     const auto schoolMask = static_cast<uint32_t>(aurEff->getEffectMiscValue());

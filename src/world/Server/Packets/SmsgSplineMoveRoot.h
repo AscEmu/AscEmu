@@ -32,7 +32,7 @@ namespace AscEmu::Packets
         {
             if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
-                packet << int32_t(0);
+                packet << guid;
 
                 return true;
             }

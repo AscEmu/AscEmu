@@ -103,7 +103,8 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
     const bool isRequestedItem = WoW::isServerExpansionAtLeast(WoW::Expansion::_WoD)
         ? WoWGuid(tmpItem->getGuid()).getLowGuid() == srlPacket.itemGuid.getLowGuid()
         : tmpItem->getGuid() == srlPacket.itemGuid.getRawGuid();
-    if (!isRequestedItem)
+    // the 1.12 client only names the slot
+    if (!isRequestedItem && !WoW::isServerExpansion(WoW::Expansion::_Vanilla))
     {
         _player->getItemInterface()->buildInventoryChangeError(nullptr, nullptr, INV_ERR_ITEM_NOT_FOUND);
         return;
@@ -253,8 +254,8 @@ void WorldSession::handleUseItemOpcode(WorldPacket& recvPacket)
     uint32_t spellId = 0;
     uint8_t spellIndex = 0;
 
-    // 2.x names the spell by its index, the other clients by its id
-    if (WoW::isServerExpansion(WoW::Expansion::_TBC))
+    // 1.x and 2.x name the spell by its index, the other clients by its id
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
     {
         spellIndex = srlPacket.spellIndex;
         if (spellIndex < MAX_ITEM_PROTO_SPELLS)

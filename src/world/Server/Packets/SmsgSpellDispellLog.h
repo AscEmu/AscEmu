@@ -65,6 +65,14 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isClassic())
+            {
+                packet << WoWGuid(targetGuid) << WoWGuid(casterGuid) << displellCount;
+                for (const auto dispelledSpellId : dispellSpells)
+                    packet << dispelledSpellId;
+                return true;
+            }
+
             packet << casterGuid << targetGuid << spellId << unk1 << displellCount;
 
             for (const auto stealedSpellId: dispellSpells)

@@ -56,7 +56,10 @@ namespace AscEmu::Packets
                 return true;
             }
 
-            packet << casterGuid << stringSize << spellId << casterName;
+            packet << casterGuid << stringSize;
+            if (!m_protocol.isClassic())
+                packet << spellId;
+            packet << casterName;
             if (m_protocol.expansion == WoW::Expansion::_Cata)
             {
                 packet << uint8_t(0);

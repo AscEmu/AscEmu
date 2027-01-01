@@ -51,7 +51,10 @@ namespace AscEmu::Packets
             {
                 packet << static_cast<uint32_t>(newHighestBid);
                 packet << static_cast<uint32_t>(unknown1);
-                packet << static_cast<uint32_t>(unknown2);
+                if (m_protocol.isClassic())
+                    packet << uint64_t(0);      // the bidder, 0: the auction has ended
+                else
+                    packet << static_cast<uint32_t>(unknown2);
             }
             else
             {

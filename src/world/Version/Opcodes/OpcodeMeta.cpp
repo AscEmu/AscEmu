@@ -120,6 +120,7 @@ namespace Version::Tables
         { "CMSG_ADD_FRIEND", OpcodeDevelopmentState::Unchecked },
         { "CMSG_DEL_FRIEND", OpcodeDevelopmentState::Unchecked },
         { "CMSG_SET_CONTACT_NOTES", OpcodeDevelopmentState::Unchecked },
+        { "SMSG_IGNORE_LIST", OpcodeDevelopmentState::Unchecked },
         { "CMSG_ADD_IGNORE", OpcodeDevelopmentState::Unchecked },
         { "CMSG_DEL_IGNORE", OpcodeDevelopmentState::Unchecked },
         { "CMSG_GROUP_INVITE", OpcodeDevelopmentState::Unchecked },

@@ -30,7 +30,8 @@ namespace AscEmu::Packets
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
-            if (m_protocol.expansion <= WoW::Expansion::_WotLK)
+            // 1.x: the map in place of the type
+            if (!m_protocol.isClassic() && m_protocol.expansion <= WoW::Expansion::_WotLK)
                 packet >> bgType >> fromType;
             else
                 packet >> bgType;

@@ -71,6 +71,34 @@ void BattlegroundManager::registerMapForBgType(uint32_t type, uint32_t map)
     m_bgMaps[type] = map;
 }
 
+uint32_t BattlegroundManager::getBattlegroundTypeForMap(uint32_t mapId) const noexcept
+{
+    for (const auto& [type, map] : m_bgMaps)
+        if (map == mapId)
+            return type;
+
+    return 0;
+}
+
+uint32_t BattlegroundManager::getMapForBattlegroundType(uint32_t bgType) const noexcept
+{
+    const auto itr = m_bgMaps.find(bgType);
+    return itr != m_bgMaps.cend() ? itr->second : 0;
+}
+
+// the 1.x client counts the level brackets from the lowest level of the battleground
+static uint8_t getClassicLevelBracket(Player const* player, uint32_t battlegroundType)
+{
+    uint32_t lowestLevel = 10;
+    if (battlegroundType == BattlegroundDef::TYPE_ALTERAC_VALLEY)
+        lowestLevel = 51;
+    else if (battlegroundType == BattlegroundDef::TYPE_ARATHI_BASIN)
+        lowestLevel = 20;
+
+    const uint32_t level = player->getLevel();
+    return level > lowestLevel ? static_cast<uint8_t>((level - lowestLevel) / 10) : uint8_t(0);
+}
+
 void BattlegroundManager::handleBattlegroundListPacket(WoWGuid& wowGuid, WorldSession* session, uint32_t battlegroundType, uint8_t from)
 {
     // from Cata on the client requests the list right after login, its standard addons need 5 seconds
@@ -86,6 +114,8 @@ void BattlegroundManager::handleBattlegroundListPacket(WoWGuid& wowGuid, WorldSe
     managedPacket.guid = wowGuid;
     managedPacket.from = from;
     managedPacket.battlegroundType = battlegroundType;
+    managedPacket.mapId = getMapForBattlegroundType(battlegroundType);
+    managedPacket.levelBracket = getClassicLevelBracket(session->GetPlayer(), battlegroundType);
     managedPacket.minLevel = 10;
     managedPacket.maxLevel = static_cast<uint8_t>(worldConfig.player.playerLevelCap);
 
@@ -1314,6 +1344,11 @@ void BattlegroundManager::sendBattlefieldStatus(Player* player, BattlegroundDef:
     SmsgBattlefieldStatus managedPacket(player->GetNewGUID(), status, type, instanceId, time, mapId, ratedMatch, Battleground::isTypeArena(type));
     managedPacket.joinTime = player->getBgQueueJoinTime();
     managedPacket.horde = player->isTeamHorde();
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+    {
+        managedPacket.mapId = getMapForBattlegroundType(type);
+        managedPacket.levelBracket = getClassicLevelBracket(player, type);
+    }
     player->getSession()->sendManagedPacket(managedPacket);
 
     if (status == BattlegroundDef::STATUS_NOFLAGS)

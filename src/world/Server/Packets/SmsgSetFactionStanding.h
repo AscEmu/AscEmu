@@ -39,7 +39,9 @@ namespace AscEmu::Packets
 
         bool internalSerialise(WorldPacket& packet) override
         {
-            packet << unknown << isIncreased << count << listId << standing;
+            if (!m_protocol.isClassic())
+                packet << unknown << isIncreased;
+            packet << count << listId << standing;
 
             return true;
         }

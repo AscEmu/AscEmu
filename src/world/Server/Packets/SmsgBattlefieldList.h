@@ -24,6 +24,9 @@ namespace AscEmu::Packets
         // WotLK only - which UI requested the list (Battlemaster vs BG UI)
         uint8_t from = 0;
         uint32_t battlegroundType = 0;
+        // 1.x: the map and the level bracket of the battleground
+        uint32_t mapId = 0;
+        uint8_t levelBracket = 0;
         // filtered, joinable, non-ended battleground instance ids for battlegroundType
         std::vector<uint32_t> bgInstanceIds;
 
@@ -109,7 +112,14 @@ namespace AscEmu::Packets
                 for (uint32_t bgId : bgInstanceIds)
                     packet << bgId;
             }
-            else if (m_protocol.isClassic() || m_protocol.isTbc())
+            else if (m_protocol.isClassic())
+            {
+                packet << uint64_t(playerGuid) << mapId << levelBracket;
+                packet << uint32_t(bgInstanceIds.size());
+                for (uint32_t bgId : bgInstanceIds)
+                    packet << bgId;
+            }
+            else if (m_protocol.isTbc())
             {
                 packet << uint64_t(playerGuid);
                 packet << battlegroundType;

@@ -41,7 +41,10 @@ namespace AscEmu::Packets
 
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
-                packet >> code >> name;
+                // 1.x sends the name only
+                if (!m_protocol.isClassic())
+                    packet >> code;
+                packet >> name;
             }
             else // Mop
             {

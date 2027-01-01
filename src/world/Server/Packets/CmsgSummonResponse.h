@@ -27,13 +27,25 @@ namespace AscEmu::Packets
         {
         }
 
+        bool deserialise(WorldPacket& packet) override
+        {
+            if (packet.remaining() < (m_protocol.isClassic() ? 8u : m_minimum_size))
+                return false;
+
+            return internalDeserialise(packet);
+        }
+
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
             if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
                 uint64_t unpackedGuid;
-                packet >> unpackedGuid >> isClickOn;
+                packet >> unpackedGuid;
+                if (m_protocol.isClassic())
+                    isClickOn = 1;      // 1.x answers only when the summon is accepted
+                else
+                    packet >> isClickOn;
                 summonGuid.init(unpackedGuid);
                 return true;
             }

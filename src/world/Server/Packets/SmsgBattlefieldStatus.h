@@ -28,6 +28,8 @@ namespace AscEmu::Packets
         // 6.x+: the join time of the queue ticket and the side of the player
         uint32_t joinTime = 0;
         bool horde = false;
+        // 1.x: the level bracket of the battleground
+        uint8_t levelBracket = 0;
 
         SmsgBattlefieldStatus() : SmsgBattlefieldStatus(WoWGuid(),0, 0, 0, 0, 0, 0, false)
         {
@@ -118,6 +120,36 @@ namespace AscEmu::Packets
                         return true;
                     }
                 }
+            }
+
+            if (m_protocol.isClassic())
+            {
+                packet << uint32_t(0);                  // queue slot
+                if (!status)
+                {
+                    packet << uint32_t(0);
+                    return true;
+                }
+
+                packet << mapId << levelBracket << instanceId << status;
+                switch (status)
+                {
+                    case BattlegroundDef::STATUS_INQUEUE:
+                        packet << uint32_t(60000);      // average wait, ms
+                        packet << uint32_t(0);          // time in the queue, ms
+                        break;
+                    case BattlegroundDef::STATUS_READY:
+                        packet << time;                 // time left to enter, ms
+                        break;
+                    case BattlegroundDef::STATUS_TIME:
+                        packet << uint32_t(0);          // time until the battleground closes, ms
+                        packet << uint32_t(time * 1000);
+                        break;
+                    default:
+                        break;
+                }
+
+                return true;
             }
 
             if (m_protocol.expansion <= WoW::Expansion::_WotLK)

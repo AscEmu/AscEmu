@@ -93,6 +93,7 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Packets/SmsgPetSpells.h"
 #include "Server/World.h"
 #include "Server/Packets/SmsgContactList.h"
+#include "Server/Packets/SmsgIgnoreList.h"
 #include "Server/Packets/SmsgFriendStatus.h"
 #include "Spell/Definitions/AuraInterruptFlags.hpp"
 #include "Spell/Definitions/PowerType.hpp"
@@ -1560,6 +1561,45 @@ void Player::modCoinage(int64_t coinage)
 }
 
 // own player fields in classic, the unit fields since TBC
+uint32_t Player::getPosStat(uint8_t stat) const
+{
+    if (hasField(PlayerField::PosStat))
+        return getField<uint32_t>(PlayerField::PosStat, stat);
+
+    return Unit::getPosStat(stat);
+}
+
+void Player::setPosStat(uint8_t stat, uint32_t value)
+{
+    if (hasField(PlayerField::PosStat))
+    {
+        setField<uint32_t>(PlayerField::PosStat, value, stat);
+        return;
+    }
+
+    Unit::setPosStat(stat, value);
+}
+
+// the classic client adds the value to the stat it shows, so it is stored below zero there
+uint32_t Player::getNegStat(uint8_t stat) const
+{
+    if (hasField(PlayerField::NegStat))
+        return static_cast<uint32_t>(-getField<int32_t>(PlayerField::NegStat, stat));
+
+    return Unit::getNegStat(stat);
+}
+
+void Player::setNegStat(uint8_t stat, uint32_t value)
+{
+    if (hasField(PlayerField::NegStat))
+    {
+        setField<int32_t>(PlayerField::NegStat, -static_cast<int32_t>(value), stat);
+        return;
+    }
+
+    Unit::setNegStat(stat, value);
+}
+
 uint32_t Player::getResistanceBuffModPositive(uint8_t type) const
 {
     if (hasField(PlayerField::ResistanceBuffModPositive))
@@ -8653,6 +8693,14 @@ void Player::updateHonor()
     this->setHonorCurrency(this->m_honorPoints);
     this->setLifetimeHonorableKills(this->m_killsLifetime);
 
+    // 1.12 has its own values for kills and honor, dishonorable kills are the high half
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+    {
+        setField<uint32_t>(PlayerField::FieldSessionKills, m_killsToday & 0xFFFF);
+        setField<uint32_t>(PlayerField::FieldYesterdayKills, m_killsYesterday & 0xFFFF);
+        setField<uint32_t>(PlayerField::FieldYersterdayContribution, m_honorYesterday);
+    }
+
     this->updateKnownCurrencies(43308, true);
 }
 
@@ -9743,6 +9791,24 @@ void Player::sendFriendStatus(bool comesOnline)
 
 void Player::sendFriendLists(uint32_t flags)
 {
+    if ((flags & 0x02) && m_session->getClientProtocol().isClassic())
+    {
+        SmsgIgnoreList ignoreListPacket;
+        {
+            std::lock_guard<std::mutex> guard(m_mutexIgnoreList);
+            for (const auto ignoredGuid : m_socialIgnoring)
+            {
+                if (ignoreListPacket.guids.size() >= 50)
+                    break;
+
+                ignoreListPacket.guids.push_back(ignoredGuid);
+            }
+        }
+
+        m_session->sendManagedPacket(ignoreListPacket);
+        flags &= ~0x02u;
+    }
+
     std::vector<SmsgContactListMember> contactMemberList;
 
     if (flags & 0x01)    // friend

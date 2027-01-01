@@ -42,7 +42,7 @@ namespace AscEmu::Packets
         size_t expectedSize() const override
         {
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
-                return m_minimum_size;
+                return m_protocol.isClassic() ? 12 : m_minimum_size; // 1.x: mailbox and mail only
             else if (m_protocol.isMop())
                 return 9; // uint32 messageId + uint32 lowGuid + packed guid mask byte
             return 0;

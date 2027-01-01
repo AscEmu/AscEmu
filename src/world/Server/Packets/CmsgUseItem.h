@@ -55,6 +55,15 @@ namespace AscEmu::Packets
         {
         }
 
+        bool deserialise(WorldPacket& packet) override
+        {
+            // 1.12: the two slots, the number of the spell and the flags of the target
+            if (packet.remaining() < (m_protocol.isClassic() ? 5u : m_minimum_size))
+                return false;
+
+            return internalDeserialise(packet);
+        }
+
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {

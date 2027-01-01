@@ -44,7 +44,15 @@ namespace AscEmu::Packets
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << guildName;
-                packet.appendPackedTime(createDate);
+                if (m_protocol.isClassic())
+                {
+                    const auto date = byteBufferDetail::toLocalTime(createDate);
+                    packet << uint32_t(date.tm_mday) << uint32_t(date.tm_mon + 1) << uint32_t(date.tm_year + 1900);
+                }
+                else
+                {
+                    packet.appendPackedTime(createDate);
+                }
                 packet << membersCount << accountsCount;
                 return true;
             }

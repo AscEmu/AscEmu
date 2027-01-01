@@ -40,6 +40,12 @@ namespace AscEmu::Packets
         {
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
+                if (m_protocol.isClassic())
+                {
+                    packet << type << mapId << time;
+                    return true;
+                }
+
                 packet << type << mapId << difficulty << time;
                 if (type == 4) // Welcome
                     packet << isLocked << isExtended;

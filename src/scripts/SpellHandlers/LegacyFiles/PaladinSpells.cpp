@@ -207,8 +207,27 @@ bool GuardedByTheLight(uint8_t /*effectIndex*/, Spell* s)
     return true;
 }
 
+// In 1.12 Holy Light and Flash of Light are script effects, their value is the amount healed
+bool ClassicHolyLight(uint8_t effectIndex, Spell* s)
+{
+    if (s->getUnitTarget() == nullptr)
+        return true;
+
+    s->SpellEffectHeal(effectIndex);
+    return true;
+}
+
 void SetupLegacyPaladinSpells(ScriptMgr* mgr)
 {
+    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+    {
+        uint32_t holyLightIds[] = { 635, 639, 647, 1026, 1042, 3472, 10328, 10329, 25292, 0 };
+        mgr->register_script_effect(holyLightIds, &ClassicHolyLight);
+
+        uint32_t flashOfLightIds[] = { 19750, 19939, 19940, 19941, 19942, 19943, 0 };
+        mgr->register_script_effect(flashOfLightIds, &ClassicHolyLight);
+    }
+
     uint32_t HolyShockIds[] = { 20473, 20929, 20930, 27174, 33072, 48824, 48825, 0 };
     mgr->register_dummy_spell(HolyShockIds, &HolyShock);
 
