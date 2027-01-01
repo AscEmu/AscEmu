@@ -50,6 +50,7 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr) // Comment any 
     SetupScholomance(mgr);
     SetupShadowfangKeep(mgr);
     SetupStratholme(mgr);
+    SetupTheStockade(mgr);
     SetupTheTempleOfAtalHakkar(mgr);
     SetupUldaman(mgr);
     SetupWailingCaverns(mgr);
@@ -73,7 +74,6 @@ extern "C" SCRIPT_DECL void _exp_script_register(ScriptMgr* mgr) // Comment any 
         SetupTheShatteredHalls(mgr);
         SetupTheSlavePens(mgr);
         SetupTheSteamvault(mgr);
-        SetupTheStockade(mgr); //\ todo: Check if this is TBC or Classic
         SetupTheUnderbog(mgr);
     }
 
