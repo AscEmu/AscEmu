@@ -1095,6 +1095,15 @@ bool loadDBCs()
                 entry.expansion = raw.expansion;
                 entry.grouptype = raw.groupType;
             }
+            else if constexpr (requires { raw.expansion; })
+            {
+                // TBC does not name the map either, its type 5 is a heroic dungeon
+                constexpr uint32_t heroicType = 5;
+                entry.map = -1;
+                entry.difficulty = raw.type == heroicType ? 1 : 0;
+                entry.type = raw.type;
+                entry.expansion = raw.expansion;
+            }
             else
             {
                 // Vanilla only knows the level range and the type, its type 5 is a battleground and not a heroic dungeon

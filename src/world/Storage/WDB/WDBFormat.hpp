@@ -691,7 +691,7 @@ inline const std::unordered_map<std::string_view, MultiversionFormatTable> dbcFi
             "LFGDungeons.dbc",
             {
                 "nssssssssxiiix"/*Classic*/,
-                "nssssssssssssssssxiiiiiiiiixxixixxxxxxxxxxxxxxxxx"/*BC*/,
+                "nssssssssssssssssxiiixxi"/*BC*/,
                 "nssssssssssssssssxiiiiiiiiixxixixxxxxxxxxxxxxxxxx"/*WotLK*/,
                 "nsiiiiiiixiixixxxixxx"/*Cata*/,
                 "nsiiiiiiiiixxixixxxxxxxxxxxxx" /*Mop*/

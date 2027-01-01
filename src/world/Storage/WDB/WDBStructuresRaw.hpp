@@ -1741,7 +1741,17 @@ namespace WDB::Structures::Raw
         uint32_t type;
     };
 
-    struct LfgDungeonEntryTbcWotlk
+    struct LfgDungeonEntryTbc
+    {
+        uint32_t id;
+        char* name[namePatternTbcWotlk];
+        uint32_t minLevel;
+        uint32_t maxLevel;
+        uint32_t type;
+        uint32_t expansion;
+    };
+
+    struct LfgDungeonEntryWotlk
     {
         uint32_t id;
         char* name[namePatternTbcWotlk];
