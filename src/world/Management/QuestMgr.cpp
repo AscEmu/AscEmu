@@ -393,10 +393,18 @@ void QuestMgr::BuildQuestComplete(Player* plr, QuestProperties const* qst)
     uint32_t xp;
     uint32_t rewardtalents = qst->rewardtalents;
     uint32_t playerlevel = plr->getLevel();
+    uint32_t moneyForXp = 0;
 
     if (playerlevel >= plr->getMaxLevel())
     {
         xp = 0;
+
+        // a character who gains no more experience is paid for it
+        if (qst->is_repeatable == 0)
+        {
+            moneyForXp = qst->rew_money_at_max_level;
+            plr->modCoinage(moneyForXp);
+        }
     }
     else
     {
@@ -428,7 +436,7 @@ void QuestMgr::BuildQuestComplete(Player* plr, QuestProperties const* qst)
         }
     }
 
-    SmsgQuestgiverQuestComplete managedPacket(qst->id, xp, GenerateRewardMoney(plr, qst), qst->bonushonor * 10, rewardtalents, qst->bonusarenapoints);
+    SmsgQuestgiverQuestComplete managedPacket(qst->id, xp, GenerateRewardMoney(plr, qst) + moneyForXp, qst->bonushonor * 10, rewardtalents, qst->bonusarenapoints);
     plr->getSession()->sendManagedPacket(managedPacket);
 }
 
