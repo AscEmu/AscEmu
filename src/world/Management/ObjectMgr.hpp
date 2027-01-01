@@ -86,6 +86,9 @@ struct TrainerSpell
     uint32_t cost;
     uint32_t isStatic;
 
+    // the spell the player knows afterwards
+    SpellInfo const* getTaughtSpell() const { return castRealSpell != nullptr ? castRealSpell : learnSpell; }
+
     // the trainer list names three required spells up to 3.x and two later
     static uint8_t getMaxRequiredSpellCount()
     {
