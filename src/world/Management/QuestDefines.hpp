@@ -42,6 +42,10 @@ inline uint32_t toClientQuestStatus(uint32_t status, WoW::ClientProtocol const& 
         if (status == QuestStatus::RepeatableFinishedLowLevel || status == QuestStatus::RepeatableLowLevel)
             status += QuestStatus::RepeatableFinished - QuestStatus::RepeatableFinishedLowLevel;
 
+        // 1.x has no mark of its own for repeatable quests, its list ends at 7 and it crashes above
+        if (protocol.isClassic() && status > QuestStatus::RepeatableFinished)
+            return status == QuestStatus::Repeatable ? 5 : status - 3;
+
         return status > QuestStatus::AvailableChat ? status - 2 : status;
     }
 
