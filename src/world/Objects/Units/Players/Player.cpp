@@ -3741,10 +3741,10 @@ void Player::initVisibleUpdateBits()
 
         for (uint16_t i = 0; i < EQUIPMENT_SLOT_END; ++i)
         {
-            uint32_t offset = i * (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) ? 2 : 16);
-            // visible_items includes creator guid, so add + 2 since we are not sending that as update field
-            Player::m_visibleUpdateMask.SetBit(Version::layouts().player.index(PlayerField::VisibleItems) + 2 + offset);
-            Player::m_visibleUpdateMask.SetBit(Version::layouts().player.index(PlayerField::VisibleItems) + 2 + 1 + offset);
+            // the entry and the first enchantment, the clients before 3.x have the creator in front of them
+            const uint32_t entryIndex = Version::layouts().player.index(PlayerField::VisibleItemsEntry, i);
+            Player::m_visibleUpdateMask.SetBit(entryIndex);
+            Player::m_visibleUpdateMask.SetBit(entryIndex + 1);
         }
 
         // values per quest slot
@@ -3759,6 +3759,10 @@ void Player::initVisibleUpdateBits()
 
         if (!WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             Player::m_visibleUpdateMask.SetBit(Version::layouts().player.index(PlayerField::ChosenTitle));
+
+        // from the inventory on the values are for the player only, older clients do not even read them from another player
+        for (uint32_t i = Version::layouts().player.index(PlayerField::InventorySlot); i < Version::layouts().player.valueCount(); ++i)
+            Player::m_visibleUpdateMask.UnsetBit(i);
     }
 }
 
