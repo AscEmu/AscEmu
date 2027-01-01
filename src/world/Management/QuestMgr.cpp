@@ -164,7 +164,7 @@ uint32_t QuestMgr::PlayerMeetsReqs(Player* plr, QuestProperties const* qst, bool
     }
 
     // Check reputation
-    if (qst->required_rep_faction && qst->required_rep_value)
+    if (qst->required_rep_faction && qst->required_rep_value && !qst->isReputationGoal())
         if (plr->getFactionStanding(qst->required_rep_faction) < (int32_t)qst->required_rep_value)
             return QuestStatus::NotAvailable;
 

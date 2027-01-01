@@ -90,6 +90,11 @@ enum QuestFlag
     QUEST_FLAGS_AUTO_ACCEPT       = 0x00080000      /// quests in starting areas
 };
 
+enum QuestSpecialFlag : uint32_t
+{
+    QUEST_SPECIAL_FLAG_REPUTATION_GOAL = 0x00000100     /// the required reputation is the goal of the quest, not a condition to get it
+};
+
 enum FAILED_REASON
 {
     FAILED_REASON_FAILED            = 0,

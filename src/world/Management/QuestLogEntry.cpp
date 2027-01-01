@@ -275,6 +275,9 @@ bool QuestLogEntry::canBeFinished() const
         }
     }
 
+    if (m_questProperties->isReputationGoal() && m_player->getFactionStanding(m_questProperties->required_rep_faction) < static_cast<int32_t>(m_questProperties->required_rep_value))
+        return false;
+
     if (m_questProperties->reward_money < 0 && m_player->getCoinage() < uint32_t(-m_questProperties->reward_money))
         return false;
 
