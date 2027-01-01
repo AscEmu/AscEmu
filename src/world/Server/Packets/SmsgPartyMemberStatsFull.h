@@ -6,6 +6,7 @@ This file is released under the MIT license. See README-MIT for more information
 #pragma once
 
 #include "ManagedPacket.h"
+#include "PartyMemberStatsClassic.hpp"
 #include "Objects/Units/Creatures/Pet.h"
 #include "Objects/Units/Players/Player.hpp"
 #include "Spell/SpellAura.hpp"
@@ -38,6 +39,23 @@ namespace AscEmu::Packets
         {
             if (m_protocol.expansion >= WoW::Expansion::_Mop)
                 return false;
+
+            if (m_protocol.isClassic())
+            {
+                packet << WoWGuid(guid);
+                if (player == nullptr)
+                {
+                    packet << uint32_t(PartyMemberStatsClassic::Status) << uint8_t(MEMBER_STATUS_OFFLINE);
+                    return true;
+                }
+
+                uint32_t mask = PartyMemberStatsClassic::AllOfMember;
+                if (player->getPet() != nullptr)
+                    mask |= PartyMemberStatsClassic::AllOfPet;
+
+                PartyMemberStatsClassic::write(packet, player, mask);
+                return true;
+            }
 
             packet << uint8_t(0);
 

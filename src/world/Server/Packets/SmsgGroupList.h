@@ -80,6 +80,42 @@ namespace AscEmu::Packets
             {
                 return internalSerialiseMop(packet);
             }
+            else if (m_protocol.isClassic())
+            {
+                if (sendEmptyList)
+                {
+                    packet << uint8_t(0) << uint8_t(0) << uint32_t(0) << uint64_t(0);
+                    return true;
+                }
+
+                // party or raid, the sub group and the assistant share one byte
+                const auto toClassicFlags = [](uint8_t subGroup, uint8_t flags) -> uint8_t
+                {
+                    return subGroup | ((flags & 0x1) ? 0x80 : 0);
+                };
+
+                packet << uint8_t(groupType & 0x2 ? 1 : 0);
+                packet << toClassicFlags(requesterSubGroup, requesterFlags);
+                packet << uint32_t(members.size());
+
+                for (const auto& member : members)
+                {
+                    packet << member.name;
+                    packet << member.guid;
+                    packet << uint8_t(member.isOnline ? 1 : 0);
+                    packet << toClassicFlags(member.subGroup, member.flags);
+                }
+
+                packet << uint64_t(hasLeader ? leaderGuid : 0);
+                if (!members.empty())
+                {
+                    packet << lootMethod;
+                    packet << uint64_t(hasLooter ? looterGuid : 0);
+                    packet << lootThreshold;
+                }
+
+                return true;
+            }
             else if (m_protocol.expansion < WoW::Expansion::_Mop)
             {
                 if (sendEmptyList)
