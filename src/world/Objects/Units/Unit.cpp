@@ -8508,7 +8508,7 @@ void Unit::buildMovementPacket(ByteBuffer* data)
             }
             if (Unit* u = getVehicleBase())
                 obj_movement_info.transport_guid = u->getGuid();
-            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
                 *data << uint64_t(obj_movement_info.transport_guid.getRawGuid());
             else
                 *data << obj_movement_info.transport_guid;
@@ -8529,7 +8529,7 @@ void Unit::buildMovementPacket(ByteBuffer* data)
         // 0x02200000
         if (WoW::isServerExpansion(WoW::Expansion::_Vanilla)
             ? (getUnitMovementFlags() & MOVEFLAG_SWIMMING) != 0
-            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
+            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING)))
             *data << getMovementInfo()->pitch_rate;
 
         *data << getMovementInfo()->fall_time;
@@ -8570,7 +8570,7 @@ void Unit::buildMovementPacket(ByteBuffer* data, float x, float y, float z, floa
     {
         if (hasUnitMovementFlag(MOVEFLAG_TRANSPORT))
         {
-            if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
+            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
                 *data << uint64_t(obj_movement_info.transport_guid.getRawGuid());
             else
                 *data << obj_movement_info.transport_guid;
@@ -8591,7 +8591,7 @@ void Unit::buildMovementPacket(ByteBuffer* data, float x, float y, float z, floa
         // 0x02200000
         if (WoW::isServerExpansion(WoW::Expansion::_Vanilla)
             ? (getUnitMovementFlags() & MOVEFLAG_SWIMMING) != 0
-            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING))
+            : (getUnitMovementFlags() & (MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && (getExtraUnitMovementFlags() & MOVEFLAG2_ALLOW_PITCHING)))
             *data << getMovementInfo()->pitch_rate;
 
         *data << getMovementInfo()->fall_time;
