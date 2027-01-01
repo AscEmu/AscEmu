@@ -641,6 +641,48 @@ void World::removeQueuedSocket(WorldSocket* socket)
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////
+// Logins that wait until the old session of their account is saved and gone
+void World::addWaitingLogin(WorldSocket* socket, uint32_t accountId, std::string const& accountName, std::string const& gmFlags,
+    uint8_t accountFlags, std::string const& language, uint32_t muted)
+{
+    // the old session is gone after one or two updates, longer only while its character changes the map
+    constexpr time_t maxWaitSeconds = 15;
+
+    std::lock_guard lock(mWaitingLoginsMutex);
+
+    mWaitingLogins.push_back({ socket, accountId, accountName, gmFlags, accountFlags, language, muted, static_cast<time_t>(UNIXTIME) + maxWaitSeconds });
+}
+
+void World::removeWaitingLogin(WorldSocket* socket)
+{
+    std::lock_guard lock(mWaitingLoginsMutex);
+
+    mWaitingLogins.remove_if([socket](WaitingLogin const& login) { return login.socket == socket; });
+}
+
+void World::updateWaitingLogins()
+{
+    // onDisconnect takes the same lock, so no socket of the list goes away in here
+    std::lock_guard lock(mWaitingLoginsMutex);
+
+    std::list<WaitingLogin> readyLogins;
+    for (auto itr = mWaitingLogins.begin(); itr != mWaitingLogins.end();)
+    {
+        const auto current = itr++;
+        if (getSessionByAccountId(current->accountId) == nullptr || UNIXTIME >= current->refuseTime)
+            readyLogins.splice(readyLogins.end(), mWaitingLogins, current);
+    }
+
+    for (auto const& login : readyLogins)
+    {
+        if (getSessionByAccountId(login.accountId) == nullptr)
+            login.socket->completeAuthentication(login.accountId, login.accountName, login.gmFlags, login.accountFlags, login.language, login.muted);
+        else
+            login.socket->refuseWaitingLogin();
+    }
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////
 // Send Messages
 void World::sendMessageToOnlineGms(const std::string& message, WorldSession* sendToSelf /*nullptr*/)
 {
@@ -1148,6 +1190,7 @@ void World::Update(unsigned long timePassed)
     sLfgMgr.Update(static_cast<uint32_t>(timePassed));
     mEventableObjectHolder->Update(static_cast<uint32_t>(timePassed));
     sAuctionMgr.update();
+    updateWaitingLogins();
     updateQueuedSessions(static_cast<uint32_t>(timePassed));
     sMapMgr.update();
     sInstanceMgr.update();

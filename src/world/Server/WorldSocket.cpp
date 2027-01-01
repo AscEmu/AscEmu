@@ -422,6 +422,12 @@ void WorldSocket::onDisconnect()
         m_requestId = 0;
     }
 
+    if (m_waitsForOldSession)
+    {
+        sWorld.removeWaitingLogin(this);
+        m_waitsForOldSession = false;
+    }
+
     if (m_queued)
     {
         sWorld.removeQueuedSocket(this);
@@ -1021,31 +1027,21 @@ void WorldSocket::informationRetreiveCallback(WorldPacket& recvData, uint32_t re
 
 void WorldSocket::completeAuthentication(uint32_t AccountID, const std::string& AccountName, std::string GMFlags, uint8_t AccountFlags, const std::string& lang, uint32_t muted)
 {
-    // disconnect current player and login this one(blizzlike)
-    WorldSession* oldSession = sWorld.getSessionByAccountId(AccountID);
-    if (oldSession)
+    // the new login takes over: the old session saves its character first, then this one goes on
+    if (WorldSession* oldSession = sWorld.getSessionByAccountId(AccountID))
     {
-        if (oldSession->GetSocket() == nullptr)
-        {
-            sLogger.info("WorldSocket::informationRetreiveCallback: reconnect session for account {} (ID: {})", AccountName, AccountID);
-            if (oldSession->GetPlayer() && !oldSession->IsLoggingOut())
-                oldSession->LogoutPlayer(true);
+        sLogger.info("WorldSocket::completeAuthentication: account {} (ID: {}) is still connected, the new login waits for the old session",
+            AccountName, AccountID);
 
-            sWorld.deleteSession(oldSession);
-        }
-        else
-        {
-            sLogger.info("WorldSocket::informationRetreiveCallback: account {} (ID: {}) already connected from {}; rejecting new connection",
-                AccountName, AccountID, oldSession->GetSocket() ? oldSession->GetSocket()->getRemoteIp().c_str() : "unknown");
-            
-            oldSession->Disconnect();
-            oldSession->SetLogoutTimer(1);
+        oldSession->Disconnect();
+        oldSession->SetLogoutTimer(1);
 
-            SmsgAuthResponse response(AuthUnknownAccount, ARST_ONLY_ERROR);
-            sendManagedPacket(response);
-            return;
-        }
+        m_waitsForOldSession = true;
+        sWorld.addWaitingLogin(this, AccountID, AccountName, GMFlags, AccountFlags, lang, muted);
+        return;
     }
+
+    m_waitsForOldSession = false;
 
     auto pSession = std::make_unique<WorldSession>(AccountID, AccountName, this);
 
@@ -1109,6 +1105,14 @@ void WorldSocket::completeAuthentication(uint32_t AccountID, const std::string& 
         sendManagedPacket(response);
         disconnect();
     }
+}
+
+void WorldSocket::refuseWaitingLogin()
+{
+    m_waitsForOldSession = false;
+
+    SmsgAuthResponse response(AuthUnknownAccount, ARST_ONLY_ERROR);
+    sendManagedPacket(response);
 }
 
 void WorldPacketLog::logPacket(uint32_t const len, uint16_t const opcode, const uint8_t* data, uint8_t const direction, uint32_t const accountId)
