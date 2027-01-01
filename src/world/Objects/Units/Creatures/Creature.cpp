@@ -1559,13 +1559,9 @@ void Creature::CalcStat(uint8_t type)
         break;
         case STAT_STAMINA:
         {
-            // 1.x creatures have no stat modifier fields
-            if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
-                break;
-
             //Health
             uint32_t hp = getBaseHealth();
-            uint32_t stat_bonus = getPosStat(STAT_STAMINA)- getNegStat(STAT_STAMINA);
+            uint32_t stat_bonus = pos - neg;
             if (static_cast<int32_t>(stat_bonus) < 0) stat_bonus = 0;
 
             uint32_t bonus = stat_bonus * 10 + m_healthfromspell;
@@ -1580,10 +1576,10 @@ void Creature::CalcStat(uint8_t type)
         break;
         case STAT_INTELLECT:
         {
-            if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC) && getPowerType() == POWER_TYPE_MANA)
+            if (getPowerType() == POWER_TYPE_MANA)
             {
                 uint32_t mana = getBaseMana();
-                uint32_t stat_bonus = getPosStat(STAT_INTELLECT) - getNegStat(STAT_INTELLECT);
+                uint32_t stat_bonus = pos - neg;
                 if (static_cast<int32_t>(stat_bonus) < 0) stat_bonus = 0;
 
                 uint32_t bonus = stat_bonus * 15;

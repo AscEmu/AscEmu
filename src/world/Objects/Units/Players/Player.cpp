@@ -1561,6 +1561,45 @@ void Player::modCoinage(int64_t coinage)
 }
 
 // own player fields in classic, the unit fields since TBC
+uint32_t Player::getPosStat(uint8_t stat) const
+{
+    if (hasField(PlayerField::PosStat))
+        return getField<uint32_t>(PlayerField::PosStat, stat);
+
+    return Unit::getPosStat(stat);
+}
+
+void Player::setPosStat(uint8_t stat, uint32_t value)
+{
+    if (hasField(PlayerField::PosStat))
+    {
+        setField<uint32_t>(PlayerField::PosStat, value, stat);
+        return;
+    }
+
+    Unit::setPosStat(stat, value);
+}
+
+// the classic client adds the value to the stat it shows, so it is stored below zero there
+uint32_t Player::getNegStat(uint8_t stat) const
+{
+    if (hasField(PlayerField::NegStat))
+        return static_cast<uint32_t>(-getField<int32_t>(PlayerField::NegStat, stat));
+
+    return Unit::getNegStat(stat);
+}
+
+void Player::setNegStat(uint8_t stat, uint32_t value)
+{
+    if (hasField(PlayerField::NegStat))
+    {
+        setField<int32_t>(PlayerField::NegStat, -static_cast<int32_t>(value), stat);
+        return;
+    }
+
+    Unit::setNegStat(stat, value);
+}
+
 uint32_t Player::getResistanceBuffModPositive(uint8_t type) const
 {
     if (hasField(PlayerField::ResistanceBuffModPositive))

@@ -387,6 +387,11 @@ public:
     void modCoinage(int64_t coinage);
 
     // own player fields in classic, the unit fields since TBC
+    uint32_t getPosStat(uint8_t stat) const;
+    void setPosStat(uint8_t stat, uint32_t value);
+    uint32_t getNegStat(uint8_t stat) const;
+    void setNegStat(uint8_t stat, uint32_t value);
+
     uint32_t getResistanceBuffModPositive(uint8_t type) const;
     void setResistanceBuffModPositive(uint8_t type, uint32_t value);
 
