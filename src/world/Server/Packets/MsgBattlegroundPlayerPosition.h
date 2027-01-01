@@ -102,6 +102,16 @@ namespace AscEmu::Packets
 
                 return true;
             }
+            else if (m_protocol.isClassic())
+            {
+                // no list of team members, then one flag carrier
+                const Player* carrier = alliancePlayer != nullptr ? alliancePlayer : hordePlayer;
+                packet << uint32_t(0) << uint8_t(carrier != nullptr ? 1 : 0);
+                if (carrier != nullptr)
+                    packet << carrier->getGuid() << carrier->GetPositionX() << carrier->GetPositionY();
+
+                return true;
+            }
             else if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 packet << unknown1 << flagHolderCount;

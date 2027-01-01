@@ -334,6 +334,7 @@ public:
         void handleAreaSpiritHealerQueueOpcode(WorldPacket& recvPacket);
         void handleBattlegroundPlayerPositionsOpcode(WorldPacket& /*recvPacket*/);
         void handleArenaJoinOpcode(WorldPacket& recvPacket);
+        void handleBattlefieldJoinOpcode(WorldPacket& recvPacket);
         void handleBattleMasterJoinOpcode(WorldPacket& recvPacket);
         void handleInspectHonorStatsOpcode(WorldPacket& recvPacket);
         void handlePVPLogDataOpcode(WorldPacket& /*recvPacket*/);

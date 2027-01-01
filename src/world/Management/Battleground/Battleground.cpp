@@ -162,6 +162,7 @@ PvpLogDataInput Battleground::buildPvPLogDataInput()
             PvpPlayerScoreEntry entry;
             entry.guid = itr->getGuid();
             entry.bgTeam = itr->getBgTeam();
+            entry.pvpRank = itr->getPvpRank();
 
             const BGScore& bs = itr->m_bgScore;
             entry.killingBlows = bs.KillingBlows;

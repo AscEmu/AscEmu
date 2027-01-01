@@ -79,6 +79,10 @@ public:
 
     uint32_t getMaximumPlayers(uint32_t dbcIndex);
 
+    // the 1.x client names a battleground by its map, 0 when there is no such map or type
+    [[nodiscard]] uint32_t getBattlegroundTypeForMap(uint32_t mapId) const noexcept;
+    [[nodiscard]] uint32_t getMapForBattlegroundType(uint32_t bgType) const noexcept;
+
     [[nodiscard]] bool isValidBattlegroundType(uint32_t bgType) const noexcept
     {
         return bgType != 0 && (m_bgMaps.contains(bgType) || bgType == BattlegroundDef::TYPE_RANDOM);

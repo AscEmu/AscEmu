@@ -303,7 +303,10 @@ namespace AscEmu::Packets
                 }
                 else
                 {
-                    packet << uint8_t(0);
+                    // 1.x knows no arenas and has no byte for them
+                    if (!m_protocol.isClassic())
+                        packet << uint8_t(0);
+
                     if (input.hasEnded)
                     {
                         packet << uint8_t(1);
@@ -320,12 +323,19 @@ namespace AscEmu::Packets
                     {
                         packet << uint64_t(p.guid);
 
+                        if (m_protocol.isClassic())
+                            packet << p.pvpRank;
+
                         packet << p.killingBlows;
                         packet << p.honorableKills;
                         packet << p.deaths;
                         packet << p.bonusHonor;
-                        packet << p.damageDone;
-                        packet << p.healingDone;
+
+                        if (!m_protocol.isClassic())
+                        {
+                            packet << p.damageDone;
+                            packet << p.healingDone;
+                        }
 
                         packet << input.fieldCount;
                         for (uint32_t x = 0; x < input.fieldCount; ++x)

@@ -150,6 +150,9 @@ void WorldSession::handleBattlefieldListOpcode(WorldPacket& recvPacket)
 
     sLogger.debugOpcode("Received CMSG_BATTLEFIELD_LIST: {} (bgType), {} (fromType).", srlPacket.bgType, srlPacket.fromType);
 
+    if (_socket->getClientProtocol().isClassic())
+        srlPacket.bgType = sBattlegroundManager.getBattlegroundTypeForMap(srlPacket.bgType);
+
     WoWGuid guid;
     guid.init(uint64_t(0));
     sBattlegroundManager.handleBattlegroundListPacket(guid, this, srlPacket.bgType, srlPacket.fromType);
@@ -186,7 +189,10 @@ void WorldSession::handleBattlegroundPlayerPositionsOpcode(WorldPacket& /*recvPa
     if (hordePlayer)
         ++flagHolders;
 
-    MsgBattlegroundPlayerPosition sendPacket(0, flagHolders, alliancePlayer, hordePlayer);
+    // 1.x shows the carrier of the own team only
+    const bool ownTeamOnly = _socket->getClientProtocol().isClassic();
+    const bool isHorde = _player->getBgTeam() == TEAM_HORDE;
+    MsgBattlegroundPlayerPosition sendPacket(0, flagHolders, ownTeamOnly && isHorde ? nullptr : alliancePlayer, ownTeamOnly && !isHorde ? nullptr : hordePlayer);
     sendManagedPacket(sendPacket);
 }
 
@@ -255,6 +261,15 @@ void WorldSession::handleBattlefieldStatusOpcode(WorldPacket& /*recvPacket*/)
         sBattlegroundManager.sendBattlefieldStatus(_player, BattlegroundDef::STATUS_NOFLAGS, 0, 0, 0, 0, 0);
 }
 
+void WorldSession::handleBattlefieldJoinOpcode(WorldPacket& recvPacket)
+{
+    // 1.x: the join button without a battlemaster, the request has no guid in front
+    WorldPacket joinPacket(CMSG_BATTLEMASTER_JOIN, sizeof(uint64_t) + recvPacket.size());
+    joinPacket << uint64_t(0);
+    joinPacket.append(recvPacket.contents(), recvPacket.size());
+    handleBattleMasterJoinOpcode(joinPacket);
+}
+
 void WorldSession::handleBattleMasterJoinOpcode(WorldPacket& recvPacket)
 {
     CmsgBattlemasterJoin srlPacket;
@@ -264,6 +279,9 @@ void WorldSession::handleBattleMasterJoinOpcode(WorldPacket& recvPacket)
     // 8.x+ clients send no group flag, a party joins as a party
     if (_socket->getClientProtocol().expansion >= WoW::Expansion::_BfA && _player->getGroup() != nullptr)
         srlPacket.asGroup = 1;
+
+    if (_socket->getClientProtocol().isClassic())
+        srlPacket.bgType = sBattlegroundManager.getBattlegroundTypeForMap(srlPacket.bgType);
 
     // 8.3+: the remade Warsong Gulch and Arathi Basin lists, the server runs the classic maps
     if (srlPacket.bgType == 1014)

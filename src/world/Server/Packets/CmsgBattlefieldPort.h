@@ -42,6 +42,14 @@ namespace AscEmu::Packets
     protected:
         bool internalDeserialise(WorldPacket& packet) override
         {
+            if (m_protocol.isClassic())
+            {
+                // the map of the battleground and the action
+                packet.readSkip<uint32_t>();
+                packet >> action;
+                return true;
+            }
+
             if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet >> unknown >> bgType >> mapInfo >> action;
