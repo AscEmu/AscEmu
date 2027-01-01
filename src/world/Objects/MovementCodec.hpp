@@ -98,8 +98,9 @@ private:
 
         if constexpr (Version == WoW::Expansion::_Vanilla)
         {
-            movementInfo.status_info.hasPitch = 
-                movementInfo.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING));
+            // the 1.x client only reads what its flags announce: no pitch in the air, no jump after the landing
+            movementInfo.status_info.hasPitch = movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING);
+            movementInfo.status_info.hasFallData = movementInfo.status_info.hasFallDirection;
         }
         else
         {
@@ -235,9 +236,7 @@ private:
 
                     if constexpr (Version == WoW::Expansion::_Vanilla)
                     {
-                        movementInfo.status_info.hasPitch =
-                            movementInfo.hasMovementFlag(
-                                MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING));
+                        movementInfo.status_info.hasPitch = movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING);
                     }
                 }
             } break;
@@ -307,7 +306,20 @@ private:
 
             case MovementOp::CollisionHeight: buffer >> movementInfo.collisionHeight; break;
 
-            case MovementOp::TGuid: buffer >> movementInfo.transport_guid; break;
+            case MovementOp::TGuid:
+            {
+                if constexpr (Version == WoW::Expansion::_Vanilla)
+                {
+                    // all eight bytes, not packed
+                    uint64_t transportGuid = 0;
+                    buffer >> transportGuid;
+                    movementInfo.transport_guid = WoWGuid(transportGuid);
+                }
+                else
+                {
+                    buffer >> movementInfo.transport_guid;
+                }
+            } break;
             case MovementOp::TGuidBit0: movementInfo.transport_guid[0] = buffer.readBit(); break;
             case MovementOp::TGuidBit1: movementInfo.transport_guid[1] = buffer.readBit(); break;
             case MovementOp::TGuidBit2: movementInfo.transport_guid[2] = buffer.readBit(); break;
@@ -560,7 +572,13 @@ private:
 
             case MovementOp::CollisionHeight: data << movementInfo.collisionHeight; break;
 
-            case MovementOp::TGuid: data << movementInfo.transport_guid; break;
+            case MovementOp::TGuid:
+            {
+                if constexpr (Version == WoW::Expansion::_Vanilla)
+                    data << uint64_t(movementInfo.transport_guid.getRawGuid());
+                else
+                    data << movementInfo.transport_guid;
+            } break;
             case MovementOp::TGuidBit0: data.writeBit(movementInfo.transport_guid[0]); break;
             case MovementOp::TGuidBit1: data.writeBit(movementInfo.transport_guid[1]); break;
             case MovementOp::TGuidBit2: data.writeBit(movementInfo.transport_guid[2]); break;

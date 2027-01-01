@@ -13,46 +13,57 @@ namespace
 {
     struct LegacyMovementFlag
     {
+        uint32_t forExpansion(WoW::Expansion expansion) const
+        {
+            switch (expansion)
+            {
+                case WoW::Expansion::_Vanilla: return classic;
+                case WoW::Expansion::_WotLK:   return wotlk;
+                default:                       return tbc;
+            }
+        }
+
         uint32_t flag;
-        uint32_t tbc; // 1.x, 2.x
+        uint32_t classic; // 1.x
+        uint32_t tbc; // 2.x
         uint32_t wotlk; // 3.x
     };
 
     // client values before 4.x, 0 where the client has no such flag
     constexpr LegacyMovementFlag legacyMovementFlags[] =
     {
-        { MOVEFLAG_MOVE_FORWARD,            0x00000001, 0x00000001 },
-        { MOVEFLAG_MOVE_BACKWARD,           0x00000002, 0x00000002 },
-        { MOVEFLAG_STRAFE_LEFT,             0x00000004, 0x00000004 },
-        { MOVEFLAG_STRAFE_RIGHT,            0x00000008, 0x00000008 },
-        { MOVEFLAG_TURN_LEFT,               0x00000010, 0x00000010 },
-        { MOVEFLAG_TURN_RIGHT,              0x00000020, 0x00000020 },
-        { MOVEFLAG_PITCH_UP,                0x00000040, 0x00000040 },
-        { MOVEFLAG_PITCH_DOWN,              0x00000080, 0x00000080 },
-        { MOVEFLAG_WALK,                    0x00000100, 0x00000100 },
-        { MOVEFLAG_DISABLEGRAVITY,          0x00000400, 0x00000400 },
-        { MOVEFLAG_ROOTED,                  0x00000800, 0x00000800 },
-        { MOVEFLAG_FALLING,                 0x00001000, 0x00001000 },
-        { MOVEFLAG_FALLING_FAR,             0x00002000, 0x00002000 },
-        { MOVEFLAG_PENDING_STOP,            0x00004000, 0x00004000 },
-        { MOVEFLAG_PENDING_STRAFE_STOP,     0x00008000, 0x00008000 },
-        { MOVEFLAG_PENDING_FORWARD,         0x00010000, 0x00010000 },
-        { MOVEFLAG_PENDING_BACKWARD,        0x00020000, 0x00020000 },
-        { MOVEFLAG_PENDING_STRAFE_LEFT,     0x00040000, 0x00040000 },
-        { MOVEFLAG_PENDING_STRAFE_RIGHT,    0x00080000, 0x00080000 },
-        { MOVEFLAG_PENDING_ROOT,            0x00100000, 0x00100000 },
-        { MOVEFLAG_SWIMMING,                0x00200000, 0x00200000 },
-        { MOVEFLAG_ASCENDING,               0x00400000, 0x00400000 },
-        { MOVEFLAG_DESCENDING,              0x00000000, 0x00800000 },
-        { MOVEFLAG_CAN_FLY,                 0x00800000, 0x01000000 },
-        { MOVEFLAG_FLYING,                  0x01000000, 0x02000000 },
-        { MOVEFLAG_SPLINE_ELEVATION,        0x04000000, 0x04000000 },
-        { MOVEFLAG_WATER_WALK,              0x10000000, 0x10000000 },
-        { MOVEFLAG_FEATHER_FALL,            0x20000000, 0x20000000 },
-        { MOVEFLAG_HOVER,                   0x40000000, 0x40000000 },
-        { MOVEFLAG_NO_COLLISION,            0x02000000, 0x00000000 }, // 2.x: second flying flag, only kept for the way back
-        { MOVEFLAG_TRANSPORT,               0x00000200, 0x00000200 },
-        { MOVEFLAG_SPLINE_ENABLED,          0x08000000, 0x08000000 },
+        { MOVEFLAG_MOVE_FORWARD,            0x00000001, 0x00000001, 0x00000001 },
+        { MOVEFLAG_MOVE_BACKWARD,           0x00000002, 0x00000002, 0x00000002 },
+        { MOVEFLAG_STRAFE_LEFT,             0x00000004, 0x00000004, 0x00000004 },
+        { MOVEFLAG_STRAFE_RIGHT,            0x00000008, 0x00000008, 0x00000008 },
+        { MOVEFLAG_TURN_LEFT,               0x00000010, 0x00000010, 0x00000010 },
+        { MOVEFLAG_TURN_RIGHT,              0x00000020, 0x00000020, 0x00000020 },
+        { MOVEFLAG_PITCH_UP,                0x00000040, 0x00000040, 0x00000040 },
+        { MOVEFLAG_PITCH_DOWN,              0x00000080, 0x00000080, 0x00000080 },
+        { MOVEFLAG_WALK,                    0x00000100, 0x00000100, 0x00000100 },
+        { MOVEFLAG_DISABLEGRAVITY,          0x00000400, 0x00000400, 0x00000400 },
+        { MOVEFLAG_ROOTED,                  0x00000800, 0x00000800, 0x00000800 },
+        { MOVEFLAG_FALLING,                 0x00002000, 0x00001000, 0x00001000 },
+        { MOVEFLAG_FALLING_FAR,             0x00004000, 0x00002000, 0x00002000 },
+        { MOVEFLAG_PENDING_STOP,            0x00008000, 0x00004000, 0x00004000 },
+        { MOVEFLAG_PENDING_STRAFE_STOP,     0x00010000, 0x00008000, 0x00008000 },
+        { MOVEFLAG_PENDING_FORWARD,         0x00020000, 0x00010000, 0x00010000 },
+        { MOVEFLAG_PENDING_BACKWARD,        0x00040000, 0x00020000, 0x00020000 },
+        { MOVEFLAG_PENDING_STRAFE_LEFT,     0x00080000, 0x00040000, 0x00040000 },
+        { MOVEFLAG_PENDING_STRAFE_RIGHT,    0x00100000, 0x00080000, 0x00080000 },
+        { MOVEFLAG_PENDING_ROOT,            0x00000000, 0x00100000, 0x00100000 },
+        { MOVEFLAG_SWIMMING,                0x00200000, 0x00200000, 0x00200000 },
+        { MOVEFLAG_ASCENDING,               0x00000000, 0x00400000, 0x00400000 },
+        { MOVEFLAG_DESCENDING,              0x00000000, 0x00000000, 0x00800000 },
+        { MOVEFLAG_CAN_FLY,                 0x00800000, 0x00800000, 0x01000000 },
+        { MOVEFLAG_FLYING,                  0x01000000, 0x01000000, 0x02000000 },
+        { MOVEFLAG_SPLINE_ELEVATION,        0x04000000, 0x04000000, 0x04000000 },
+        { MOVEFLAG_WATER_WALK,              0x10000000, 0x10000000, 0x10000000 },
+        { MOVEFLAG_FEATHER_FALL,            0x20000000, 0x20000000, 0x20000000 },
+        { MOVEFLAG_HOVER,                   0x40000000, 0x40000000, 0x40000000 },
+        { MOVEFLAG_NO_COLLISION,            0x00000000, 0x02000000, 0x00000000 }, // 2.x: second flying flag, only kept for the way back
+        { MOVEFLAG_TRANSPORT,               0x02000000, 0x00000200, 0x00000200 },
+        { MOVEFLAG_SPLINE_ENABLED,          0x00400000, 0x08000000, 0x08000000 },
     };
 
     struct OldMovementFlag2
@@ -98,7 +109,7 @@ uint32_t toClientMovementFlags(uint32_t flags, WoW::Expansion expansion)
     for (auto const& entry : legacyMovementFlags)
     {
         if (flags & entry.flag)
-            clientFlags |= expansion == WoW::Expansion::_WotLK ? entry.wotlk : entry.tbc;
+            clientFlags |= entry.forExpansion(expansion);
     }
 
     return clientFlags;
@@ -112,7 +123,7 @@ uint32_t fromClientMovementFlags(uint32_t clientFlags, WoW::Expansion expansion)
     uint32_t flags = 0;
     for (auto const& entry : legacyMovementFlags)
     {
-        if (clientFlags & (expansion == WoW::Expansion::_WotLK ? entry.wotlk : entry.tbc))
+        if (clientFlags & entry.forExpansion(expansion))
             flags |= entry.flag;
     }
 
