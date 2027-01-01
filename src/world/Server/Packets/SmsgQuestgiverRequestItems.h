@@ -209,6 +209,32 @@ namespace AscEmu::Packets
 
                 return true;
             }
+            else if (m_protocol.isClassic())
+            {
+                packet << input.questGiverGuid << input.questId;
+                packet << input.title << input.requestItemsText;
+                packet << uint32_t(0) << input.statusEmote;             // emote with its delay in front
+                packet << uint32_t(1);                                  // close on cancel
+                packet << input.requiredMoney;
+
+                packet << uint32_t(input.countRequiredItem);
+                uint32_t written = 0;
+                for (const auto& item : input.requiredItems)
+                {
+                    if (item.itemId != 0 && written < input.countRequiredItem)
+                    {
+                        packet << item.itemId << item.count << item.displayId;
+                        ++written;
+                    }
+                }
+                for (; written < input.countRequiredItem; ++written)
+                    packet << uint32_t(0) << uint32_t(0) << uint32_t(0);
+
+                packet << uint32_t(2);
+                packet << uint32_t(input.isNotFinished ? 0 : 3);        // complete button
+                packet << uint32_t(4) << uint32_t(8);
+                return true;
+            }
             else if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << input.questGiverGuid;

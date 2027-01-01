@@ -314,7 +314,13 @@ namespace AscEmu::Packets
 
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
-                packet << guid.getRawGuid() << id << textId;
+                const bool isClassic = m_protocol.isClassic();
+
+                // 1.x has neither the menu id nor a box with money and text
+                packet << guid.getRawGuid();
+                if (!isClassic)
+                    packet << id;
+                packet << textId;
 
                 packet << uint32_t(gossipItemList.size());
                 for (const auto& itemListItem : gossipItemList)
@@ -322,14 +328,16 @@ namespace AscEmu::Packets
                     packet << uint32_t(itemListItem.first);
                     packet << itemListItem.second.icon;
                     packet << itemListItem.second.isCoded;
-                    packet << itemListItem.second.boxMoney;
+                    if (!isClassic)
+                        packet << itemListItem.second.boxMoney;
 
                     if (!itemListItem.second.text.empty())
                         packet << itemListItem.second.text;
                     else
                         packet << sMySQLStore.getLocaleGossipMenuOptionOrElse(itemListItem.second.textId, locale);
 
-                    packet << itemListItem.second.boxMessage;
+                    if (!isClassic)
+                        packet << itemListItem.second.boxMessage;
                 }
 
                 packet << uint32_t(gossipQuestList.size());

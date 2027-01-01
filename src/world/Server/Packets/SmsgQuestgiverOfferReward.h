@@ -280,6 +280,36 @@ namespace AscEmu::Packets
 
                 return true;
             }
+            else if (m_protocol.isClassic())
+            {
+                packet << uint64_t(input.questGiverGuid);
+                packet << uint32_t(input.questId);
+                packet << input.title << input.completionText;
+                packet << uint32_t(input.hasNextQuest ? 1 : 0);
+
+                packet << uint32_t(input.completionEmotes.size());
+                for (const auto& emote : input.completionEmotes)
+                    packet << emote.delay << emote.emote;
+
+                packet << uint32_t(input.countRewardChoiceItem);
+                for (const auto& item : input.rewardChoiceItems)
+                {
+                    if (item.itemId)
+                        packet << item.itemId << item.count << item.displayId;
+                }
+
+                packet << uint32_t(input.countRewardItem);
+                for (const auto& item : input.rewardItems)
+                {
+                    if (item.itemId)
+                        packet << item.itemId << item.count << item.displayId;
+                }
+
+                packet << input.rewardMoney;
+                packet << input.rewardSpell;
+                packet << input.effectOnPlayer;
+                return true;
+            }
             else if (m_protocol.expansion < WoW::Expansion::_Cata)
             {
                 packet << uint64_t(input.questGiverGuid);

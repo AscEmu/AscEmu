@@ -56,7 +56,10 @@ namespace AscEmu::Packets
             if (m_protocol.expansion <= WoW::Expansion::_Cata)
             {
                 uint64_t unpackedGuid;
-                packet >> unpackedGuid >> gossip_id >> option;
+                packet >> unpackedGuid;
+                if (!m_protocol.isClassic())
+                    packet >> gossip_id;
+                packet >> option;
                 guid.init(unpackedGuid);
 
                 if (packet.rpos() != packet.wpos())
