@@ -3913,6 +3913,51 @@ void Object::buildMovementUpdateMop(ByteBuffer* data, uint16_t updateFlags, Play
     }
 }
 
+namespace
+{
+    // 1.x numbers the roles of an npc in its own way, a client of 1.x takes a vendor of 2.x for an innkeeper
+    uint32_t toClassicNpcFlags(uint32_t npcFlags)
+    {
+        struct NpcRole
+        {
+            uint32_t serverFlags;
+            uint32_t clientFlag;
+        };
+
+        static constexpr uint32_t trainer = UNIT_NPC_FLAG_TRAINER | UNIT_NPC_FLAG_TRAINER_CLASS | UNIT_NPC_FLAG_TRAINER_PROFESSION;
+        static constexpr uint32_t vendor = UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_VENDOR_AMMO | UNIT_NPC_FLAG_VENDOR_FOOD |
+            UNIT_NPC_FLAG_VENDOR_POISON | UNIT_NPC_FLAG_VENDOR_REAGENT;
+
+        static constexpr NpcRole roles[] =
+        {
+            { UNIT_NPC_FLAG_GOSSIP,         0x0001 },
+            { UNIT_NPC_FLAG_QUESTGIVER,     0x0002 },
+            { vendor,                       0x0004 },
+            { UNIT_NPC_FLAG_TAXI,           0x0008 },
+            { trainer,                      0x0010 },
+            { UNIT_NPC_FLAG_SPIRITHEALER,   0x0020 },
+            { UNIT_NPC_FLAG_SPIRITGUIDE,    0x0040 },
+            { UNIT_NPC_FLAG_INNKEEPER,      0x0080 },
+            { UNIT_NPC_FLAG_BANKER,         0x0100 },
+            { UNIT_NPC_FLAG_CHARTERGIVER,   0x0200 },
+            { UNIT_NPC_FLAG_TABARDDESIGNER, 0x0400 },
+            { UNIT_NPC_FLAG_BATTLEMASTER,   0x0800 },
+            { UNIT_NPC_FLAG_AUCTIONEER,     0x1000 },
+            { UNIT_NPC_FLAG_STABLEMASTER,   0x2000 },
+            { UNIT_NPC_FLAG_ARMORER,        0x4000 }
+        };
+
+        uint32_t clientFlags = 0;
+        for (const auto& role : roles)
+        {
+            if (npcFlags & role.serverFlags)
+                clientFlags |= role.clientFlag;
+        }
+
+        return clientFlags;
+    }
+}
+
 void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask* updateMask, Player* target)
 {
     if (updateMask == nullptr)
@@ -4010,6 +4055,8 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
     const uint32_t goDynFlagsIdx = gameobject ? Version::gameObjectDynamicFlagsIndex() : 0;
     const uint32_t corpseDynFlagsIdx = corpse ? Version::layouts().corpse.index(CorpseField::DynamicFlags) : 0;
     const bool isMopOrNewer = WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop);
+    const bool hasClassicNpcFlags = isCreature() && WoW::isServerExpansion(WoW::Expansion::_Vanilla);
+    const uint32_t npcFlagsIdx = hasClassicNpcFlags ? Version::layouts().unit.index(UnitField::NpcFlags) : 0;
 
     for (uint32_t idx = 0; idx < values_count; ++idx)
     {
@@ -4021,6 +4068,9 @@ void Object::buildValuesUpdate(uint8_t updateType, ByteBuffer* data, UpdateMask*
 
         if (const auto guidValue = guidValues.find(idx); guidValue != guidValues.end())
             bitValue = guidValue->second;
+
+        if (hasClassicNpcFlags && idx == npcFlagsIdx)
+            bitValue = toClassicNpcFlags(bitValue);
 
         if (creature != nullptr)
         {
