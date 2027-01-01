@@ -870,11 +870,11 @@ inline const std::unordered_map<std::string_view, MultiversionFormatTable> dbcFi
         {
             "SkillLineAbility.dbc",
             {
-                "niiiixxiiiiixxx"/*Classic*/,
-                "iiiiixxiiiiixxx"/*BC*/,
-                "niiiixxiiiiixx"/*WotLK*/,
-                "niiiixxiiiiixx"/*Cata*/,
-                "niiiiiiiiixxx" /*Mop*/
+                "niiiixxiiiiixxi"/*Classic*/,
+                "iiiiixxiiiiixxi"/*BC*/,
+                "niiiixxiiiiixi"/*WotLK*/,
+                "niiiixxiiiiixi"/*Cata*/,
+                "niiiiiiiiixxi" /*Mop*/
             }
         },
         {

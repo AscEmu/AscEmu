@@ -66,7 +66,7 @@ void ItemProperties::addStat(uint32_t type, int32_t value)
     if (type <= ITEM_MOD_EXTRA_ARMOR && generalStatsMap.size() < MAX_ITEM_PROTO_STATS)
         generalStatsMap[type] = value;
     
-    if (type >= ITEM_MOD_HOLY_RESISTANCE && type <= ITEM_MOD_ARCANE_RESISTANCE)
+    if (type >= ITEM_MOD_FIRE_RESISTANCE && type <= ITEM_MOD_ARCANE_RESISTANCE)
         resistanceStatsMap[type] = value;
 }
 
@@ -79,7 +79,7 @@ int32_t ItemProperties::getStat(uint32_t type) const
             return itr->second;
     }
 
-    if (type >= ITEM_MOD_HOLY_RESISTANCE && type <= ITEM_MOD_ARCANE_RESISTANCE)
+    if (type >= ITEM_MOD_FIRE_RESISTANCE && type <= ITEM_MOD_ARCANE_RESISTANCE)
     {
         auto itr = resistanceStatsMap.find(type);
         if (itr != resistanceStatsMap.end())

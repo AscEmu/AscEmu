@@ -20,6 +20,6 @@ REPLACE INTO `playercreateinfo` (`race`, `class`, `expansion`, `mapID`, `zoneID`
     (96, 7,  100, 2991, 16593, 4088.57, 1848.91, 976.305, 0.38001), -- Shaman
     (96, 8,  100, 2991, 16593, 4088.57, 1848.91, 976.305, 0.38001), -- Mage
     (96, 9,  100, 2991, 16593, 4088.57, 1848.91, 976.305, 0.38001), -- Warlock
-    (96, 11, 100, 2991, 16593, 4088.57, 1848.91, 976.305, 0.38001); -- Druid
+    (96, 11, 100, 2991, 16593, 4088.57, 1848.91, 976.305, 0.38001);
 
-INSERT INTO `world_db_version` (`id`, `LastUpdate`) VALUES ('310', '20261212-00_skyborne_playercreateinfo');
+INSERT INTO `world_db_version` (`id`, `LastUpdate`) VALUES ('311', '20261212-00_skyborne_playercreateinfo');

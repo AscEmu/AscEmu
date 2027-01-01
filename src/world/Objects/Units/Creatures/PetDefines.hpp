@@ -14,6 +14,25 @@ static inline constexpr uint16_t PET_HAPPINESS_UPDATE_TIMER = 7500;
 
 static inline constexpr uint8_t PET_MAX_ACTION_BAR_SLOT = 10;
 
+// Hunter pets of 1.x and 2.x: loyalty and training points
+static inline constexpr uint8_t PET_LOYALTY_REBELLIOUS = 1;
+static inline constexpr uint8_t PET_LOYALTY_BEST_FRIEND = 6;
+// A pet has this many abilities that are not passive
+static inline constexpr uint8_t PET_MAX_ACTIVE_ABILITIES = 4;
+// Loyalty won or lost with each happiness update, the amount by happiness state
+static inline constexpr int32_t PET_LOYALTY_CHANGE_UNHAPPY = -2;
+static inline constexpr int32_t PET_LOYALTY_CHANGE_CONTENT = 1;
+static inline constexpr int32_t PET_LOYALTY_CHANGE_HAPPY = 2;
+// Loyalty won with a kill that gives experience
+static inline constexpr int32_t PET_LOYALTY_CHANGE_KILL = 10;
+// Loyalty needed for the next level, times the current level: a happy pet needs 35 minutes at level 1, 70 at level 2
+static inline constexpr int32_t PET_LOYALTY_LEVEL_UP = 560;
+// Loyalty lost until the level drops: an unhappy pet needs 20 minutes at level 1 and 25 more with each level
+static inline constexpr int32_t PET_LOYALTY_LEVEL_DOWN = 320;
+static inline constexpr int32_t PET_LOYALTY_LEVEL_DOWN_PER_LEVEL = 400;
+// Chance in percent that a hunter learns to teach an ability when the pet uses it
+static inline constexpr float PET_ABILITY_LEARN_CHANCE = 10.0f;
+
 union PetActionButtonData
 {
     struct Parts

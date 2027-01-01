@@ -450,6 +450,7 @@ void WorldSession::sendStabledPetList(uint64_t npcguid)
         stablePet.entry = cachedPet->entry;
         stablePet.level = cachedPet->level;
         stablePet.name.assign(cachedPet->name);
+        stablePet.loyalty = cachedPet->loyalty;
         stableList.emplace(cachedPet->slot, stablePet);
     }
 

@@ -93,6 +93,7 @@ enum PlayerSkills : uint16_t
     SKILL_ASSASSINATION                 = 253,
     SKILL_FURY                          = 256,
     SKILL_PROTECTION                    = 257,
+    SKILL_BEAST_TRAINING                = 261,
     SKILL_PROTECTION2                   = 267,
     SKILL_PET_GENERIC_HUNTER            = 270,
     SKILL_PLATE_MAIL                    = 293,

@@ -1512,6 +1512,8 @@ void Unit::setStandState(uint8_t standState)
 // the second byte of bytes_1: pet loyalty before WotLK, pet talent points until Cata
 uint8_t Unit::getPetLoyalty() const { return getField<uint8_t>(UnitField::FieldBytes1PetLoyalty); }
 void Unit::setPetLoyalty(uint8_t loyalty) { setField<uint8_t>(UnitField::FieldBytes1PetLoyalty, loyalty); }
+void Unit::setTrainingPoints(uint16_t total, uint16_t spent) { setField<uint32_t>(UnitField::TrainingPoints, static_cast<uint32_t>(total) << 16 | spent); }
+
 uint8_t Unit::getPetTalentPoints() const { return getField<uint8_t>(UnitField::FieldBytes1PetTalentPoints); }
 void Unit::setPetTalentPoints(uint8_t talentPoints) { setField<uint8_t>(UnitField::FieldBytes1PetTalentPoints, talentPoints); }
 
@@ -6995,6 +6997,9 @@ void Unit::takeDamage(Unit* attacker, uint32_t damage, uint32_t spellId)
                                 if (xp > 0)
                                     tagger->getPet()->giveXp(xp);
                             }
+
+                            if (tagger->getPet() != nullptr)
+                                tagger->getPet()->modLoyalty(PET_LOYALTY_CHANGE_KILL);
                         }
                     }
 
@@ -9235,6 +9240,9 @@ void Unit::giveGroupXP(Unit* unitVictim, Player* playerInGroup)
                 if (petXP > 0)
                     plr->getPet()->giveXp(petXP);
             }
+
+            if (plr->getPet() != nullptr && CalculateXpToGive(unitVictim, plr) > 0)
+                plr->getPet()->modLoyalty(PET_LOYALTY_CHANGE_KILL);
         }
     }
 }

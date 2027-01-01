@@ -106,7 +106,7 @@ namespace AscEmu::Packets
                     if (spellInfo == nullptr)
                         continue;
 
-                    if (!player->isSpellFitByClassAndRace(spellInfo->getId()))
+                    if (!player->isSpellFitByClassAndRace(trainerSpell.getTaughtSpell()->getId()))
                         continue;
 
                     if (spellItr.isStatic == 0)
@@ -187,7 +187,7 @@ namespace AscEmu::Packets
                     if (spellInfo == nullptr)
                         continue;
 
-                    if (!player->isSpellFitByClassAndRace(spellInfo->getId()))
+                    if (!player->isSpellFitByClassAndRace(trainerSpell.getTaughtSpell()->getId()))
                         continue;
 
                     if (spellItr.isStatic == 0)
@@ -268,7 +268,7 @@ namespace AscEmu::Packets
                     if (spellInfo == nullptr)
                         continue;
 
-                    if (!player->isSpellFitByClassAndRace(spellInfo->getId()))
+                    if (!player->isSpellFitByClassAndRace(trainerSpell.getTaughtSpell()->getId()))
                         continue;
 
                     if (spellItr.isStatic == 0)
@@ -375,7 +375,7 @@ namespace AscEmu::Packets
                     if (spellInfo == nullptr)
                         continue;
 
-                    if (!player->isSpellFitByClassAndRace(spellInfo->getId()))
+                    if (!player->isSpellFitByClassAndRace(trainerSpell.getTaughtSpell()->getId()))
                         continue;
 
                     if (spellItr.isStatic == 0)

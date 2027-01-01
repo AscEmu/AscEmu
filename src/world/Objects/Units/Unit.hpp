@@ -375,6 +375,9 @@ public:
     // pet loyalty before WotLK, pet talent points until Cata
     uint8_t getPetLoyalty() const;
     void setPetLoyalty(uint8_t loyalty);
+    // training points of hunter pets before WotLK
+    void setTrainingPoints(uint16_t total, uint16_t spent);
+
     uint8_t getPetTalentPoints() const;
     void setPetTalentPoints(uint8_t talentPoints);
 

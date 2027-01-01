@@ -2695,7 +2695,7 @@ bool Player::create(CharCreate& charCreateContent)
 
     // check that the account creates only new ones with available races, if we're making some
     const bool raceLocked = WoW::isServerExpansion(WoW::Expansion::_Vanilla)
-        ? charCreateContent._race >= RACE_TROLL
+        ? charCreateContent._race > RACE_TROLL
         : charCreateContent._race >= RACE_BLOODELF && !(m_session->_accountFlags & ACCOUNT_FLAG_XPACK_01);
     if (raceLocked)
     {
@@ -10641,7 +10641,7 @@ bool Player::canTrainAt(Trainer const* trainer)
     if ((trainer->RequiredClass && this->getClass() != trainer->RequiredClass) ||
         ((trainer->RequiredRace && this->getRace() != trainer->RequiredRace) &&
             ((trainer->RequiredRepFaction && trainer->RequiredRepValue) &&
-                this->getFactionStanding(trainer->RequiredRepFaction) != static_cast<int32_t>(trainer->RequiredRepValue))) ||
+                this->getFactionStanding(trainer->RequiredRepFaction) < static_cast<int32_t>(trainer->RequiredRepValue))) ||
         (trainer->RequiredSkill && !this->hasSkillLine(trainer->RequiredSkill)) ||
         (trainer->RequiredSkillLine && this->getSkillLineCurrent(trainer->RequiredSkill) < trainer->RequiredSkillLine))
     {
@@ -14353,7 +14353,9 @@ void Player::_savePet(QueryBuffer* buf, bool updateCurrentPetCache/* = false*/, 
             << petCache->current_power << "','"
             << petCache->current_hp << "','"
             << petCache->current_happiness << "','"
-            << petCache->renamable << "')";
+            << petCache->renamable << "','"
+            << std::to_string(petCache->loyalty) << "','"
+            << petCache->loyalty_points << "')";
 
         if (buf == nullptr)
             CharacterDatabase.executeNA(ss.str().c_str());
@@ -14492,6 +14494,8 @@ void Player::_loadPet(QueryResult* result)
         pet->current_hp = fields[18].asUint32();
         pet->current_happiness = fields[19].asUint32();
         pet->renamable = fields[20].asBool();
+        pet->loyalty = fields[21].asUint8();
+        pet->loyalty_points = fields[22].asInt32();
 
         // Check if there are pets using same slot
         // Also check for invalid pet slot in classic - wotlk

@@ -47,7 +47,9 @@
 #include "Spell/Definitions/SpellEffectTarget.hpp"
 #include "Spell/SpellTarget.h"
 #include "Storage/WDB/WDBStores.hpp"
+#include "Management/Skill.hpp"
 #include "Server/Packets/SmsgPetActionFeedback.h"
+#include "Server/Packets/SmsgPetBroken.h"
 #include "Server/Packets/SmsgPetCastFailed.h"
 #include "Server/Packets/SmsgPetLearnedSpell.h"
 #include "Server/Packets/SmsgPetSpells.h"
@@ -99,6 +101,22 @@ void Pet::Update(unsigned long time_passed)
 
             modPower(POWER_TYPE_HAPPINESS, -happinessLoss);
             m_happinessTimer = PET_HAPPINESS_UPDATE_TIMER;
+
+            // Loyalty follows the happiness
+            switch (getHappinessState())
+            {
+                case HAPPINESS_STATE_UNHAPPY:
+                    modLoyalty(PET_LOYALTY_CHANGE_UNHAPPY);
+                    break;
+                case HAPPINESS_STATE_CONTENT:
+                    modLoyalty(PET_LOYALTY_CHANGE_CONTENT);
+                    break;
+                case HAPPINESS_STATE_HAPPY:
+                    modLoyalty(PET_LOYALTY_CHANGE_HAPPY);
+                    break;
+                default:
+                    break;
+            }
         }
         else if (!IsInBg())
         {
@@ -385,6 +403,8 @@ void Pet::updatePetInfo(bool setPetOffline) const
     // only 3.x and 4.x have the talent point field, it reads 0 elsewhere
     petCache->talentpoints = getPetTalentPoints();
     petCache->petstate = getAIInterface()->getReactState();
+    petCache->loyalty = usesTrainingPoints() ? getPetLoyalty() : PET_LOYALTY_REBELLIOUS;
+    petCache->loyalty_points = m_loyaltyPoints;
     petCache->alive = isAlive();
     petCache->current_power = getPower(getPowerType());
     petCache->current_hp = getHealth();
@@ -582,6 +602,8 @@ void Pet::applyStatsForLevel()
         setScale(1.0f);
     }
 
+    updateTrainingPoints();
+
     setFullHealth();
     setPower(POWER_TYPE_MANA, getMaxPower(POWER_TYPE_MANA));
     setPower(POWER_TYPE_FOCUS, getMaxPower(POWER_TYPE_FOCUS));
@@ -617,6 +639,92 @@ float_t Pet::getHappinessDamageMod() const
 uint8_t Pet::getPetDiet() const
 {
     return m_petDiet;
+}
+
+bool Pet::usesTrainingPoints() const
+{
+    return m_petType == PET_TYPE_HUNTER && !WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK);
+}
+
+uint32_t Pet::getTotalTrainingPoints() const
+{
+    const uint8_t loyalty = getPetLoyalty();
+    return usesTrainingPoints() && loyalty > PET_LOYALTY_REBELLIOUS ? getLevel() * (loyalty - PET_LOYALTY_REBELLIOUS) : 0;
+}
+
+uint32_t Pet::getSpentTrainingPoints() const
+{
+    // Only the highest rank of an ability is known and its cost includes the lower ranks
+    uint32_t spent = 0;
+    for (const auto spellId : mSpells | std::views::keys)
+        spent += sSpellMgr.getPetTrainingCost(spellId);
+
+    return spent;
+}
+
+void Pet::updateTrainingPoints()
+{
+    if (usesTrainingPoints())
+        setTrainingPoints(static_cast<uint16_t>(getTotalTrainingPoints()), static_cast<uint16_t>(getSpentTrainingPoints()));
+}
+
+void Pet::modLoyalty(int32_t amount)
+{
+    if (!usesTrainingPoints() || m_petExpires)
+        return;
+
+    m_loyaltyPoints += amount;
+
+    const uint8_t loyalty = getPetLoyalty();
+    if (m_loyaltyPoints >= PET_LOYALTY_LEVEL_UP * loyalty)
+    {
+        if (loyalty < PET_LOYALTY_BEST_FRIEND)
+            _setLoyaltyLevel(loyalty + 1);
+        else
+            m_loyaltyPoints = PET_LOYALTY_LEVEL_UP * loyalty;
+    }
+    else if (m_loyaltyPoints <= -(PET_LOYALTY_LEVEL_DOWN + PET_LOYALTY_LEVEL_DOWN_PER_LEVEL * (loyalty - PET_LOYALTY_REBELLIOUS)))
+    {
+        if (loyalty > PET_LOYALTY_REBELLIOUS)
+        {
+            _setLoyaltyLevel(loyalty - 1);
+            return;
+        }
+
+        // A rebellious pet that stays unhappy runs away
+        if (auto* const plrOwner = getPlayerOwner())
+        {
+            AscEmu::Packets::SmsgPetBroken managedPacket;
+            plrOwner->getSession()->sendManagedPacket(managedPacket);
+        }
+        abandonPet();
+    }
+}
+
+void Pet::_setLoyaltyLevel(uint8_t level)
+{
+    m_loyaltyPoints = 0;
+    setPetLoyalty(level);
+    updateTrainingPoints();
+}
+
+void Pet::teachAbilityToOwner(SpellInfo const* spellInfo)
+{
+    auto* const plrOwner = getPlayerOwner();
+    if (plrOwner == nullptr || !usesTrainingPoints() || !hasSpell(spellInfo->getId()) || !plrOwner->hasSkillLine(SKILL_BEAST_TRAINING))
+        return;
+
+    for (const auto& [_, skillEntry] : sSpellMgr.getSkillEntryRangeForSkill(SKILL_BEAST_TRAINING))
+    {
+        const auto* const teachingSpell = sSpellMgr.getSpellInfo(skillEntry->spell);
+        if (teachingSpell == nullptr || teachingSpell->getEffect(0) != SPELL_EFFECT_LEARN_SPELL || teachingSpell->getEffectTriggerSpell(0) != spellInfo->getId())
+            continue;
+
+        if (!plrOwner->hasSpell(teachingSpell->getId()) && Util::checkChance(PET_ABILITY_LEARN_CHANCE))
+            plrOwner->addSpell(teachingSpell->getId());
+
+        return;
+    }
 }
 
 bool Pet::_preparePetForPush(PetCache const* petCache)
@@ -719,6 +827,12 @@ bool Pet::_preparePetForPush(PetCache const* petCache)
 
             setPetTalentPoints(static_cast<uint8_t>(petCache->talentpoints));
 
+            if (usesTrainingPoints())
+            {
+                m_loyaltyPoints = petCache->loyalty_points;
+                setPetLoyalty(std::clamp(petCache->loyalty, PET_LOYALTY_REBELLIOUS, PET_LOYALTY_BEST_FRIEND));
+            }
+
             if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             {
                 if (!petCache->renamable)
@@ -738,6 +852,9 @@ bool Pet::_preparePetForPush(PetCache const* petCache)
     else if (isNewSummon && m_petType == PET_TYPE_HUNTER && m_unitOwner->isPlayer())
     {
         setPetTalentPoints(getTotalTalentPoints());
+
+        if (usesTrainingPoints())
+            setPetLoyalty(PET_LOYALTY_REBELLIOUS);
 
         if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
             addUnitFlags(UNIT_FLAG_PET_CAN_BE_ABANDONED | UNIT_FLAG_PET_CAN_BE_RENAMED);
@@ -839,7 +956,8 @@ bool Pet::_preparePetForPush(PetCache const* petCache)
             break;
     }
 
-    updateSpellList(true);
+    updateSpellList(true, isNewSummon);
+    updateTrainingPoints();
 
     // Set actionbars before push
     auto* const plrOwner = getPlayerOwner();
@@ -1023,11 +1141,48 @@ SpellCastResult Pet::canLearnSpell(SpellInfo const* spellInfo) const
     if (getLevel() < spellInfo->getSpellLevel())
         return SPELL_FAILED_LEVEL_REQUIREMENT;
 
+    if (!usesTrainingPoints())
+        return SPELL_CAST_SUCCESS;
+
+    // The ability must belong to the family of the pet or to all pets
+    const auto isFamilySkill = [this](const auto& entry) { return myFamily != nullptr && (entry.second->skilline == myFamily->skillLine || entry.second->skilline == myFamily->tameable); };
+    if (std::ranges::none_of(sSpellMgr.getSkillEntryRangeForSpell(spellInfo->getId()), isFamilySkill))
+        return SPELL_FAILED_BAD_TARGETS;
+
+    // A rank replaces the lower one, which gives its points back
+    uint32_t replacedSpell = 0;
+    for (const auto spellId : mSpells | std::views::keys)
+    {
+        if (spellId == spellInfo->getId())
+            return SPELL_FAILED_SPELL_LEARNED;
+
+        const auto* const knownSpell = sSpellMgr.getSpellInfo(spellId);
+        if (knownSpell == nullptr || !spellInfo->hasSpellRanks() || !knownSpell->hasSpellRanks() || spellInfo->getRankInfo()->getFirstSpell() != knownSpell->getRankInfo()->getFirstSpell())
+            continue;
+
+        if (knownSpell->getRankInfo()->getRank() > spellInfo->getRankInfo()->getRank())
+            return SPELL_FAILED_SPELL_LEARNED;
+
+        replacedSpell = spellId;
+    }
+
+    if (replacedSpell == 0 && !spellInfo->isPassive()
+        && std::ranges::count_if(mSpells, [](const auto& spell) { return spell.second != PET_SPELL_STATE_PASSIVE; }) >= PET_MAX_ACTIVE_ABILITIES)
+        return SPELL_FAILED_TOO_MANY_SKILLS;
+
+    const uint32_t cost = sSpellMgr.getPetTrainingCost(spellInfo->getId());
+    const uint32_t refund = replacedSpell != 0 ? sSpellMgr.getPetTrainingCost(replacedSpell) : 0;
+    if (cost > refund && getSpentTrainingPoints() - refund + cost > getTotalTrainingPoints())
+        return SPELL_FAILED_TRAINING_POINTS;
+
     return SPELL_CAST_SUCCESS;
 }
 
-void Pet::updateSpellList(bool onSummon/* = false*/)
+void Pet::updateSpellList(bool onSummon/* = false*/, bool isNewlyTamed/* = false*/)
 {
+    if (usesTrainingPoints() && !isNewlyTamed)
+        return;
+
     if (creature_properties->spelldataid != 0)
     {
         if (const auto spellData = sCreatureSpellDataStore.lookupEntry(creature_properties->spelldataid))
@@ -1227,6 +1382,7 @@ void Pet::_addSpell(SpellInfo const* spellInfo, [[maybe_unused]] bool silently, 
         spellState = PET_SPELL_STATE_DEFAULT;
 
     mSpells.try_emplace(spellInfo->getId(), spellState);
+    updateTrainingPoints();
 
     if (spellState == PET_SPELL_STATE_AUTOCAST)
         _createAISpell(spellInfo);
@@ -1287,6 +1443,7 @@ std::tuple<bool, uint8_t> Pet::_removeSpell(uint32_t spellId, [[maybe_unused]]bo
     const auto spellState = itr->second;
 
     mSpells.erase(itr);
+    updateTrainingPoints();
     removeAllAurasById(spellId, getGuid());
 
     const auto* const spellInfo = sSpellMgr.getSpellInfo(spellId);
@@ -1547,6 +1704,18 @@ void Pet::WipeTalents()
 {
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_Mop))
         return;
+
+    if (usesTrainingPoints())
+    {
+        // Everything that was paid with training points is forgotten
+        std::vector<uint32_t> trainedSpells;
+        for (const auto spellId : mSpells | std::views::keys)
+            if (sSpellMgr.getPetTrainingCost(spellId) != 0)
+                trainedSpells.push_back(spellId);
+
+        for (const auto spellId : trainedSpells)
+            removeSpell(spellId);
+    }
 
     for (auto const& talent : sTalentStore | std::views::values)
     {

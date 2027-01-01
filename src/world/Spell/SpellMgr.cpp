@@ -382,6 +382,19 @@ SpellSkillAbilityMapRange SpellMgr::getSkillEntryRangeForSpell(uint32_t spellId)
     return {begin, end};
 }
 
+uint32_t SpellMgr::getPetTrainingCost(uint32_t spellId) const
+{
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK))
+        return 0;
+
+    // The ability is listed in the skill line of each family that can know it, always with the same cost
+    uint32_t cost = 0;
+    for (const auto& [_, skillEntry] : getSkillEntryRangeForSpell(spellId))
+        cost = std::max(cost, skillEntry->trainingPoints);
+
+    return cost;
+}
+
 SkillSkillAbilityMapRange SpellMgr::getSkillEntryRangeForSkill(uint16_t skillId) const
 {
     const auto [begin, end] = mSkillSpellsMap.equal_range(skillId);
