@@ -1241,7 +1241,11 @@ bool ashrombeTeleportDummyAura(uint8_t /*effectIndex*/, Aura* pAura, bool /*appl
     if (!target || !target->isCreature())
         return false;
 
+    // others teleport with this spell as well and come back
     Creature* creatureCaster = static_cast<Creature*>(target);
+    if (creatureCaster->getEntry() != ShadowfangKeep::CN_ASHCROMBE)
+        return true;
+
     creatureCaster->Despawn(3000, 0);
     return true;
 }
