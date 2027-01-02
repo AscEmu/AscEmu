@@ -56,12 +56,12 @@ namespace
         { MOVEFLAG_ASCENDING,               0x00000000, 0x00400000, 0x00400000 },
         { MOVEFLAG_DESCENDING,              0x00000000, 0x00000000, 0x00800000 },
         { MOVEFLAG_CAN_FLY,                 0x00800000, 0x00800000, 0x01000000 },
-        { MOVEFLAG_FLYING,                  0x01000000, 0x01000000, 0x02000000 },
+        { MOVEFLAG_FLYING,                  0x01000000, 0x02000000, 0x02000000 },
         { MOVEFLAG_SPLINE_ELEVATION,        0x04000000, 0x04000000, 0x04000000 },
         { MOVEFLAG_WATER_WALK,              0x10000000, 0x10000000, 0x10000000 },
         { MOVEFLAG_FEATHER_FALL,            0x20000000, 0x20000000, 0x20000000 },
         { MOVEFLAG_HOVER,                   0x40000000, 0x40000000, 0x40000000 },
-        { MOVEFLAG_NO_COLLISION,            0x00000000, 0x02000000, 0x00000000 }, // 2.x: second flying flag, only kept for the way back
+        { MOVEFLAG_NO_COLLISION,            0x00000000, 0x01000000, 0x00000000 }, // 2.x: second flying flag, only kept for the way back
         { MOVEFLAG_TRANSPORT,               0x02000000, 0x00000200, 0x00000200 },
         { MOVEFLAG_SPLINE_ENABLED,          0x00400000, 0x08000000, 0x08000000 },
     };

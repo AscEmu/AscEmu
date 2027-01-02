@@ -2533,7 +2533,7 @@ void Object::buildMovementUpdateTBC(ByteBuffer* data, uint16_t updateFlags, [[ma
 
         if (obj_movement_info.hasMovementFlag(MOVEFLAG_TRANSPORT)) //0x0200
         {
-            *data << obj_movement_info.transport_guid;
+            *data << uint64_t(obj_movement_info.transport_guid.getRawGuid()); // not packed
             *data << float(GetTransOffsetX());
             *data << float(GetTransOffsetY());
             *data << float(GetTransOffsetZ());
@@ -2541,7 +2541,7 @@ void Object::buildMovementUpdateTBC(ByteBuffer* data, uint16_t updateFlags, [[ma
             *data << uint32_t(GetTransTime());
         }
 
-        if (obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) || obj_movement_info.hasMovementFlag2(MOVEFLAG2_ALLOW_PITCHING))   // 0x2000000+0x0200000 flying/swimming, || sflags & SMOVE_FLAG_ENABLE_PITCH
+        if (obj_movement_info.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)))
         {
             *data << obj_movement_info.pitch_rate;
         }
@@ -2552,8 +2552,8 @@ void Object::buildMovementUpdateTBC(ByteBuffer* data, uint16_t updateFlags, [[ma
         {
 
             *data << obj_movement_info.jump_info.velocity;
-            *data << obj_movement_info.jump_info.cosAngle;
             *data << obj_movement_info.jump_info.sinAngle;
+            *data << obj_movement_info.jump_info.cosAngle;
             *data << obj_movement_info.jump_info.xyspeed;
         }
 

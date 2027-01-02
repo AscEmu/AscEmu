@@ -102,6 +102,12 @@ private:
             movementInfo.status_info.hasPitch = movementInfo.hasMovementFlag(MOVEFLAG_SWIMMING);
             movementInfo.status_info.hasFallData = movementInfo.status_info.hasFallDirection;
         }
+        else if constexpr (Version == WoW::Expansion::_TBC)
+        {
+            // same for 2.x, but it has a pitch in the air
+            movementInfo.status_info.hasPitch = movementInfo.hasMovementFlag(MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING));
+            movementInfo.status_info.hasFallData = movementInfo.status_info.hasFallDirection;
+        }
         else
         {
             movementInfo.status_info.hasPitch = 
@@ -278,7 +284,7 @@ private:
                         movementInfo.status_info.hasPitch =
                             movementInfo.hasMovementFlag(
                                 MovementFlags(MOVEFLAG_SWIMMING | MOVEFLAG_FLYING)) ||
-                            movementInfo.hasMovementFlag2(MOVEFLAG2_ALLOW_PITCHING);
+                            (Version != WoW::Expansion::_TBC && movementInfo.hasMovementFlag2(MOVEFLAG2_ALLOW_PITCHING));
 
                         if constexpr (Version == WoW::Expansion::_WotLK)
                         {
@@ -308,7 +314,7 @@ private:
 
             case MovementOp::TGuid:
             {
-                if constexpr (Version == WoW::Expansion::_Vanilla)
+                if constexpr (Version == WoW::Expansion::_Vanilla || Version == WoW::Expansion::_TBC)
                 {
                     // all eight bytes, not packed
                     uint64_t transportGuid = 0;
@@ -574,7 +580,7 @@ private:
 
             case MovementOp::TGuid:
             {
-                if constexpr (Version == WoW::Expansion::_Vanilla)
+                if constexpr (Version == WoW::Expansion::_Vanilla || Version == WoW::Expansion::_TBC)
                     data << uint64_t(movementInfo.transport_guid.getRawGuid());
                 else
                     data << movementInfo.transport_guid;
