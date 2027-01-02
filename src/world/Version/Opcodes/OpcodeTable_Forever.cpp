@@ -10,7 +10,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // Forever: 1442 opcodes with a hex value in this client version
+    // Forever: 1475 opcodes with a hex value in this client version
     static const OpcodeEntry foreverOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x470129 },
@@ -463,7 +463,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x3F00D7 },
         { SMSG_INIT_WORLD_STATES, 0x4701F2 },
         { SMSG_UPDATE_WORLD_STATE, 0x4701F4 },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x470034 },
         { SMSG_PET_ACTION_FEEDBACK, 0x4701F5 },
         { CMSG_MOVE_SPLINE_DONE, 0x420036 },
         { CMSG_MOVE_FALL_RESET, 0x420037 },
@@ -1477,7 +1476,6 @@ namespace Version::Tables
         { CMSG_REQUEST_MYTHIC_PLUS_SEASON_DATA, 0x3E00BD },
         { CMSG_REQUEST_LATEST_SPLASH_SCREEN, 0x3E0278 },
         { CMSG_REQUEST_WEEKLY_REWARDS, 0x3E026A },
-        { CMSG_SETUP_WARBAND_GROUPS, 0x440192 },
         { CMSG_FETCH_BLEEP_PROXIES, 0x4401A8 },
         { CMSG_GET_CHARACTER_CURRENCY_TRANSFER_LOG, 0x2B001F },
         { CMSG_GET_LAST_CATALOG_FETCH, 0x2B0036 },

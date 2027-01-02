@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // The War Within: 1417 opcodes with a hex value in this client version
+    // The War Within: 1464 opcodes with a hex value in this client version
     static const OpcodeEntry theWarWithinOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x40011F },
@@ -454,7 +454,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x3A00D0 },
         { SMSG_INIT_WORLD_STATES, 0x4001E7 },
         { SMSG_UPDATE_WORLD_STATE, 0x4001E9 },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x400034 },
         { SMSG_PET_ACTION_FEEDBACK, 0x4001EA },
         { CMSG_MOVE_SPLINE_DONE, 0x3C0034 },
         { CMSG_MOVE_FALL_RESET, 0x3C0035 },

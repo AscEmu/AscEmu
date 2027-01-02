@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // Midnight: 1466 opcodes with a hex value in this client version
+    // Midnight: 1474 opcodes with a hex value in this client version
     static const OpcodeEntry midnightOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x47012B },
@@ -18,7 +18,14 @@ namespace Version::Tables
         { CMSG_ENUM_CHARACTERS, 0x440014 },
         { CMSG_CHAR_DELETE, 0x4400CD },
         { SMSG_CHAR_CREATE, 0x4701AF },
+        { CMSG_CHECK_CHARACTER_NAME_AVAILABILITY, 0x440073 },
+        { SMSG_CHECK_CHARACTER_NAME_AVAILABILITY_RESULT, 0x47001B },
         { SMSG_ENUM_CHARACTERS_RESULT, 0x470018 },
+        { SMSG_REGIONWIDE_CHARACTER_RESTRICTIONS_DATA, 0x470019 },
+        { CMSG_GET_REGIONWIDE_CHARACTER_RESTRICTION_AND_MAIL_DATA, 0x44019D },
+        { CMSG_UPDATE_LAST_CATALOG_FETCH, 0x2B0035 },
+        { SMSG_LAST_CATALOG_FETCH_RESPONSE, 0x470389 },
+        { CMSG_ACCEPT_SOCIAL_CONTRACT, 0x44017B },
         { SMSG_CHAR_DELETE, 0x4701B0 },
         { CMSG_PLAYER_LOGIN, 0x440016 },
         { SMSG_NEW_WORLD, 0x47002B },
@@ -453,7 +460,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x3F00D7 },
         { SMSG_INIT_WORLD_STATES, 0x4701F4 },
         { SMSG_UPDATE_WORLD_STATE, 0x4701F6 },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x470034 },
         { SMSG_PET_ACTION_FEEDBACK, 0x4701F7 },
         { CMSG_MOVE_SPLINE_DONE, 0x420036 },
         { CMSG_MOVE_FALL_RESET, 0x420037 },
@@ -1478,6 +1484,8 @@ namespace Version::Tables
         { SMSG_ADVENTURE_JOURNAL_DATA_RESPONSE, 0x47030F },
         { CMSG_PERKS_PROGRAM_STATUS_REQUEST, 0x3E02B7 },
         { CMSG_REQUEST_INSTANCE_ENCOUNTER_EVENT_SYNC, 0x3E0195 },
+        { CMSG_TRAITS_COMMIT_CONFIG, 0x3E02C1 },
+        { SMSG_TRAIT_CONFIG_COMMIT_FAILED, 0x470076 },
     };
 
     const OpcodeSource midnightOpcodes{ midnightOpcodeEntries, std::size(midnightOpcodeEntries) };

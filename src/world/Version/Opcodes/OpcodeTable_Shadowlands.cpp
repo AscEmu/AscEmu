@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // Shadowlands: 1465 opcodes with a hex value in this client version
+    // Shadowlands: 1505 opcodes with a hex value in this client version
     static const OpcodeEntry shadowlandsOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x2673 },
@@ -457,7 +457,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x3544 },
         { SMSG_INIT_WORLD_STATES, 0x273A },
         { SMSG_UPDATE_WORLD_STATE, 0x273B },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x259E },
         { SMSG_PET_ACTION_FEEDBACK, 0x273C },
         { CMSG_MOVE_SPLINE_DONE, 0x3A19 },
         { CMSG_MOVE_FALL_RESET, 0x3A1A },

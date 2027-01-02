@@ -9,7 +9,7 @@ This file is released under the MIT license. See README-MIT for more information
 
 namespace Version::Tables
 {
-    // Dragonflight: 1432 opcodes with a hex value in this client version
+    // Dragonflight: 1480 opcodes with a hex value in this client version
     static const OpcodeEntry dragonflightOpcodeEntries[] =
     {
         { SMSG_PETGODMODE, 0x267C },
@@ -455,7 +455,6 @@ namespace Version::Tables
         { CMSG_SET_ACTIONBAR_TOGGLES, 0x3547 },
         { SMSG_INIT_WORLD_STATES, 0x2744 },
         { SMSG_UPDATE_WORLD_STATE, 0x2746 },
-        { SMSG_ITEM_NAME_QUERY_RESPONSE, 0x259D },
         { SMSG_PET_ACTION_FEEDBACK, 0x2747 },
         { CMSG_MOVE_SPLINE_DONE, 0x3A18 },
         { CMSG_MOVE_FALL_RESET, 0x3A19 },
