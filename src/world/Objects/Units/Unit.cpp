@@ -8222,27 +8222,21 @@ void Unit::exitVehicle(LocationVector const* exitPosition)
 
 bool Unit::isMounted() const
 {
+    // 1.x has no flag for it: a unit with a mount display sits on it
     if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
-    {
-        // TODO
-        return false;
-    }
+        return getMountDisplayId() != 0 && !hasUnitFlags(UNIT_FLAG_MOUNTED_TAXI);
 
     return hasUnitFlags(UNIT_FLAG_MOUNT);
 }
 
 void Unit::mount([[maybe_unused]] uint32_t mount, [[maybe_unused]] uint32_t VehicleId, [[maybe_unused]] uint32_t creatureEntry)
 {
-    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
-    {
-        // TODO
-        return;
-    }
-
     if (mount)
         setMountDisplayId(mount);
 
-    addUnitFlags(UNIT_FLAG_MOUNT);
+    // (in 1.x the same bit shows the auras of the unit to everybody)
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        addUnitFlags(UNIT_FLAG_MOUNT);
 
     if (Player* player = ToPlayer())
     {
@@ -8290,14 +8284,9 @@ void Unit::dismount([[maybe_unused]] bool resummonPet/* = true*/)
     if (!isMounted())
         return;
 
-    if (WoW::isServerExpansion(WoW::Expansion::_Vanilla))
-    {
-        // TODO
-        return;
-    }
-
     setMountDisplayId(0);
-    removeUnitFlags(UNIT_FLAG_MOUNT);
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        removeUnitFlags(UNIT_FLAG_MOUNT);
 
     if (Player* player = ToPlayer())
     {
@@ -8321,8 +8310,12 @@ void Unit::dismount([[maybe_unused]] bool resummonPet/* = true*/)
             player->summonTemporarilyUnsummonedPet();
     }
 
-    SmsgDismount managedDismountPacket(GetNewGUID());
-    PacketBroadcast::sendToSet(*this, managedDismountPacket, true);
+    // 1.x has no message for it, the client sees the display go
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    {
+        SmsgDismount managedDismountPacket(GetNewGUID());
+        PacketBroadcast::sendToSet(*this, managedDismountPacket, true);
+    }
 
     // dismount as a vehicle
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_WotLK) && isPlayer() && getVehicleKit())

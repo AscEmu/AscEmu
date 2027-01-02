@@ -67,7 +67,7 @@ static uint32_t InspectTalentTabPages[12][3];
 static std::map<uint32_t, uint32_t> InspectTalentTabPos;
 static std::map<uint32_t, uint32_t> InspectTalentTabSize;
 
-static uint32_t ClassSpecializationTabs[12][4]; // >= MoP: specialization tabs for each class
+static uint32_t ClassSpecializationTabs[MAX_PLAYER_CLASSES][4]; // >= MoP: specialization tabs for each class
 
 TaxiPathSetBySource sTaxiPathSetBySource;
 SERVER_DECL WDB::WDBContainer<WDB::Structures::TaxiPathEntry> sTaxiPathStore;
@@ -330,7 +330,7 @@ namespace {
             if (specialization_info == nullptr)
                 continue;
 
-            if (specialization_info->classId >= 12 || specialization_info->tabPage >= 4)
+            if (specialization_info->classId >= MAX_PLAYER_CLASSES || specialization_info->tabPage >= 4)
                 continue;
 
             ClassSpecializationTabs[specialization_info->classId][specialization_info->tabPage] = specialization_info->Id;
@@ -1612,8 +1612,9 @@ bool loadDBCs()
                     break;
             }
 
-            if (talent_class > 0 && talent_class < 12)
-                InspectTalentTabPages[talent_class][talent_tab->TabPage] = talent_tab->TalentTabID;
+            // the mask starts with bit 0 for class 1, the pages are asked for with the class
+            if (talent_class + 1 < 12 && talent_tab->TabPage < 3)
+                InspectTalentTabPages[talent_class + 1][talent_tab->TabPage] = talent_tab->TalentTabID;
 
             for (std::map<uint32_t, uint32_t>::iterator itr = InspectTalentTabBit.begin(); itr != InspectTalentTabBit.end(); ++itr)
             {
