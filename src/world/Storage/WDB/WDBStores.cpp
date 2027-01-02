@@ -67,7 +67,7 @@ static uint32_t InspectTalentTabPages[12][3];
 static std::map<uint32_t, uint32_t> InspectTalentTabPos;
 static std::map<uint32_t, uint32_t> InspectTalentTabSize;
 
-static uint32_t ClassSpecializationTabs[12][4]; // >= MoP: specialization tabs for each class
+static uint32_t ClassSpecializationTabs[MAX_PLAYER_CLASSES][4]; // >= MoP: specialization tabs for each class
 
 TaxiPathSetBySource sTaxiPathSetBySource;
 SERVER_DECL WDB::WDBContainer<WDB::Structures::TaxiPathEntry> sTaxiPathStore;
@@ -330,7 +330,7 @@ namespace {
             if (specialization_info == nullptr)
                 continue;
 
-            if (specialization_info->classId >= 12 || specialization_info->tabPage >= 4)
+            if (specialization_info->classId >= MAX_PLAYER_CLASSES || specialization_info->tabPage >= 4)
                 continue;
 
             ClassSpecializationTabs[specialization_info->classId][specialization_info->tabPage] = specialization_info->Id;
