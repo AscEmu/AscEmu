@@ -1043,7 +1043,6 @@ void MySQLDataStore::loadCreaturePropertiesTable()
         validateDisplayId(entry, creatureProperties.Male_DisplayID2, "Male_DisplayID2");
         creatureProperties.Female_DisplayID2 = fields[6].asUint32();
         validateDisplayId(entry, creatureProperties.Female_DisplayID2, "Female_DisplayID2");
-        creatureProperties.Male_DisplayID = fields[3].asUint32();
 
         creatureProperties.Name = fields[7].asCString();
 

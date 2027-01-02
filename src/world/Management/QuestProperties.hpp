@@ -5,6 +5,8 @@ This file is released under the MIT license. See README-MIT for more information
 
 #pragma once
 
+#include "QuestDefines.hpp"
+
 #include <set>
 #include <string>
 #include <cstdint>
@@ -142,5 +144,10 @@ struct QuestProperties
             return true;
 
         return false;
+    }
+
+    bool isReputationGoal() const
+    {
+        return required_rep_faction != 0 && (special_flags & QUEST_SPECIAL_FLAG_REPUTATION_GOAL) != 0;
     }
 };

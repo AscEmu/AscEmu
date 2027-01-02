@@ -82,8 +82,10 @@ std::unique_ptr<WorldPacket> WorldSession::buildQuestQueryResponseLegacy(QuestPr
     if (!classicLayout)
         *data << qst->suggestedplayers;                               // suggested players
 
-    *data << uint32_t(qst->required_rep_faction);                     // Faction ID
-    *data << uint32_t(qst->required_rep_value);                       // Faction Amount
+    // the 1.x client lists this reputation as a goal of the quest
+    const bool sendReputation = !classicLayout || qst->isReputationGoal();
+    *data << uint32_t(sendReputation ? qst->required_rep_faction : 0);    // Faction ID
+    *data << uint32_t(sendReputation ? qst->required_rep_value : 0);      // Faction Amount
 
     *data << uint32_t(0);                                             // Unknown (always 0)
     *data << uint32_t(0);                                             // Unknown (always 0)

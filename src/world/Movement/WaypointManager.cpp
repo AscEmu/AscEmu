@@ -69,6 +69,7 @@ void WaypointMgr::load()
 void WaypointMgr::loadCustomWaypoints()
 {
     auto oldMSTime = Util::TimeNow();
+    _customWaypointStore.clear();
 
     //                                         0    1         2           3          4            5           6        7      8           9
     auto result = WorldDatabase.query("SELECT id, point, position_x, position_y, position_z, orientation, move_type, delay, action, action_chance FROM creature_script_waypoints ORDER BY id, point");
@@ -111,7 +112,7 @@ void WaypointMgr::loadCustomWaypoints()
         waypoint.eventId = fields[8].asUint32();
         waypoint.eventChance = fields[9].asInt8();
 
-        WaypointPath& path = _waypointStore[pathId];
+        WaypointPath& path = _customWaypointStore[pathId];
         path.id = pathId;
         path.nodes.push_back(std::move(waypoint));
         ++count;

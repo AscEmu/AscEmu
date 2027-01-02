@@ -26,6 +26,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Definitions/SpellEffectTarget.hpp"
 
 #include <algorithm>
+#include <array>
+#include <utility>
 #include <vector>
 
 bool SpellArea::fitsToRequirements(Player* player, uint32_t newZone, uint32_t newArea) const
@@ -1564,6 +1566,39 @@ void SpellMgr::mapRenumberedSpellEffects()
         for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
             if (spellInfo->getEffect(i) == spellEffectTeleportUnitsNew)
                 spellInfo->setEffect(SPELL_EFFECT_TELEPORT_UNITS, i);
+
+    if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+        return;
+
+    // 1.x has an effect for every kind of summon. From 2.x on there is one effect, the second misc value
+    // names the kind (SummonProperties.dbc), and most of the old numbers have another meaning.
+    constexpr std::array<std::pair<uint32_t, int32_t>, 11> vanillaSummonEffects =
+    {{
+        { 28, 67 },     // pet for a time
+        { 41, 64 },     // wild
+        { 42, 61 },     // guardian
+        { 73, 65 },     // possessed
+        { 74, 121 },    // totem without a slot
+        { 87, 63 },     // fire totem
+        { 88, 81 },     // earth totem
+        { 89, 82 },     // water totem
+        { 90, 83 },     // air totem
+        { 97, 41 },     // companion
+        { 112, 66 }     // demon
+    }};
+
+    for (auto& [spellId, spellInfo] : mSpellInfoMapStore)
+    {
+        for (uint8_t i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            const auto summonEffect = std::ranges::find(vanillaSummonEffects, spellInfo->getEffect(i), &std::pair<uint32_t, int32_t>::first);
+            if (summonEffect == vanillaSummonEffects.end())
+                continue;
+
+            spellInfo->setEffect(SPELL_EFFECT_SUMMON, i);
+            spellInfo->setEffectMiscValueB(summonEffect->second, i);
+        }
+    }
 }
 
 void SpellMgr::loadSpellEffectOverride()

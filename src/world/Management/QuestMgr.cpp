@@ -164,7 +164,7 @@ uint32_t QuestMgr::PlayerMeetsReqs(Player* plr, QuestProperties const* qst, bool
     }
 
     // Check reputation
-    if (qst->required_rep_faction && qst->required_rep_value)
+    if (qst->required_rep_faction && qst->required_rep_value && !qst->isReputationGoal())
         if (plr->getFactionStanding(qst->required_rep_faction) < (int32_t)qst->required_rep_value)
             return QuestStatus::NotAvailable;
 
@@ -393,10 +393,18 @@ void QuestMgr::BuildQuestComplete(Player* plr, QuestProperties const* qst)
     uint32_t xp;
     uint32_t rewardtalents = qst->rewardtalents;
     uint32_t playerlevel = plr->getLevel();
+    uint32_t moneyForXp = 0;
 
     if (playerlevel >= plr->getMaxLevel())
     {
         xp = 0;
+
+        // a character who gains no more experience is paid for it
+        if (qst->is_repeatable == 0)
+        {
+            moneyForXp = qst->rew_money_at_max_level;
+            plr->modCoinage(moneyForXp);
+        }
     }
     else
     {
@@ -428,7 +436,7 @@ void QuestMgr::BuildQuestComplete(Player* plr, QuestProperties const* qst)
         }
     }
 
-    SmsgQuestgiverQuestComplete managedPacket(qst->id, xp, GenerateRewardMoney(plr, qst), qst->bonushonor * 10, rewardtalents, qst->bonusarenapoints);
+    SmsgQuestgiverQuestComplete managedPacket(qst->id, xp, GenerateRewardMoney(plr, qst) + moneyForXp, qst->bonushonor * 10, rewardtalents, qst->bonusarenapoints);
     plr->getSession()->sendManagedPacket(managedPacket);
 }
 
@@ -765,7 +773,8 @@ void QuestMgr::GiveQuestRewardReputation(Player* plr, QuestProperties const* qst
         int32_t amt = Util::float2int32(GenerateQuestXP(plr, qst) * 0.1f);      // guess
         if (!qst->reward_repfaction[z])
         {
-            if (z >= 1)
+            // the quests of 1.x name every reputation they give
+            if (z >= 1 || WoW::isServerExpansion(WoW::Expansion::_Vanilla))
                 break;
 
             // Let's do this properly. Determine the faction of the creature, and give reputation to his faction.
@@ -1321,8 +1330,9 @@ uint32_t QuestMgr::GenerateQuestXP(Player* plr, QuestProperties const* qst)
         if (static_cast<int32_t>(playerlevel) < (questlevel + 6))
             return qst->reward_xp;
 
+        // 1.x leaves a tenth of the experience for a quest far below the level
         if (static_cast<int32_t>(playerlevel) > (questlevel + 9))
-            return 0;
+            return WoW::isServerExpansion(WoW::Expansion::_Vanilla) ? qst->reward_xp / 10 : 0;
 
         if (static_cast<int32_t>(playerlevel) == (questlevel + 6))
             modifier = 0.8f;

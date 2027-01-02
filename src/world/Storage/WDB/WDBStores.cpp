@@ -12,12 +12,15 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Logging/Logger.hpp"
 #include "Map/Area/AreaStorage.hpp"
 #include "Spell/Definitions/PowerType.hpp"
+#include "Spell/Definitions/SummonControlTypes.hpp"
+#include "Spell/Definitions/SummonTypes.hpp"
 #include "Utilities/Narrow.hpp"
 #include "Utilities/Random.hpp"
 #include "Objects/Units/Players/PlayerDefines.hpp"
 #include "Spell/SpellAura.hpp"
 
 #include <algorithm>
+#include <array>
 #include <concepts>
 #include <cstdint>
 #include <cstring>
@@ -1855,6 +1858,31 @@ bool loadDBCs()
             std::ranges::copy(raw.prefixes, entry.prefixes.begin());
         }
     );
+
+    // 1.x has no file for the kinds of summons, see SpellMgr::mapRenumberedSpellEffects
+    if (!WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
+    {
+        constexpr std::array<WDB::Structures::SummonPropertiesEntry, 11> vanillaSummonProperties =
+        {{
+            // id, control, faction, type, slot, flags
+            { 41, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_COMPANION, 5, 0 },
+            { 61, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_GUARDIAN, 0, 2 },
+            { 63, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_TOTEM, 1, 2 },
+            { 64, SUMMON_CONTROL_TYPE_WILD, 0, SUMMON_TYPE_NONE, 0, 0 },
+            { 65, SUMMON_CONTROL_TYPE_POSSESSED, 0, SUMMON_TYPE_NONE, 0, 0 },
+            { 66, SUMMON_CONTROL_TYPE_WILD, 0, SUMMON_TYPE_NONE, 0, 1 },
+            { 67, SUMMON_CONTROL_TYPE_PET, 0, SUMMON_TYPE_PET, 0, 0 },
+            { 81, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_TOTEM, 2, 2 },
+            { 82, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_TOTEM, 3, 2 },
+            { 83, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_TOTEM, 4, 2 },
+            { 121, SUMMON_CONTROL_TYPE_GUARDIAN, 0, SUMMON_TYPE_NONE, 0, 2 }
+        }};
+
+        sSummonPropertiesStore.reserveManualEntries(vanillaSummonProperties.back().ID, static_cast<uint32_t>(vanillaSummonProperties.size()));
+        for (auto const& properties : vanillaSummonProperties)
+            if (auto* entry = sSummonPropertiesStore.addManualEntry(properties.ID))
+                *entry = properties;
+    }
 
     // the game tables from 2.x on
     if (WoW::isServerExpansionAtLeast(WoW::Expansion::_TBC))
