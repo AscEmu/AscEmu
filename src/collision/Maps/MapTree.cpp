@@ -383,7 +383,7 @@ namespace VMAP
                     {
                         if (!iLoadedSpawns.count(referencedVal))
                         {
-                            if (referencedVal > iNTreeValues)
+                            if (referencedVal >= iNTreeValues)
                             {
                                 sLogger.failure("invalid tree element ({}/{}) referenced in tile {}", referencedVal, iNTreeValues, tilefile);
                                 continue;

@@ -1738,18 +1738,20 @@ namespace WDB::Structures::Raw
         char* name[namePatternClassic];
         uint32_t minLevel;
         uint32_t maxLevel;
-        uint32_t recommendedLevel;
-        uint32_t recommendedMinLevel;
-        uint32_t recommendedMaxLevel;
-        int32_t mapId;
-        uint32_t difficulty;
-        uint32_t flags;
         uint32_t type;
-        uint32_t expansion;
-        uint32_t groupType;
     };
 
-    struct LfgDungeonEntryTbcWotlk
+    struct LfgDungeonEntryTbc
+    {
+        uint32_t id;
+        char* name[namePatternTbcWotlk];
+        uint32_t minLevel;
+        uint32_t maxLevel;
+        uint32_t type;
+        uint32_t expansion;
+    };
+
+    struct LfgDungeonEntryWotlk
     {
         uint32_t id;
         char* name[namePatternTbcWotlk];

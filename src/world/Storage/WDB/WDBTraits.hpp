@@ -744,8 +744,8 @@ namespace WDB
     struct DbcTraits<Structures::LFGDungeonEntry> :
         DbcVersionLayouts<
             Structures::Raw::LfgDungeonEntryClassic,
-            Structures::Raw::LfgDungeonEntryTbcWotlk,
-            Structures::Raw::LfgDungeonEntryTbcWotlk,
+            Structures::Raw::LfgDungeonEntryTbc,
+            Structures::Raw::LfgDungeonEntryWotlk,
             Structures::Raw::LfgDungeonEntryCataMop,
             Structures::Raw::LfgDungeonEntryCataMop>,
         StandardDbcFile<"LFGDungeons">

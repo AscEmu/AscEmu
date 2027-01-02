@@ -403,7 +403,8 @@ Player::Player(uint32_t guid) :
     m_TradeData(nullptr),
     m_groupUpdateFlags(GROUP_UPDATE_FLAG_NONE),
     m_speedCheatDetector(std::make_unique<SpeedCheatDetector>()),
-    m_nextSave(Util::getMSTime() + worldConfig.getIntRate(INTRATE_SAVE)),
+    // players that log in together do not save together
+    m_nextSave(Util::getMSTime() + Util::getRandomUInt(worldConfig.getIntRate(INTRATE_SAVE))),
     m_mailBox(std::make_unique<Mailbox>(guid)),
     m_cufProfiles(std::make_unique<CUFProfileMgr>(guid))
 {
@@ -1081,7 +1082,8 @@ void Player::setGuildId(uint32_t guildId)
     }
     else
     {
-        setField<uint64_t>(ObjectField::Data, WoWGuid(guildId, 0, HIGHGUID_TYPE_GUILD).getRawGuid());
+        // no guild is an empty field: a guild guid without an id would still tell the client that the player is in a guild
+        setField<uint64_t>(ObjectField::Data, guildId != 0 ? WoWGuid(guildId, 0, HIGHGUID_TYPE_GUILD).getRawGuid() : uint64_t(0));
 
         if (guildId)
             addPlayerFlags(PLAYER_FLAG_GUILD_LVL_ENABLED);
@@ -16625,6 +16627,9 @@ void Player::_Relocate(uint32_t mapid, const LocationVector& v, bool sendpending
 
     if (sameWorld && !force_new_world)
     {
+        // the move that still runs ends here, see resetMovementStateForTeleport()
+        disableSpline();
+
         // Same-map teleports have no worldport ACK, so clear the transfer state here.
         sendTeleportAckPacket(v);
         m_sentTeleportPosition = v;
@@ -17522,4 +17527,7 @@ void Player::resetMovementStateForTeleport()
     obj_movement_info.jump_info = {};
     obj_movement_info.getMovementStatusInfo() = {};
     m_zAxisPosition = 0.0f;
+
+    // a move the server still runs belongs to the old place: its next update would put the player back on it
+    disableSpline();
 }

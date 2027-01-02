@@ -14,6 +14,8 @@ This file is released under the MIT license. See README-MIT for more information
 #include "Server/Script/HookInterface.hpp"
 #include "Utilities/Util.hpp"
 
+#include <vector>
+
 CombatHandler::CombatHandler(Unit* owner) : m_owner(owner)
 {}
 
@@ -22,18 +24,21 @@ void CombatHandler::onHostileAction(Unit* victim, bool skipInitialDelay/* = fals
     if (victim == nullptr || !victim->IsInWorld())
         return;
 
-    std::lock_guard<std::mutex> guard(m_mutexCombat);
-    _initiateCombatWith(victim);
-
-    if (skipInitialDelay)
     {
-        const auto msTime = Util::getMSTime();
-        _checkPvpFlags(victim, false);
-        _combatAction(victim, msTime, false, true);
-        return;
+        std::lock_guard<std::mutex> guard(m_mutexCombat);
+        _initiateCombatWith(victim);
+
+        if (!skipInitialDelay)
+        {
+            m_combatBatchAttackingTargets.insert(std::make_pair(victim->getGuid(), BatchTargetInfo(victim, false)));
+            return;
+        }
     }
 
-    m_combatBatchAttackingTargets.insert(std::make_pair(victim->getGuid(), BatchTargetInfo(victim, false)));
+    // Without the lock, see updateCombat()
+    const auto msTime = Util::getMSTime();
+    _checkPvpFlags(victim, false);
+    _combatAction(victim, msTime, false, true);
 }
 
 void CombatHandler::onFriendlyAction(Unit* target, bool skipInitialDelay/* = false*/)
@@ -45,18 +50,21 @@ void CombatHandler::onFriendlyAction(Unit* target, bool skipInitialDelay/* = fal
     if (!target->getCombatHandler().isInCombat())
         return;
 
-    std::lock_guard<std::mutex> guard(m_mutexCombat);
-    _initiateCombatWith(target);
-
-    if (skipInitialDelay)
     {
-        const auto msTime = Util::getMSTime();
-        _checkPvpFlags(target, true);
-        _combatAction(target, msTime, true, true);
-        return;
+        std::lock_guard<std::mutex> guard(m_mutexCombat);
+        _initiateCombatWith(target);
+
+        if (!skipInitialDelay)
+        {
+            m_combatBatchAttackingTargets.insert(std::make_pair(target->getGuid(), BatchTargetInfo(target, true)));
+            return;
+        }
     }
 
-    m_combatBatchAttackingTargets.insert(std::make_pair(target->getGuid(), BatchTargetInfo(target, true)));
+    // Without the lock, see updateCombat()
+    const auto msTime = Util::getMSTime();
+    _checkPvpFlags(target, true);
+    _combatAction(target, msTime, true, true);
 }
 
 void CombatHandler::takeCombatAction(Unit* initiater, bool friendlyCombat/* = false*/, bool skipInitialDelay/* = false*/)
@@ -64,20 +72,22 @@ void CombatHandler::takeCombatAction(Unit* initiater, bool friendlyCombat/* = fa
     if (initiater == nullptr || !initiater->IsInWorld())
         return;
 
-    std::lock_guard<std::mutex> guard(m_mutexCombat);
-    initiater->getCombatHandler()._notifyOnCombatInitiated(getOwner());
-
-    if (!friendlyCombat)
     {
-        if (skipInitialDelay)
+        std::lock_guard<std::mutex> guard(m_mutexCombat);
+        initiater->getCombatHandler()._notifyOnCombatInitiated(getOwner());
+
+        if (friendlyCombat)
+            return;
+
+        if (!skipInitialDelay)
         {
-            const auto msTime = Util::getMSTime();
-            _combatAction(initiater, msTime, false, false);
+            m_combatBatchAttackedByTargets.insert(std::make_pair(initiater->getGuid(), BatchTargetInfo(initiater, false)));
             return;
         }
-
-        m_combatBatchAttackedByTargets.insert(std::make_pair(initiater->getGuid(), BatchTargetInfo(initiater, false)));
     }
+
+    // Without the lock, see updateCombat()
+    _combatAction(initiater, Util::getMSTime(), false, false);
 }
 
 void CombatHandler::clearCombat()
@@ -144,64 +154,61 @@ void CombatHandler::updateCombat(uint32_t msTime)
         // Make sure unit cannot leave combat in the same update tick he got it
         auto hadCombatAction = false;
 
+        // The work on an entry is done without the lock: it can come back to this handler (a player
+        // that attacks a flagged target makes the guards around hostile, and they put the player in
+        // combat) or go to the handler of the owner. An entry stays in its list until it is done,
+        // the other side looks it up with isInPreCombatWithUnit().
+        const auto takeBatch = [this](auto const& batch)
         {
             std::lock_guard<std::mutex> guard(m_mutexCombat);
+            return std::vector(batch.cbegin(), batch.cend());
+        };
 
-            // Unit is attacking or healing these targets
-            if (!m_combatBatchAttackingTargets.empty())
+        const auto finishEntry = [this](auto& batch, uint64_t guid)
+        {
+            std::lock_guard<std::mutex> guard(m_mutexCombat);
+            batch.erase(guid);
+        };
+
+        // Unit is attacking or healing these targets
+        for (const auto& [guid, entry] : takeBatch(m_combatBatchAttackingTargets))
+        {
+            // Make sure target still exists: found again by its guid. The stored pointer can
+            // belong to a unit that was destroyed since (crash with 5000 players).
+            auto* const target = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(guid) : nullptr;
+            if (target != nullptr && target == entry.unit && target->IsInWorld())
             {
-                for (auto itr = m_combatBatchAttackingTargets.cbegin(); itr != m_combatBatchAttackingTargets.cend();)
-                {
-                    // Make sure target still exists: found again by its guid. The stored pointer can
-                    // belong to a unit that was destroyed since (crash with 5000 players).
-                    auto* const target = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(itr->first) : nullptr;
-                    if (target == nullptr || target != itr->second.unit || !target->IsInWorld())
-                    {
-                        itr = m_combatBatchAttackingTargets.erase(itr);
-                        continue;
-                    }
-
-                    _checkPvpFlags(target, itr->second.isFriendly);
-                    _combatAction(target, msTime, itr->second.isFriendly, true);
-                    hadCombatAction = true;
-
-                    itr = m_combatBatchAttackingTargets.erase(itr);
-                }
+                _checkPvpFlags(target, entry.isFriendly);
+                _combatAction(target, msTime, entry.isFriendly, true);
+                hadCombatAction = true;
             }
 
-            // Unit is being attacked or healed by these targets
-            if (!m_combatBatchAttackedByTargets.empty())
+            finishEntry(m_combatBatchAttackingTargets, guid);
+        }
+
+        // Unit is being attacked or healed by these targets
+        for (const auto& [guid, entry] : takeBatch(m_combatBatchAttackedByTargets))
+        {
+            // Make sure attacker still exists (by its guid, see above)
+            auto* const attacker = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(guid) : nullptr;
+            if (attacker != nullptr && attacker == entry.unit && attacker->IsInWorld())
             {
-                for (auto itr = m_combatBatchAttackedByTargets.cbegin(); itr != m_combatBatchAttackedByTargets.cend();)
+                // Special pvp case - neither attacker or victim should enter in combat
+                // if attacker managed to clear combat right after attack
+                // i.e. if rogue casts vanish right after ambush but before combat batch,
+                // neither rogue or victim should enter in combat and rogue should be able to sap target
+                const bool attackerLeft = getOwner()->isPlayer() && attacker->isPlayer() &&
+                    !attacker->getCombatHandler().isInPreCombatWithUnit(getOwner()) &&
+                    !attacker->getCombatHandler().isInCombatWithPlayer(dynamic_cast<Player*>(getOwner()));
+
+                if (!attackerLeft)
                 {
-                    // Make sure attacker still exists (by its guid, see above)
-                    auto* const attacker = getOwner()->IsInWorld() ? getOwner()->getWorldMapUnit(itr->first) : nullptr;
-                    if (attacker == nullptr || attacker != itr->second.unit || !attacker->IsInWorld())
-                    {
-                        itr = m_combatBatchAttackedByTargets.erase(itr);
-                        continue;
-                    }
-
-                    if (getOwner()->isPlayer() && attacker->isPlayer())
-                    {
-                        // Special pvp case - neither attacker or victim should enter in combat
-                        // if attacker managed to clear combat right after attack
-                        // i.e. if rogue casts vanish right after ambush but before combat batch,
-                        // neither rogue or victim should enter in combat and rogue should be able to sap target
-                        if (!attacker->getCombatHandler().isInPreCombatWithUnit(getOwner()) &&
-                            !attacker->getCombatHandler().isInCombatWithPlayer(dynamic_cast<Player*>(getOwner())))
-                        {
-                            itr = m_combatBatchAttackedByTargets.erase(itr);
-                            continue;
-                        }
-                    }
-
                     _combatAction(attacker, msTime, false, false);
                     hadCombatAction = true;
-
-                    itr = m_combatBatchAttackedByTargets.erase(itr);
                 }
             }
+
+            finishEntry(m_combatBatchAttackedByTargets, guid);
         }
 
         if (m_justEnteredInCombat)

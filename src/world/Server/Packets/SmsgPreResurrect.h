@@ -40,6 +40,30 @@ namespace AscEmu::Packets
                 return true;
             }
 
+            if (m_protocol.isMop())
+            {
+                // 5.x: the guid of the player, its bytes masked and in the order of this message
+                const WoWGuid playerGuid(guid);
+                packet.writeBit(playerGuid[1]);
+                packet.writeBit(playerGuid[7]);
+                packet.writeBit(playerGuid[5]);
+                packet.writeBit(playerGuid[2]);
+                packet.writeBit(playerGuid[6]);
+                packet.writeBit(playerGuid[0]);
+                packet.writeBit(playerGuid[3]);
+                packet.writeBit(playerGuid[4]);
+                packet.flushBits();
+                packet.writeByteSeq(playerGuid[5]);
+                packet.writeByteSeq(playerGuid[1]);
+                packet.writeByteSeq(playerGuid[7]);
+                packet.writeByteSeq(playerGuid[0]);
+                packet.writeByteSeq(playerGuid[6]);
+                packet.writeByteSeq(playerGuid[4]);
+                packet.writeByteSeq(playerGuid[2]);
+                packet.writeByteSeq(playerGuid[3]);
+                return true;
+            }
+
             packet.appendPackGuid(guid);
 
             return true;

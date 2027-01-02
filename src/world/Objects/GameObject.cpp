@@ -1441,6 +1441,10 @@ void GameObject::InitAI()
 
 void GameObject::CallScriptUpdate()
 {
+    // a script starts its timer with the spawn, which can be before the object is put on its map
+    if (getWorldMap() == nullptr)
+        return;
+
     if (myScript)
         myScript->AIUpdate();
     else

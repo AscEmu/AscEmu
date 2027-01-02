@@ -1082,15 +1082,35 @@ bool loadDBCs()
             entry.name = localizedTextPointer(raw.name);
             entry.minlevel = raw.minLevel;
             entry.maxlevel = raw.maxLevel;
-            entry.reclevel = raw.recommendedLevel;
-            entry.recminlevel = raw.recommendedMinLevel;
-            entry.recmaxlevel = raw.recommendedMaxLevel;
-            entry.map = raw.mapId;
-            entry.difficulty = raw.difficulty;
-            entry.flags = raw.flags;
-            entry.type = raw.type;
-            entry.expansion = raw.expansion;
-            entry.grouptype = raw.groupType;
+
+            if constexpr (requires { raw.mapId; })
+            {
+                entry.reclevel = raw.recommendedLevel;
+                entry.recminlevel = raw.recommendedMinLevel;
+                entry.recmaxlevel = raw.recommendedMaxLevel;
+                entry.map = raw.mapId;
+                entry.difficulty = raw.difficulty;
+                entry.flags = raw.flags;
+                entry.type = raw.type;
+                entry.expansion = raw.expansion;
+                entry.grouptype = raw.groupType;
+            }
+            else if constexpr (requires { raw.expansion; })
+            {
+                // TBC does not name the map either, its type 5 is a heroic dungeon
+                constexpr uint32_t heroicType = 5;
+                entry.map = -1;
+                entry.difficulty = raw.type == heroicType ? 1 : 0;
+                entry.type = raw.type;
+                entry.expansion = raw.expansion;
+            }
+            else
+            {
+                // Vanilla only knows the level range and the type, its type 5 is a battleground and not a heroic dungeon
+                constexpr uint32_t battlegroundType = 5;
+                entry.map = -1;
+                entry.type = raw.type == battlegroundType ? 0 : raw.type;
+            }
         });
     WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sLiquidTypeStore, dbc_path, "LiquidType.dbc");
     WDB::loadWDBFile(available_dbc_locales, bad_dbc_files, sLockStore, dbc_path, "Lock.dbc");

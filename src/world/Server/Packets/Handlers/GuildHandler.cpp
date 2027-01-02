@@ -178,8 +178,8 @@ void WorldSession::handleGuildAccept(WorldPacket& /*recvPacket*/)
 
 void WorldSession::handleGuildDecline(WorldPacket& /*recvPacket*/)
 {
+    // only the invitation ends, the guild of a member stays as it is
     _player->setInvitedByGuildId(0);
-    _player->setGuildId(0);
 }
 
 void WorldSession::handleGuildRoster(WorldPacket& /*recvPacket*/)
