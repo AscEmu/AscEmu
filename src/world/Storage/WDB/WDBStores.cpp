@@ -1612,8 +1612,9 @@ bool loadDBCs()
                     break;
             }
 
-            if (talent_class > 0 && talent_class < 12)
-                InspectTalentTabPages[talent_class][talent_tab->TabPage] = talent_tab->TalentTabID;
+            // the mask starts with bit 0 for class 1, the pages are asked for with the class
+            if (talent_class + 1 < 12 && talent_tab->TabPage < 3)
+                InspectTalentTabPages[talent_class + 1][talent_tab->TabPage] = talent_tab->TalentTabID;
 
             for (std::map<uint32_t, uint32_t>::iterator itr = InspectTalentTabBit.begin(); itr != InspectTalentTabBit.end(); ++itr)
             {
